@@ -19,12 +19,15 @@ public final class SidebarContainerView: NSView {
         outline = SidebarOutline(actions: actions)
         super.init(frame: NSRect(x: 0, y: 0, width: 240, height: 600))
         let address = shell.addressBar
-        outline.onNewTab = { address.focus(newTab: true) }
+        // "tab.new" is the command bar when installed (AppShell's fallback focuses the URL bar).
+        let commands = shell.registry.commands
+        let newTab = { if !commands.perform("tab.new") { address.focus(newTab: true) } }
+        outline.onNewTab = newTab
 
         let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address))
         let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions))
         let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
-                                                              actions: actions) { address.focus(newTab: true) })
+                                                              actions: actions, onNewTab: newTab))
         let top = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .top))
         let lower = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .bottom))
 
