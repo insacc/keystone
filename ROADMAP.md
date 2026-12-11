@@ -1,0 +1,30 @@
+# Roadmap
+
+One phase per agent, one branch per phase (`phase/<slug>`), notes in
+`docs/phases/<slug>.md`. `[x]` done, `[~]` partially done (see its phase doc), `[ ]` not started.
+
+| | Phase | Slug | Module(s) |
+|---|---|---|---|
+| [x] | 0 Repo | `00-repo` | everything (scaffold) |
+| [ ] | 1 Engine spike | `01-engine-spike` | EngineKit, App, project.yml |
+| [ ] | 2 EngineKit | `02-enginekit` | EngineKit |
+| [ ] | 3 App shell and TabManager | `03-app-shell` | AppShell, App |
+| [ ] | 4 Data model and persistence | `04-data-model` | BrowserCore |
+| [ ] | 5 Sidebar | `05-sidebar` | Sidebar |
+| [ ] | 6 Command bar and history | `06-command-bar` | CommandBar |
+| [ ] | 7 Spaces and profiles | `07-spaces` | Spaces |
+| [ ] | 8 Auto-archive and archive | `08-archive` | Archive |
+| [ ] | 9 Browser essentials and shortcuts | `09-essentials` | Essentials |
+| [ ] | 10 Split View | `10-split-view` | SplitView |
+| [ ] | 11 Little Arc, Peek, default browser | `11-little-arc` | LittleArc |
+| [ ] | 12 Reserved (Boosts, deferred) | `12-boosts` | none yet |
+| [ ] | 13 Themes | `13-themes` | Theming |
+| [ ] | 14 Ad blocking, extensions, site controls | `14-protection` | Protection |
+| [ ] | 15 Import from Arc and Chrome | `15-importers` | Importers |
+| [ ] | 16 Air Traffic Control | `16-air-traffic-control` | Routing |
+| [ ] | 17 PiP, media, developer mode | `17-media` | Media, Extras |
+| [ ] | 18 Notes and sync | `18-notes-sync` | Extras |
+
+Phases 1-4 are foundations: they own EngineKit, AppShell and BrowserCore and may
+change those public APIs. Phases 5+ are features and must request API changes
+through `docs/requests/<slug>.md`.

@@ -1,0 +1,21 @@
+# Generated Xcode project (regenerate with `make project`)
+*.xcodeproj/
+*.xcworkspace/
+
+# Build output
+build/
+DerivedData/
+.build/
+.swiftpm/
+Packages/*/Package.resolved
+*.xcresult
+
+# CEF binary distribution (fetch with scripts/fetch-cef.sh)
+Vendor/cef/
+
+# macOS / editors
+.DS_Store
+xcuserdata/
+*.swp
+.idea/
+.vscode/
