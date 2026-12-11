@@ -15,9 +15,12 @@ let package = Package(
         .package(path: "../DesignSystem"),
     ],
     targets: [
+        // Brave's adblock-rust behind a C interface; built by scripts/build-adblock.sh.
+        .binaryTarget(name: "AdblockFFI", path: "Vendor/AdblockFFI.xcframework"),
         .target(
             name: "Protection",
             dependencies: [
+                "AdblockFFI",
                 .product(name: "BrowserCore", package: "BrowserCore"),
                 .product(name: "EngineKit", package: "EngineKit"),
                 .product(name: "AppShell", package: "AppShell"),

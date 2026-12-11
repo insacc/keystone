@@ -19,7 +19,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [ ] | 11 Little Arc, Peek, default browser | `11-little-arc` | LittleArc |
 | [ ] | 12 Reserved (Boosts, deferred) | `12-boosts` | none yet |
 | [ ] | 13 Themes | `13-themes` | Theming |
-| [ ] | 14 Ad blocking, extensions, site controls | `14-protection` | Protection |
+| [x] | 14 Ad blocking, extensions, site controls (adblock-rust + EasyList/EasyPrivacy, shield, site controls; extensions unsupported in CEF, documented) | `14-protection` | Protection |
 | [ ] | 15 Import from Arc and Chrome | `15-importers` | Importers |
 | [ ] | 16 Air Traffic Control | `16-air-traffic-control` | Routing |
 | [ ] | 17 PiP, media, developer mode | `17-media` | Media, Extras |
