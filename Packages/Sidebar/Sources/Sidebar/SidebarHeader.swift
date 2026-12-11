@@ -6,6 +6,7 @@ import SwiftUI
 struct SidebarHeader: View {
     let tabs: TabManager
     let address: AddressBarModel
+    var accessories = URLBarAccessoryRegistry()
 
     var body: some View {
         VStack(spacing: 8) {
@@ -20,8 +21,14 @@ struct SidebarHeader: View {
                 navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
             }
             .frame(height: 28)
-            URLBar(tabs: tabs, address: address)
-                .frame(height: 30)
+            HStack(spacing: 2) {
+                ForEach(accessories.accessories(in: .leading)) { $0.makeView() }
+                URLBar(tabs: tabs, address: address)
+                ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
+            }
+            .padding(.horizontal, 4)
+            .frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
         }
     }
 
@@ -87,9 +94,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
         cell?.wraps = false
         placeholderString = "Search or enter address"
         delegate = self
-        wantsLayer = true
-        layer?.cornerRadius = 8
-        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+        // The rounded background is drawn by SidebarHeader around the field and its accessories.
         setAccessibilityIdentifier("url-bar")
     }
 
