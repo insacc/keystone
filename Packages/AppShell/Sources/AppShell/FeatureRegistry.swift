@@ -33,6 +33,8 @@ public final class FeatureRegistry {
     public let settingsPanes = SettingsPaneRegistry()
     public let sidebarSections = SidebarSectionRegistry()
     public let sidebarContent = SidebarContentRegistry()
+    /// Controls inside the URL bar; whichever module draws the URL bar shows them.
+    public let urlBarAccessories = URLBarAccessoryRegistry()
     public let overlays: OverlayHost
 
     /// The running app's shell (nil in tests that only exercise registration).

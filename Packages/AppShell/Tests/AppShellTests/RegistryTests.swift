@@ -130,6 +130,19 @@ import Testing
 }
 
 @MainActor
+@Test func urlBarAccessoriesSortAndReplace() {
+    let registry = URLBarAccessoryRegistry()
+    registry.register(URLBarAccessory(id: "shield", placement: .trailing, order: 2) { Text("S") })
+    registry.register(URLBarAccessory(id: "zoom", placement: .trailing, order: 1) { Text("Z") })
+    registry.register(URLBarAccessory(id: "site", placement: .leading) { Text("L") })
+    registry.register(URLBarAccessory(id: "zoom", placement: .trailing, order: 3) { Text("Z2") })
+    #expect(registry.accessories(in: .leading).map(\.id) == ["site"])
+    #expect(registry.accessories(in: .trailing).map(\.id) == ["shield", "zoom"])
+    registry.unregister("site")
+    #expect(registry.accessories(in: .leading).isEmpty)
+}
+
+@MainActor
 @Test func overlaysSitAboveTheWindowAtTheirAnchor() throws {
     let controller = MainWindowController()
     let window = try #require(controller.window)
