@@ -16,6 +16,10 @@ line_length:
 trailing_comma:
   mandatory_comma: true
 
+# `db` is GRDB's conventional name for the Database handle.
+identifier_name:
+  excluded: [id, x, y, db]
+
 nesting:
   type_level: 2
 
