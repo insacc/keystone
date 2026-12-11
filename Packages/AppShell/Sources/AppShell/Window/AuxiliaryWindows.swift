@@ -92,6 +92,7 @@ struct GeneralSettingsView: View {
     let tabs: TabManager
     @State private var searchTemplate = ""
     @State private var idleMinutes = 30
+    @State private var startup = StartupBehaviour.restore
 
     private static let engines = [
         ("Google", "https://www.google.com/search?q=%s"),
@@ -108,11 +109,22 @@ struct GeneralSettingsView: View {
                     Text("Custom").tag(searchTemplate)
                 }
             }
+            Picker("On launch", selection: $startup) {
+                Text("Reopen the last tab").tag(StartupBehaviour.restore)
+                Text("Start with a new tab").tag(StartupBehaviour.newTab)
+            }
             Stepper("Unload inactive tabs after \(idleMinutes) min", value: $idleMinutes, in: 5...240, step: 5)
         }
         .onAppear {
             searchTemplate = tabs.searchTemplate
             idleMinutes = tabs.idleUnloadMinutes
+        }
+        .task {
+            startup = (try? await tabs.store.setting(SettingKeys.startup, as: String.self)) ?? StartupBehaviour.restore
+        }
+        .onChange(of: startup) {
+            let value = startup
+            Task { try? await tabs.store.setSetting(SettingKeys.startup, to: value) }
         }
         .onChange(of: searchTemplate) {
             tabs.searchTemplate = searchTemplate

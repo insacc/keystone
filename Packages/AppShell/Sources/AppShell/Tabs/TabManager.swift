@@ -36,6 +36,8 @@ public final class TabManager {
     @ObservationIgnored public var popupPresenter: ((any EngineTab, PopupRequest) -> Void)?
     /// Called when a live tab closes for good (popups included).
     @ObservationIgnored public var onTabClosed: ((any EngineTab) -> Void)?
+    /// Page events features can take over (context menu, permissions, downloads, full screen).
+    @ObservationIgnored public let eventHooks = TabEventHooks()
 
     // Internal (not private) so TabManager+Events.swift can reach them.
     @ObservationIgnored var liveTabs: [SidebarItemID: any EngineTab] = [:]
@@ -78,7 +80,8 @@ public final class TabManager {
         }
         let space = windowState.activeSpaceID.flatMap { id in spaces.first { $0.id == id } } ?? spaces.first
         guard let space else { return }
-        await switchToSpace(space.id)
+        let startup = (try? await store.setting(SettingKeys.startup, as: String.self)) ?? StartupBehaviour.restore
+        await switchToSpace(space.id, restoringSelection: startup != StartupBehaviour.newTab)
     }
 
     public func stop() {
@@ -98,7 +101,7 @@ public final class TabManager {
     // MARK: Spaces
 
     /// Shows a space and re-selects the item that was active in it.
-    public func switchToSpace(_ id: SpaceID) async {
+    public func switchToSpace(_ id: SpaceID, restoringSelection: Bool = true) async {
         activeSpaceID = id
         windowState.activeSpaceID = id
         do {
@@ -112,7 +115,7 @@ public final class TabManager {
                 for try await contents in store.observeContents(of: id) { self?.apply(contents, space: id) }
             } catch {}
         }
-        let remembered = windowState.activeItemBySpace[id].flatMap { itemsByID[$0] }
+        let remembered = restoringSelection ? windowState.activeItemBySpace[id].flatMap { itemsByID[$0] } : nil
         if let remembered {
             await activate(remembered.id)
         } else {

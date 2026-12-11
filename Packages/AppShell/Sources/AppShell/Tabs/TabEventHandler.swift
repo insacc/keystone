@@ -17,7 +17,8 @@ final class TabEventHandler: EngineTabDelegate {
     }
 
     func tab(_ tab: any EngineTab, contextMenuFor params: ContextMenuParams) -> NSMenu? {
-        // Temporary menu until Phase 9 builds the real one.
+        if let menu = manager?.eventHooks.contextMenu?(tab, params) { return menu }
+        // Fallback when no feature builds the menu.
         let menu = NSMenu()
         if let link = params.linkURL {
             menu.addItem(ClosureMenuItem(title: "Open Link in New Tab") { [weak manager] in
@@ -47,7 +48,8 @@ final class TabEventHandler: EngineTabDelegate {
     }
 
     func tab(_ tab: any EngineTab, permissionRequest request: PermissionRequest) async -> PermissionDecision? {
-        // Temporary prompt until the permissions UI lands.
+        if let hook = manager?.eventHooks.permission, let decision = await hook(tab, request) { return decision }
+        // Fallback prompt when no feature handles permissions.
         let alert = NSAlert()
         let kinds = request.kinds.map(\.rawValue).sorted().joined(separator: ", ")
         alert.messageText = "\(URL(string: request.origin)?.host() ?? request.origin) wants to use: \(kinds)"
@@ -60,6 +62,20 @@ final class TabEventHandler: EngineTabDelegate {
             response = alert.runModal()
         }
         return response == .alertFirstButtonReturn ? .allow : .deny
+    }
+
+    func tab(_ tab: any EngineTab, destinationForDownload download: any EngineDownload) -> URL? {
+        if let hook = manager?.eventHooks.downloadDestination { return hook(tab, download) }
+        return FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first?
+            .appendingPathComponent(download.suggestedFileName)
+    }
+
+    func tab(_ tab: any EngineTab, downloadDidUpdate download: any EngineDownload) {
+        manager?.eventHooks.downloadUpdated?(tab, download)
+    }
+
+    func tab(_ tab: any EngineTab, fullscreenChanged isFullscreen: Bool) {
+        manager?.eventHooks.fullscreenChanged?(tab, isFullscreen)
     }
 
     func tabDidClose(_ tab: any EngineTab) {
