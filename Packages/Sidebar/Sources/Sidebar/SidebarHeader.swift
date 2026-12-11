@@ -1,0 +1,161 @@
+import AppKit
+import AppShell
+import SwiftUI
+
+/// Traffic-light row with back/forward/reload, then the URL bar.
+struct SidebarHeader: View {
+    let tabs: TabManager
+    let address: AddressBarModel
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(spacing: 2) {
+                Spacer()
+                navButton("chevron.left", "Back", enabled: tabs.activeTab?.state.canGoBack == true) {
+                    tabs.activeTab?.goBack()
+                }
+                navButton("chevron.right", "Forward", enabled: tabs.activeTab?.state.canGoForward == true) {
+                    tabs.activeTab?.goForward()
+                }
+                navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
+            }
+            .frame(height: 28)
+            URLBar(tabs: tabs, address: address)
+                .frame(height: 30)
+        }
+    }
+
+    private func navButton(_ symbol: String, _ label: String, enabled: Bool,
+                           action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 13, weight: .medium))
+                .frame(width: 26, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(enabled ? .primary : .tertiary)
+        .disabled(!enabled)
+        .help(label)
+        .accessibilityLabel(label)
+    }
+}
+
+/// Rounded field showing the domain; clicking shows the full URL selected; Enter navigates.
+struct URLBar: NSViewRepresentable {
+    let tabs: TabManager
+    let address: AddressBarModel
+
+    func makeNSView(context: Context) -> URLField {
+        let field = URLField()
+        field.onSubmit = { text, newTab in Task { await tabs.navigate(text, newTab: newTab) } }
+        return field
+    }
+
+    func updateNSView(_ field: URLField, context: Context) {
+        field.currentURL = tabs.activeTab?.state.url
+        field.isLoading = tabs.activeTab?.state.isLoading ?? false
+        field.address = address
+        if field.handledFocusRequest != address.focusRequest {
+            field.handledFocusRequest = address.focusRequest
+            field.beginEditing(newTab: address.opensNewTab)
+        }
+    }
+}
+
+/// The URL bar's AppKit field.
+@MainActor
+final class URLField: NSTextField, NSTextFieldDelegate {
+    var onSubmit: ((String, Bool) -> Void)?
+    weak var address: AddressBarModel?
+    var handledFocusRequest = 0
+    var isLoading = false
+    var currentURL: URL? {
+        didSet { if !isEditing { showDomain() } }
+    }
+    private(set) var isEditing = false
+    private var opensNewTab = false
+
+    init() {
+        super.init(frame: .zero)
+        isBordered = false
+        drawsBackground = false
+        focusRingType = .none
+        font = .systemFont(ofSize: 13)
+        lineBreakMode = .byTruncatingTail
+        cell?.isScrollable = true
+        cell?.wraps = false
+        placeholderString = "Search or enter address"
+        delegate = self
+        wantsLayer = true
+        layer?.cornerRadius = 8
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.07).cgColor
+        setAccessibilityIdentifier("url-bar")
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// What the field shows when not editing.
+    nonisolated static func displayText(for url: URL?) -> String {
+        guard let url else { return "" }
+        if let host = url.host(), ["http", "https"].contains(url.scheme ?? "") {
+            return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
+        }
+        return url.absoluteString
+    }
+
+    private func showDomain() {
+        stringValue = Self.displayText(for: currentURL)
+        alignment = .center
+        textColor = .secondaryLabelColor
+    }
+
+    /// Takes focus with the full URL selected (or empty for a new tab).
+    func beginEditing(newTab: Bool) {
+        opensNewTab = newTab
+        window?.makeFirstResponder(self)
+        stringValue = newTab ? "" : (currentURL?.absoluteString ?? "")
+        currentEditor()?.selectAll(nil)
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted {
+            isEditing = true
+            alignment = .left
+            textColor = .labelColor
+            if !opensNewTab { stringValue = currentURL?.absoluteString ?? "" }
+            DispatchQueue.main.async { [weak self] in self?.currentEditor()?.selectAll(nil) }
+        }
+        return accepted
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        switch selector {
+        case #selector(NSResponder.insertNewline(_:)):
+            let text = stringValue
+            let newTab = opensNewTab
+            finishEditing()
+            if !text.trimmingCharacters(in: .whitespaces).isEmpty { onSubmit?(text, newTab) }
+            return true
+        case #selector(NSResponder.cancelOperation(_:)):
+            finishEditing()
+            return true
+        default:
+            return false
+        }
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        if isEditing { finishEditing() }
+    }
+
+    private func finishEditing() {
+        isEditing = false
+        opensNewTab = false
+        address?.opensNewTab = false
+        window?.makeFirstResponder(nil)
+        showDomain()
+    }
+}

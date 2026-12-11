@@ -1,0 +1,252 @@
+import AppKit
+import BrowserCore
+import EngineKit
+
+/// Row background: rounded highlight for the active tab, a lighter one on hover.
+@MainActor
+final class SidebarRowView: NSTableRowView {
+    var isActive = false { didSet { if isActive != oldValue { needsDisplay = true } } }
+    var onHoverChange: ((Bool) -> Void)?
+    private(set) var isHovered = false
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { setHovered(true) }
+    override func mouseExited(with event: NSEvent) { setHovered(false) }
+
+    func setHovered(_ hovered: Bool) {
+        guard hovered != isHovered else { return }
+        isHovered = hovered
+        needsDisplay = true
+        onHoverChange?(hovered)
+    }
+
+    override func drawSelection(in dirtyRect: NSRect) {}
+
+    override func drawBackground(in dirtyRect: NSRect) {
+        guard isActive || isHovered else { return }
+        let rect = bounds.insetBy(dx: 2, dy: 1)
+        let color = isActive ? NSColor.labelColor.withAlphaComponent(0.12) : NSColor.labelColor.withAlphaComponent(0.06)
+        color.setFill()
+        NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+    }
+}
+
+/// A tab or folder row: icon, title, and hover accessories.
+@MainActor
+final class ItemCellView: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("sidebar.item")
+
+    let icon = NSImageView()
+    let title = NSTextField(labelWithString: "")
+    let speaker = HoverButton(symbol: "speaker.wave.2.fill", label: "Mute tab")
+    let backToPinned = HoverButton(symbol: "arrow.uturn.backward", label: "Back to pinned URL")
+    let close = HoverButton(symbol: "xmark", label: "Close tab")
+    var onSpeaker: (() -> Void)?
+    var onBackToPinned: (() -> Void)?
+    var onClose: (() -> Void)?
+    private var isHovered = false
+    private var showsBackToPinned = false
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        identifier = Self.identifier
+        icon.imageScaling = .scaleProportionallyDown
+        title.lineBreakMode = .byTruncatingTail
+        title.font = .systemFont(ofSize: 13)
+        title.cell?.truncatesLastVisibleLine = true
+        imageView = icon
+        textField = title
+        speaker.target = self
+        speaker.action = #selector(speakerClicked)
+        backToPinned.target = self
+        backToPinned.action = #selector(backClicked)
+        close.target = self
+        close.action = #selector(closeClicked)
+        let stack = NSStackView(views: [icon, title, speaker, backToPinned, close])
+        stack.orientation = .horizontal
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 4)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        title.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 16),
+            icon.heightAnchor.constraint(equalToConstant: 16),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Fills the row from an item and its live tab state.
+    func configure(item: SidebarItem, state: TabState?, image: NSImage?) {
+        let isFolder = item.kind == .folder
+        title.stringValue = item.titleOverride ?? (state.map { $0.title.isEmpty ? item.displayTitle : $0.title }
+            ?? item.displayTitle)
+        // Pinned tabs without a loaded page read dimmer, like Arc's sleeping tabs.
+        let isLoaded = state.map { !$0.isUnloaded } ?? false
+        title.textColor = isFolder || isLoaded || item.section == .today ? .labelColor : .secondaryLabelColor
+        icon.image = isFolder
+            ? NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder")
+            : (image ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil))
+        icon.contentTintColor = isFolder || image == nil ? .secondaryLabelColor : nil
+        speaker.isHidden = !(state?.isAudible == true || state?.isMuted == true)
+        speaker.symbol = state?.isMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill"
+        let current = state?.url?.absoluteString ?? item.currentURL
+        showsBackToPinned = item.section == .pinned && item.kind == .tab && item.pinnedURL != nil
+            && current != nil && current != item.pinnedURL
+        close.isHidden = isFolder
+        updateAccessories()
+        setAccessibilityLabel(title.stringValue)
+    }
+
+    func setHovered(_ hovered: Bool) {
+        isHovered = hovered
+        updateAccessories()
+    }
+
+    private func updateAccessories() {
+        close.alphaValue = isHovered ? 1 : 0
+        backToPinned.isHidden = !(showsBackToPinned && isHovered)
+    }
+
+    @objc private func speakerClicked() { onSpeaker?() }
+    @objc private func backClicked() { onBackToPinned?() }
+    @objc private func closeClicked() { onClose?() }
+}
+
+/// The line between Pinned and Today, with "Clear" on hover.
+@MainActor
+final class DividerCellView: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("sidebar.divider")
+    let clear = NSButton(title: "Clear", target: nil, action: nil)
+    var onClear: (() -> Void)?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        identifier = Self.identifier
+        let line = NSBox()
+        line.boxType = .separator
+        clear.bezelStyle = .inline
+        clear.controlSize = .small
+        clear.font = .systemFont(ofSize: 11)
+        clear.target = self
+        clear.action = #selector(clearClicked)
+        clear.alphaValue = 0
+        clear.setAccessibilityLabel("Clear Today tabs")
+        for view in [line, clear] as [NSView] {
+            view.translatesAutoresizingMaskIntoConstraints = false
+            addSubview(view)
+        }
+        NSLayoutConstraint.activate([
+            line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
+            line.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -6),
+            line.centerYAnchor.constraint(equalTo: centerYAnchor),
+            clear.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            clear.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func setHovered(_ hovered: Bool) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            clear.animator().alphaValue = hovered ? 1 : 0
+        }
+    }
+
+    @objc private func clearClicked() { onClear?() }
+}
+
+/// "+ New Tab".
+@MainActor
+final class NewTabCellView: NSTableCellView {
+    static let identifier = NSUserInterfaceItemIdentifier("sidebar.newtab")
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        identifier = Self.identifier
+        let icon = NSImageView(image: NSImage(systemSymbolName: "plus", accessibilityDescription: nil) ?? NSImage())
+        icon.contentTintColor = .secondaryLabelColor
+        let label = NSTextField(labelWithString: "New Tab")
+        label.textColor = .secondaryLabelColor
+        let stack = NSStackView(views: [icon, label])
+        stack.spacing = 6
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 0)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            icon.widthAnchor.constraint(equalToConstant: 16),
+        ])
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+
+/// Small borderless symbol button.
+@MainActor
+final class HoverButton: NSButton {
+    var symbol: String {
+        didSet { image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip) }
+    }
+
+    init(symbol: String, label: String) {
+        self.symbol = symbol
+        super.init(frame: .zero)
+        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
+        imagePosition = .imageOnly
+        isBordered = false
+        toolTip = label
+        contentTintColor = .secondaryLabelColor
+        setButtonType(.momentaryChange)
+        widthAnchor.constraint(equalToConstant: 16).isActive = true
+        heightAnchor.constraint(equalToConstant: 16).isActive = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+}
+
+/// Favicon images by URL, fetched once.
+@MainActor
+final class FaviconCache {
+    static let shared = FaviconCache()
+    private var images: [String: NSImage] = [:]
+    private var pending: Set<String> = []
+    var onLoad: (() -> Void)?
+
+    /// The image for `url` if cached; otherwise starts a fetch and calls `onLoad` later.
+    func image(for url: String?) -> NSImage? {
+        guard let url else { return nil }
+        if let image = images[url] { return image }
+        guard !pending.contains(url), let remote = URL(string: url), ["http", "https"].contains(remote.scheme ?? "")
+        else { return nil }
+        pending.insert(url)
+        Task {
+            let data = try? await URLSession.shared.data(from: remote).0
+            pending.remove(url)
+            if let data, let image = NSImage(data: data) {
+                images[url] = image
+                onLoad?()
+            }
+        }
+        return nil
+    }
+
+    func store(_ image: NSImage, for url: String) { images[url] = image }
+}

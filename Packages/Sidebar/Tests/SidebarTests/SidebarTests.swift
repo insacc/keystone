@@ -1,4 +1,7 @@
+import AppKit
 import AppShell
+import BrowserCore
+import EngineKit
 @testable import Sidebar
 import Testing
 
@@ -7,4 +10,140 @@ import Testing
     let registry = FeatureRegistry()
     registry.install(SidebarFeature())
     #expect(registry.installedFeatureIDs == [SidebarFeature.id])
+    #expect(registry.sidebarContent.makeContent != nil)
+    #expect(registry.commands.command("sidebar.newFolder")?.shortcut == KeyboardShortcut("n", modifiers: [.command, .option]))
+    #expect(registry.commands.command("sidebar.clearToday") != nil)
+}
+
+@Test func urlBarShowsTheDomainOnly() {
+    #expect(URLField.displayText(for: URL(string: "https://www.example.com/a/b?c=d")) == "example.com")
+    #expect(URLField.displayText(for: URL(string: "http://news.ycombinator.com/item")) == "news.ycombinator.com")
+    #expect(URLField.displayText(for: URL(string: "about:blank")) == "about:blank")
+    #expect(URLField.displayText(for: nil) == "")
+}
+
+@Test func favoritesMatchTabsBySite() {
+    let favorite = Favorite(url: "https://www.github.com/", title: "GitHub", sortKey: "a")
+    #expect(FavoriteMatching.matches(favorite, url: URL(string: "https://github.com/insacc")))
+    #expect(!FavoriteMatching.matches(favorite, url: URL(string: "https://gitlab.com/")))
+    let space = SpaceID()
+    let items = [
+        SidebarItem(spaceID: space, kind: .tab, section: .today, currentURL: "https://gitlab.com", title: "",
+                    sortKey: "a", createdAt: .now),
+        SidebarItem(spaceID: space, kind: .tab, section: .pinned, pinnedURL: "https://github.com/x",
+                    currentURL: "https://github.com/x/y", title: "", sortKey: "b", createdAt: .now),
+    ]
+    #expect(FavoriteMatching.tab(for: favorite, in: items)?.id == items[1].id)
+}
+
+// MARK: Rows and drop resolution
+
+@MainActor
+private struct Layout {
+    let space = SpaceID()
+    let folder: SidebarItem
+    let inFolder: SidebarItem
+    let pinned: SidebarItem
+    let todayA: SidebarItem
+    let todayB: SidebarItem
+
+    init() {
+        let space = space
+        func tab(_ section: SidebarItem.Section, parent: SidebarItemID? = nil, _ key: String) -> SidebarItem {
+            SidebarItem(spaceID: space, parentID: parent, kind: .tab, section: section, currentURL: "https://\(key).test",
+                        title: key, sortKey: key, createdAt: .now)
+        }
+        let folder = SidebarItem(spaceID: space, kind: .folder, section: .pinned, title: "Folder", sortKey: "a",
+                                 createdAt: .now)
+        self.folder = folder
+        inFolder = tab(.pinned, parent: folder.id, "f")
+        pinned = tab(.pinned, "p")
+        todayA = tab(.today, "ta")
+        todayB = tab(.today, "tb")
+    }
+
+    var contents: SpaceContents {
+        SpaceContents(items: [folder, inFolder, pinned, todayA, todayB])
+    }
+}
+
+@MainActor
+@Test func rowsListPinnedDividerNewTabThenToday() {
+    let layout = Layout()
+    let rows = SidebarRows()
+    #expect(rows.update(layout.contents))
+    #expect(rows.pinnedCount == 2)
+    let expected: [SidebarEntry.Key] = [
+        .item(layout.folder.id), .item(layout.pinned.id), .divider, .newTab,
+        .item(layout.todayA.id), .item(layout.todayB.id),
+    ]
+    #expect(rows.roots.map(\.key) == expected)
+    #expect(rows.entry(for: layout.folder.id)?.children.map(\.itemID) == [layout.inFolder.id])
+
+    let folderEntry = rows.entry(for: layout.folder.id)
+    #expect(!rows.update(layout.contents), "same structure: no reload")
+    #expect(rows.entry(for: layout.folder.id) === folderEntry, "entries keep their identity")
+}
+
+@MainActor
+@Test func dropsResolveToSectionsFoldersAndPositions() throws {
+    let layout = Layout()
+    let rows = SidebarRows()
+    rows.update(layout.contents)
+    let dragged = try #require(rows.entry(for: layout.todayB.id))
+    let folder = try #require(rows.entry(for: layout.folder.id))
+
+    // Top of Pinned.
+    #expect(DropResolver.destination(rows: rows, parent: nil, index: 0, dragged: dragged)
+        == DropDestination(section: .pinned, parent: nil, placement: .before(layout.folder.id)))
+    // End of Pinned (just above the divider).
+    #expect(DropResolver.destination(rows: rows, parent: nil, index: 2, dragged: dragged)
+        == DropDestination(section: .pinned, parent: nil, placement: .after(layout.pinned.id)))
+    // Below "+ New Tab": top of Today.
+    #expect(DropResolver.destination(rows: rows, parent: nil, index: 4, dragged: dragged)
+        == DropDestination(section: .today, parent: nil, placement: .before(layout.todayA.id)))
+    // End of Today, skipping the dragged tab itself.
+    #expect(DropResolver.destination(rows: rows, parent: nil, index: 6, dragged: dragged)
+        == DropDestination(section: .today, parent: nil, placement: .after(layout.todayA.id)))
+    // Onto the folder: inside, at the end.
+    #expect(DropResolver.destination(rows: rows, parent: folder, index: -1, dragged: dragged)
+        == DropDestination(section: .pinned, parent: layout.folder.id, placement: .after(layout.inFolder.id)))
+    // Onto a tab: not a destination.
+    #expect(DropResolver.destination(rows: rows, parent: rows.entry(for: layout.pinned.id), index: -1,
+                                     dragged: dragged) == nil)
+    // A folder cannot go into itself or into Today.
+    #expect(DropResolver.destination(rows: rows, parent: folder, index: 0, dragged: folder) == nil)
+    #expect(DropResolver.destination(rows: rows, parent: nil, index: 5, dragged: folder) == nil)
+    // A dropped link (no dragged item).
+    #expect(DropResolver.destination(rows: rows, parent: nil, index: 3, dragged: nil)?.section == .today)
+}
+
+@MainActor
+@Test func localMovesUpdateTheModelForAnimation() throws {
+    let layout = Layout()
+    let rows = SidebarRows()
+    rows.update(layout.contents)
+    let todayB = try #require(rows.entry(for: layout.todayB.id))
+    let folder = try #require(rows.entry(for: layout.folder.id))
+
+    let pin = try #require(rows.move(todayB, toParent: nil, index: 1))
+    #expect(pin.fromIndex == 5 && pin.toIndex == 1)
+    #expect(rows.pinnedCount == 3)
+    #expect(todayB.item?.section == .pinned)
+
+    let intoFolder = try #require(rows.move(todayB, toParent: folder, index: 0))
+    #expect(intoFolder.fromParent == nil && intoFolder.toIndex == 0)
+    #expect(folder.children.map(\.itemID) == [layout.todayB.id, layout.inFolder.id])
+    #expect(rows.pinnedCount == 2)
+    #expect(todayB.item?.parentID == layout.folder.id)
+
+    #expect(rows.move(todayB, toParent: folder, index: 1) == nil, "dropping in place does nothing")
+}
+
+@MainActor
+@Test func placementSkipsTheDraggedItem() {
+    let ids = [SidebarItemID("a"), SidebarItemID("b"), SidebarItemID("c")]
+    #expect(DropResolver.placement(in: ids, at: 1, excluding: ids[1]) == .before(ids[2]))
+    #expect(DropResolver.placement(in: ids, at: 3, excluding: ids[2]) == .after(ids[1]))
+    #expect(DropResolver.placement(in: [], at: 0, excluding: nil) == .bottom)
 }

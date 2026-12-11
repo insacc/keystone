@@ -1,0 +1,245 @@
+import AppKit
+import AppShell
+import BrowserCore
+import EngineKit
+import UniformTypeIdentifiers
+
+extension NSPasteboard.PasteboardType {
+    /// A sidebar item id being dragged inside Keystone.
+    static let sidebarItem = NSPasteboard.PasteboardType("com.keystone.sidebar-item")
+}
+
+/// Pinned and Today as one NSOutlineView: nested folders, drag and drop with
+/// animated gaps, rename, context menu.
+@MainActor
+final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDelegate, NSTextFieldDelegate {
+    let outlineView = SidebarOutlineView()
+    let rows = SidebarRows()
+    let actions: SidebarActions
+    var tabs: TabManager { actions.tabs }
+    /// Opens the address field for a new tab.
+    var onNewTab: (() -> Void)?
+    private var isApplyingExpansion = false
+
+    init(actions: SidebarActions) {
+        self.actions = actions
+        super.init()
+        let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("main"))
+        column.resizingMask = .autoresizingMask
+        outlineView.addTableColumn(column)
+        outlineView.outlineTableColumn = column
+        outlineView.headerView = nil
+        outlineView.rowHeight = 30
+        outlineView.indentationPerLevel = 14
+        outlineView.backgroundColor = .clear
+        outlineView.style = .plain
+        outlineView.selectionHighlightStyle = .none
+        outlineView.intercellSpacing = NSSize(width: 0, height: 2)
+        outlineView.floatsGroupRows = false
+        outlineView.dataSource = self
+        outlineView.delegate = self
+        outlineView.target = self
+        outlineView.action = #selector(rowClicked)
+        outlineView.doubleAction = #selector(rowDoubleClicked)
+        outlineView.registerForDraggedTypes([.sidebarItem, .URL, .fileURL])
+        outlineView.draggingDestinationFeedbackStyle = .gap
+        outlineView.setDraggingSourceOperationMask([.move, .copy], forLocal: true)
+        outlineView.setDraggingSourceOperationMask(.copy, forLocal: false)
+        outlineView.menu = NSMenu()
+        outlineView.menu?.delegate = menuBuilder
+        menuBuilder.outline = self
+        outlineView.setAccessibilityIdentifier("sidebar-outline")
+        FaviconCache.shared.onLoad = { [weak self] in self?.refreshVisibleRows() }
+    }
+
+    private let menuBuilder = SidebarMenuBuilder()
+
+    // MARK: Updating from TabManager
+
+    /// Applies new contents: a full reload when the structure changed, otherwise a cell refresh.
+    func apply(_ contents: SpaceContents) {
+        if rows.update(contents) {
+            outlineView.reloadData()
+            applyExpansion(rows.roots)
+        } else {
+            refreshVisibleRows()
+        }
+    }
+
+    private func applyExpansion(_ entries: [SidebarEntry]) {
+        isApplyingExpansion = true
+        defer { isApplyingExpansion = false }
+        func walk(_ entries: [SidebarEntry]) {
+            for entry in entries where entry.isFolder {
+                if let item = entry.item, !FolderPayload.decode(item).collapsed {
+                    outlineView.expandItem(entry)
+                    walk(entry.children)
+                } else {
+                    outlineView.collapseItem(entry)
+                }
+            }
+        }
+        walk(entries)
+    }
+
+    /// Re-renders visible rows (titles, favicons, active highlight) without reloading.
+    func refreshVisibleRows() {
+        let visible = outlineView.rows(in: outlineView.visibleRect)
+        guard visible.length > 0 else { return }
+        for row in visible.location..<NSMaxRange(visible) {
+            guard let entry = outlineView.item(atRow: row) as? SidebarEntry else { continue }
+            if let rowView = outlineView.rowView(atRow: row, makeIfNecessary: false) as? SidebarRowView {
+                rowView.isActive = entry.itemID != nil && entry.itemID == tabs.activeItemID
+            }
+            if let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ItemCellView {
+                configure(cell, entry)
+            }
+        }
+    }
+
+    // MARK: Data source
+
+    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        guard let entry = item as? SidebarEntry else { return rows.roots.count }
+        return entry.children.count
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        guard let entry = item as? SidebarEntry else { return rows.roots[index] }
+        return entry.children[index]
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        (item as? SidebarEntry)?.isFolder ?? false
+    }
+
+    // MARK: Views
+
+    func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
+        let rowView = SidebarRowView()
+        guard let entry = item as? SidebarEntry else { return rowView }
+        rowView.isActive = entry.itemID != nil && entry.itemID == tabs.activeItemID
+        rowView.onHoverChange = { [weak self, weak rowView] hovered in
+            guard let self, let rowView else { return }
+            let row = self.outlineView.row(for: rowView)
+            guard row >= 0 else { return }
+            let cell = self.outlineView.view(atColumn: 0, row: row, makeIfNecessary: false)
+            (cell as? ItemCellView)?.setHovered(hovered)
+            (cell as? DividerCellView)?.setHovered(hovered)
+        }
+        return rowView
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
+        (item as? SidebarEntry)?.key == .divider ? 18 : 30
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
+        guard let entry = item as? SidebarEntry else { return nil }
+        switch entry.key {
+        case .divider:
+            let cell = outlineView.makeView(withIdentifier: DividerCellView.identifier, owner: nil) as? DividerCellView
+                ?? DividerCellView()
+            cell.onClear = { [weak self] in self?.clearToday() }
+            return cell
+        case .newTab:
+            return outlineView.makeView(withIdentifier: NewTabCellView.identifier, owner: nil) as? NewTabCellView
+                ?? NewTabCellView()
+        case .item:
+            let cell = outlineView.makeView(withIdentifier: ItemCellView.identifier, owner: nil) as? ItemCellView
+                ?? ItemCellView()
+            configure(cell, entry)
+            return cell
+        }
+    }
+
+    private func configure(_ cell: ItemCellView, _ entry: SidebarEntry) {
+        guard let item = entry.item else { return }
+        let state = tabs.tabStates[item.id]
+        let image = state?.favicon ?? FaviconCache.shared.image(for: state?.faviconURL?.absoluteString ?? item.faviconURL)
+        cell.configure(item: item, state: state, image: image)
+        cell.title.delegate = self
+        cell.onClose = { [weak self] in Task { await self?.actions.close(item) } }
+        cell.onSpeaker = { [weak self] in self?.actions.toggleMute(item.id) }
+        cell.onBackToPinned = { [weak self] in Task { await self?.actions.resetToPinnedURL(item) } }
+    }
+
+    func outlineViewItemDidExpand(_ notification: Notification) { persistExpansion(notification, collapsed: false) }
+    func outlineViewItemDidCollapse(_ notification: Notification) { persistExpansion(notification, collapsed: true) }
+
+    private func persistExpansion(_ notification: Notification, collapsed: Bool) {
+        guard !isApplyingExpansion, let entry = notification.userInfo?["NSObject"] as? SidebarEntry,
+              let item = entry.item else { return }
+        Task { await actions.setCollapsed(item, collapsed) }
+    }
+
+    // MARK: Clicks and renaming
+
+    @objc private func rowClicked() {
+        let row = outlineView.clickedRow
+        guard row >= 0, let entry = outlineView.item(atRow: row) as? SidebarEntry else { return }
+        switch entry.key {
+        case .newTab:
+            onNewTab?()
+        case .divider:
+            break
+        case .item(let id):
+            if entry.isFolder {
+                if outlineView.isItemExpanded(entry) {
+                    outlineView.animator().collapseItem(entry)
+                } else {
+                    outlineView.animator().expandItem(entry)
+                }
+            } else {
+                Task { await tabs.activate(id) }
+            }
+        }
+    }
+
+    @objc private func rowDoubleClicked() {
+        let row = outlineView.clickedRow
+        guard row >= 0, let entry = outlineView.item(atRow: row) as? SidebarEntry,
+              let item = entry.item, item.section == .pinned else { return }
+        beginRename(entry)
+    }
+
+    /// Starts editing an item's title in place.
+    func beginRename(_ entry: SidebarEntry) {
+        let row = outlineView.row(forItem: entry)
+        guard row >= 0, let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? ItemCellView
+        else { return }
+        cell.title.isEditable = true
+        cell.title.isBordered = false
+        cell.title.drawsBackground = false
+        cell.title.identifier = NSUserInterfaceItemIdentifier(entry.itemID?.rawValue ?? "")
+        outlineView.window?.makeFirstResponder(cell.title)
+        cell.title.currentEditor()?.selectAll(nil)
+    }
+
+    func controlTextDidEndEditing(_ notification: Notification) {
+        guard let field = notification.object as? NSTextField, field.isEditable,
+              let raw = field.identifier?.rawValue, !raw.isEmpty else { return }
+        field.isEditable = false
+        let title = field.stringValue
+        Task { await actions.rename(SidebarItemID(raw), to: title) }
+    }
+
+    func clearToday() {
+        let ids = rows.todayRoots.compactMap(\.itemID)
+        Task { await actions.clearToday(ids) }
+    }
+}
+
+/// Outline view that keeps clicks on accessory buttons from starting drags.
+@MainActor
+final class SidebarOutlineView: NSOutlineView {
+    override func frameOfOutlineCell(atRow row: Int) -> NSRect {
+        // Folders toggle on click; hide the disclosure triangle like Arc.
+        .zero
+    }
+
+    override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {
+        if let field = responder as? NSTextField, field.isEditable { return true }
+        return super.validateProposedFirstResponder(responder, for: event)
+    }
+}

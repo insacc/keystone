@@ -1,0 +1,157 @@
+import AppKit
+import AppShell
+import BrowserCore
+
+// Drag and drop: reorder, pin/unpin by crossing the divider, into and out of
+// folders, and links dropped from outside.
+extension SidebarOutline {
+    func outlineView(_ outlineView: NSOutlineView, pasteboardWriterForItem item: Any) -> (any NSPasteboardWriting)? {
+        guard let entry = item as? SidebarEntry, let sidebarItem = entry.item else { return nil }
+        let pasteboardItem = NSPasteboardItem()
+        pasteboardItem.setString(sidebarItem.id.rawValue, forType: .sidebarItem)
+        if let url = sidebarItem.currentURL ?? sidebarItem.pinnedURL {
+            pasteboardItem.setString(url, forType: .URL)
+            pasteboardItem.setString(url, forType: .string)
+        }
+        return pasteboardItem
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo,
+                     proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
+        let dragged = draggedEntry(info)
+        if dragged == nil, droppedURL(info) == nil { return [] }
+        var parent = item as? SidebarEntry
+        var childIndex = index
+        if let target = parent, !target.isFolder || target.itemID == nil {
+            (parent, childIndex) = retarget(target, index: index)
+            outlineView.setDropItem(parent, dropChildIndex: childIndex)
+        }
+        guard DropResolver.destination(rows: rows, parent: parent, index: childIndex, dragged: dragged) != nil
+        else { return [] }
+        return dragged == nil ? .copy : .move
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, acceptDrop info: any NSDraggingInfo,
+                     item: Any?, childIndex index: Int) -> Bool {
+        let parent = item as? SidebarEntry
+        let dragged = draggedEntry(info)
+        guard let destination = DropResolver.destination(rows: rows, parent: parent, index: index, dragged: dragged)
+        else { return false }
+        if let dragged, let original = dragged.item {
+            animateLocalMove(dragged, to: parent, index: index)
+            Task { await actions.move(original, to: destination) }
+        } else if let url = droppedURL(info) {
+            Task { await actions.openDropped(url, at: destination) }
+        }
+        return true
+    }
+
+    /// Drops onto a tab or the divider become drops between rows.
+    private func retarget(_ target: SidebarEntry, index: Int) -> (SidebarEntry?, Int) {
+        switch target.key {
+        case .divider:
+            return (nil, rows.pinnedCount)
+        case .newTab:
+            return (nil, rows.pinnedCount + 2)
+        case .item:
+            let parent = rows.parent(of: target)
+            let siblings = parent?.children ?? rows.roots
+            let position = siblings.firstIndex { $0 === target } ?? siblings.count
+            return (parent, index < 0 ? position : index)
+        }
+    }
+
+    private func animateLocalMove(_ entry: SidebarEntry, to parent: SidebarEntry?, index: Int) {
+        guard let move = rows.move(entry, toParent: parent, index: index) else { return }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.15
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.1, 0.4, 1)
+            outlineView.moveItem(at: move.fromIndex, inParent: move.fromParent, to: move.toIndex, inParent: parent)
+        }
+        if let parent, !outlineView.isItemExpanded(parent) { outlineView.animator().expandItem(parent) }
+    }
+
+    func draggedEntry(_ info: any NSDraggingInfo) -> SidebarEntry? {
+        guard let raw = info.draggingPasteboard.string(forType: .sidebarItem) else { return nil }
+        return rows.entry(for: SidebarItemID(raw))
+    }
+
+    private func droppedURL(_ info: any NSDraggingInfo) -> URL? {
+        let urls = info.draggingPasteboard.readObjects(forClasses: [NSURL.self], options: nil) as? [URL]
+        return urls?.first { ["http", "https", "file"].contains($0.scheme ?? "") }
+    }
+}
+
+/// The right-click menu for a row (or the empty area).
+@MainActor
+final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
+    weak var outline: SidebarOutline?
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        menu.removeAllItems()
+        guard let outline else { return }
+        let row = outline.outlineView.clickedRow
+        let entry = row >= 0 ? outline.outlineView.item(atRow: row) as? SidebarEntry : nil
+        guard let entry, let item = entry.item else {
+            addGeneralItems(menu, outline)
+            return
+        }
+        if item.kind == .folder {
+            addFolderItems(menu, outline, entry, item)
+        } else {
+            addTabItems(menu, outline, entry, item)
+        }
+    }
+
+    private func addGeneralItems(_ menu: NSMenu, _ outline: SidebarOutline) {
+        menu.addItem(ClosureMenuItem(title: "New Tab") { outline.onNewTab?() })
+        menu.addItem(ClosureMenuItem(title: "New Folder") {
+            guard let space = outline.tabs.activeSpaceID else { return }
+            Task { await outline.actions.newFolder(in: space) }
+        })
+    }
+
+    private func addFolderItems(_ menu: NSMenu, _ outline: SidebarOutline, _ entry: SidebarEntry, _ item: SidebarItem) {
+        let actions = outline.actions
+        menu.addItem(ClosureMenuItem(title: "New Folder Inside") {
+            Task { await actions.newFolder(in: item.spaceID, parent: item.id) }
+        })
+        menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: "Delete Folder") { Task { await actions.close(item) } })
+    }
+
+    private func addTabItems(_ menu: NSMenu, _ outline: SidebarOutline, _ entry: SidebarEntry, _ item: SidebarItem) {
+        let actions = outline.actions
+        let url = outline.tabs.tabStates[item.id]?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL
+        menu.addItem(ClosureMenuItem(title: item.section == .pinned ? "Unpin" : "Pin") {
+            Task { await actions.togglePinned(item) }
+        })
+        menu.addItem(ClosureMenuItem(title: "Add to Favorites") { Task { await actions.addFavorite(item) } })
+        menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
+        menu.addItem(ClosureMenuItem(title: "Duplicate") { Task { await actions.duplicate(item) } })
+        menu.addItem(ClosureMenuItem(title: "Copy URL", enabled: url != nil) {
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(url ?? "", forType: .string)
+        })
+        if item.section == .pinned, item.pinnedURL != nil, url != item.pinnedURL {
+            menu.addItem(ClosureMenuItem(title: "Reset to Pinned URL") { Task { await actions.resetToPinnedURL(item) } })
+        }
+        menu.addItem(moveToSpaceItem(outline, item))
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: "Close") { Task { await actions.close(item) } })
+    }
+
+    private func moveToSpaceItem(_ outline: SidebarOutline, _ item: SidebarItem) -> NSMenuItem {
+        let holder = NSMenuItem(title: "Move to Space", action: nil, keyEquivalent: "")
+        let submenu = NSMenu()
+        for space in outline.tabs.spaces where space.id != item.spaceID {
+            submenu.addItem(ClosureMenuItem(title: space.name) {
+                Task { await outline.actions.moveToSpace(item, space.id) }
+            })
+        }
+        holder.submenu = submenu
+        holder.isEnabled = !submenu.items.isEmpty
+        return holder
+    }
+}
