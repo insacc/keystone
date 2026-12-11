@@ -15,6 +15,16 @@ final class PageContainerView: NSView {
     private let crashView = CrashedPageView()
     private weak var pageView: NSView?
 
+    /// Called when the pointer reaches the left edge while `watchesLeftEdge` is on.
+    var onLeftEdgeHover: (() -> Void)?
+    var watchesLeftEdge = false {
+        didSet {
+            edgeStrip.isHidden = !watchesLeftEdge
+            if watchesLeftEdge { addSubview(edgeStrip, positioned: .above, relativeTo: nil) }
+        }
+    }
+    private lazy var edgeStrip = EdgeHoverView { [weak self] in self?.onLeftEdgeHover?() }
+
     var onReload: (() -> Void)? {
         get { crashView.onReload }
         set { crashView.onReload = newValue }
@@ -53,6 +63,7 @@ final class PageContainerView: NSView {
         clip.frame = pageFrame
         pageView?.frame = clip.bounds
         crashView.frame = clip.bounds
+        edgeStrip.frame = NSRect(x: 0, y: 0, width: EdgeHoverView.width, height: bounds.height)
     }
 
     /// Shows `view` (the active tab's) or nothing.
@@ -73,6 +84,66 @@ final class PageContainerView: NSView {
 
     var isShowingCrash: Bool { !crashView.isHidden }
     var currentPageView: NSView? { pageView }
+}
+
+/// A thin transparent strip that reports the pointer entering it. It sits above
+/// the page (a sibling, not over web content's own view tree) only while the
+/// sidebar is hidden.
+@MainActor
+final class EdgeHoverView: NSView {
+    static let width: CGFloat = 6
+    private let onEnter: () -> Void
+
+    init(onEnter: @escaping () -> Void) {
+        self.onEnter = onEnter
+        super.init(frame: .zero)
+        isHidden = true
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseEntered(with event: NSEvent) { onEnter() }
+}
+
+/// Holds the sidebar while it is revealed over the page; reports the pointer leaving.
+@MainActor
+final class PeekContainerView: NSVisualEffectView {
+    private let onExit: () -> Void
+
+    init(content: NSView, onExit: @escaping () -> Void) {
+        self.onExit = onExit
+        super.init(frame: .zero)
+        material = .sidebar
+        blendingMode = .behindWindow
+        state = .active
+        content.frame = bounds
+        content.autoresizingMask = [.width, .height]
+        addSubview(content)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        trackingAreas.forEach(removeTrackingArea)
+        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
+                                       owner: self))
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        // Menus and drags opened from the sidebar keep it open.
+        guard NSEvent.pressedMouseButtons == 0 else { return }
+        onExit()
+    }
 }
 
 /// "This page crashed" with a Reload button.

@@ -84,3 +84,36 @@ private struct SampleFeature: KeystoneFeature {
     #expect(page.superview == nil)
     #expect(container.currentPageView === other)
 }
+
+@MainActor
+@Test func sidebarCollapsesAndKeepsItsWidth() throws {
+    let content = NSView()
+    let controller = MainWindowController(sidebarContent: content, sidebarWidth: 280)
+    let window = try #require(controller.window)
+    window.layoutIfNeeded()
+    controller.setSidebarHidden(true, animated: false)
+    controller.root.view.layoutSubtreeIfNeeded()
+    #expect(controller.isSidebarHidden)
+    #expect(controller.root.page.watchesLeftEdge)
+    #expect(window.standardWindowButton(.closeButton)?.isHidden == true)
+    #expect(abs(controller.root.sidebarWidth - 280) < 1.5, "remembered while hidden")
+
+    let detached = controller.root.detachSidebarContent()
+    #expect(detached === content)
+    #expect(content.superview == nil)
+    controller.root.reattachSidebarContent()
+    #expect(content.superview === controller.root.sidebarContainer)
+
+    controller.setSidebarHidden(false, animated: false)
+    #expect(!controller.isSidebarHidden)
+    #expect(!controller.root.page.watchesLeftEdge)
+    #expect(window.standardWindowButton(.closeButton)?.isHidden == false)
+}
+
+@MainActor
+@Test func registeredSidebarContentIsKept() {
+    let registry = FeatureRegistry()
+    let custom = NSView()
+    registry.sidebarContent.setContent { _ in custom }
+    #expect(registry.sidebarContent.makeContent != nil)
+}
