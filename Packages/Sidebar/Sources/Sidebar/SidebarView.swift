@@ -24,7 +24,8 @@ public final class SidebarContainerView: NSView {
         let newTab = { if !commands.perform("tab.new") { address.focus(newTab: true) } }
         outline.onNewTab = newTab
 
-        let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address))
+        let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address,
+                                                           accessories: shell.registry.urlBarAccessories))
         let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions))
         let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
                                                               actions: actions, onNewTab: newTab))
