@@ -21,10 +21,6 @@ public struct CommandBarFeature: KeystoneFeature {
                     shortcut: KeyboardShortcut("t", modifiers: [.command, .shift]), menu: .file, menuGroup: 1) {
                 Task { await presenter.reopenClosedTab() }
             },
-            Command(id: "tab.copyURL", title: "Copy URL", keywords: ["link", "share"],
-                    shortcut: KeyboardShortcut("c", modifiers: [.command, .shift]), menu: .edit,
-                    isEnabled: { presenter.tabs?.activeTab?.state.url != nil },
-                    action: { presenter.copyURL() }),
             Command(id: "history.show", title: "Open History", keywords: ["visited", "past"],
                     shortcut: KeyboardShortcut("y"), menu: .history, menuGroup: 1) { presenter.showHistory() },
         ]
@@ -63,12 +59,6 @@ final class CommandBarPresenter {
                 CommandBarView(model: model)
             }
         }
-    }
-
-    func copyURL() {
-        guard let url = tabs?.activeTab?.state.url else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(url.absoluteString, forType: .string)
     }
 
     /// Restores the most recently closed tab of the active space from the archive.

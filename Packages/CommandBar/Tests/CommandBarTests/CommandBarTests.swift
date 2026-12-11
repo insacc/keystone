@@ -9,7 +9,7 @@ import Testing
     let registry = FeatureRegistry()
     registry.install(CommandBarFeature())
     #expect(registry.installedFeatureIDs == [CommandBarFeature.id])
-    for id in ["tab.new", "address.focus", "tab.reopen", "tab.copyURL", "history.show"] {
+    for id in ["tab.new", "address.focus", "tab.reopen", "history.show"] {
         #expect(registry.commands.command(id) != nil, "\(id)")
     }
     #expect(registry.commands.command("tab.reopen")?.shortcut == KeyboardShortcut("t", modifiers: [.command, .shift]))
