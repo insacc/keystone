@@ -1,0 +1,26 @@
+included:
+  - App
+  - Packages
+
+excluded:
+  - build
+  - Vendor
+  - Packages/*/.build
+
+line_length:
+  warning: 140
+  error: 200
+
+# Trailing commas in multi-line literals keep diffs to one line per change,
+# which matters when several agents touch the same lists.
+trailing_comma:
+  mandatory_comma: true
+
+nesting:
+  type_level: 2
+
+opt_in_rules:
+  - empty_count
+  - closure_spacing
+  - redundant_nil_coalescing
+  - sorted_imports

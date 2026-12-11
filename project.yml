@@ -1,0 +1,84 @@
+# XcodeGen spec. Keystone.xcodeproj is generated from this file and gitignored:
+# run `make project` after pulling or after editing this file. Never commit a .pbxproj.
+name: Keystone
+
+options:
+  bundleIdPrefix: com.insacc
+  deploymentTarget:
+    macOS: "14.0"
+  createIntermediateGroups: true
+  developmentLanguage: en
+  xcodeVersion: "16.0"
+
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_STRICT_CONCURRENCY: complete
+    MACOSX_DEPLOYMENT_TARGET: "14.0"
+    ARCHS: arm64
+    ONLY_ACTIVE_ARCH: YES
+    # Ad-hoc "sign to run locally" so anyone can build without an Apple team.
+    # Release signing (Developer ID + notarization) is configured later.
+    CODE_SIGN_STYLE: Manual
+    CODE_SIGN_IDENTITY: "-"
+    DEVELOPMENT_TEAM: ""
+    ENABLE_HARDENED_RUNTIME: YES
+    DEAD_CODE_STRIPPING: YES
+
+# One local Swift package per module. Feature modules are listed so the app can
+# install them (see App/Sources/Features.swift); they never depend on each other.
+packages:
+  EngineKit: { path: Packages/EngineKit }
+  BrowserCore: { path: Packages/BrowserCore }
+  AppShell: { path: Packages/AppShell }
+  DesignSystem: { path: Packages/DesignSystem }
+  Sidebar: { path: Packages/Sidebar }
+  CommandBar: { path: Packages/CommandBar }
+  Spaces: { path: Packages/Spaces }
+  Archive: { path: Packages/Archive }
+  Essentials: { path: Packages/Essentials }
+  SplitView: { path: Packages/SplitView }
+  LittleArc: { path: Packages/LittleArc }
+  Theming: { path: Packages/Theming }
+  Protection: { path: Packages/Protection }
+  Importers: { path: Packages/Importers }
+  Routing: { path: Packages/Routing }
+  Media: { path: Packages/Media }
+  Extras: { path: Packages/Extras }
+
+targets:
+  Keystone:
+    type: application
+    platform: macOS
+    sources:
+      - path: App/Sources
+      - path: App/Resources
+    settings:
+      base:
+        PRODUCT_NAME: Keystone
+        PRODUCT_BUNDLE_IDENTIFIER: com.insacc.keystone
+        INFOPLIST_FILE: App/Info.plist
+        CODE_SIGN_ENTITLEMENTS: App/Keystone.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        MARKETING_VERSION: "0.0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        COMBINE_HIDPI_IMAGES: YES
+    dependencies:
+      - package: AppShell
+      - package: BrowserCore
+      - package: EngineKit
+      - package: DesignSystem
+      - package: Sidebar
+      - package: CommandBar
+      - package: Spaces
+      - package: Archive
+      - package: Essentials
+      - package: SplitView
+      - package: LittleArc
+      - package: Theming
+      - package: Protection
+      - package: Importers
+      - package: Routing
+      - package: Media
+      - package: Extras
+    scheme: {}
