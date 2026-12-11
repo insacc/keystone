@@ -7,7 +7,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 |---|---|---|---|
 | [x] | 0 Repo | `00-repo` | everything (scaffold) |
 | [x] | 1 Engine spike (GO: see docs/ENGINE_SPIKE.md) | `01-engine-spike` | Spikes/CEFSpike, project.yml |
-| [ ] | 2 EngineKit | `02-enginekit` | EngineKit |
+| [x] | 2 EngineKit (protocols + FakeEngine, CEF bridge, EngineKitDemo, integration test in check.sh) | `02-enginekit` | EngineKit |
 | [ ] | 3 App shell and TabManager | `03-app-shell` | AppShell, App |
 | [ ] | 4 Data model and persistence | `04-data-model` | BrowserCore |
 | [ ] | 5 Sidebar | `05-sidebar` | Sidebar |

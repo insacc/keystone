@@ -1,4 +1,4 @@
-.PHONY: project cef check build run spike spike-selftest clean
+.PHONY: project cef check build run demo engine-test spike spike-selftest clean
 
 DERIVED_DATA := build/DerivedData
 APP := $(DERIVED_DATA)/Build/Products/Debug/Keystone.app
@@ -23,6 +23,16 @@ build: project
 ## Build and launch the app.
 run: build
 	open $(APP)
+
+## EngineKitDemo: one window, one real tab, every engine event logged (URL optional: make demo URL=...).
+demo: project
+	xcodebuild -project Keystone.xcodeproj -scheme EngineKitDemo -configuration Debug \
+		-destination 'platform=macOS,arch=arm64' -derivedDataPath $(DERIVED_DATA) -quiet build
+	$(DERIVED_DATA)/Build/Products/Debug/EngineKitDemo.app/Contents/MacOS/EngineKitDemo $(URL)
+
+## Real-Chromium integration test of EngineKit (also run by check.sh).
+engine-test: project
+	scripts/engine-test.sh
 
 ## Phase 1 engine spike: build and launch CEFSpike (see docs/ENGINE_SPIKE.md).
 spike: project

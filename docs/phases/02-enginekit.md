@@ -1,0 +1,85 @@
+# Phase 2: EngineKit
+
+## What was built
+
+**Product `EngineKit`** (pure Swift, no CEF; what features and AppShell import):
+
+- `Engine` (start/shutdown, profiles, request filter), `EngineConfig`, `EngineError`.
+- `EngineProfile` (isolated storage, `makeTab`, `clearData`, `CookieStore`,
+  `PermissionStore`).
+- `EngineTab`: stable `TabID` and `view`, `TabState` value snapshots plus
+  `stateUpdates()` streams, navigation, find, zoom, `executeJavaScript`
+  (promises awaited, `userGesture:`), `insertCSS`/`removeCSS` (persist across
+  navigations), snapshots, DevTools, print, edit commands, mute, picture-in-picture,
+  hidden/visible, `unload()`/`restore()` (same view), `close()`.
+- `EngineTabDelegate` (all optional): new-tab requests, popups (real tabs that
+  keep `window.opener`), `shouldNavigate` (allow/cancel/open in new tab),
+  context menu as an `NSMenu`, permissions (stored decision first), downloads,
+  HTTP auth, JS dialogs, file chooser, fullscreen, crashes, console, media session.
+- `RequestFilter`: called on CEF's IO thread for every request (Protection uses it).
+- `FakeEngine` / `FakeProfile` / `FakeTab` / `FakeDownload`: in-memory engine.
+  Fake views show title + URL; every event has a `simulate…` method.
+- `StateBroadcaster`: multi-subscriber `AsyncStream` helper.
+
+**Product `EngineKitCEF`** (apps only):
+
+- `CEFBridge` (Objective-C++, `KS*` classes): `KSApplication` (CefAppProtocol,
+  quit closes browsers first), `KSEngine`, `KSProfile` (request context +
+  cookies), `KSBrowserView` (one browser as a child view; one `CefClient`
+  implementing life span, display, load, request, download, permission,
+  context menu, JS dialog, file dialog, find and DevTools observer handlers).
+- Swift adapters: `CEFEngine.shared`, `CEFProfile`, `CEFTab`, `CEFDownload`,
+  native fallbacks for dialogs and file panels.
+- JS evaluation, CSS injection and snapshots use the DevTools protocol
+  (`Runtime.evaluate`, `Page.addScriptToEvaluateOnNewDocument`,
+  `Page.captureScreenshot`); audible/video state comes from an injected media
+  monitor reporting through tokenised console messages.
+
+**Apps and tooling**
+
+- `Packages/EngineKit/Helper`: helper `main` with the macOS sandbox on.
+- `project.yml`: `CEFHelper` target template; Keystone gets its five helpers
+  and the embed phase; new `EngineKitDemo` app (+ helpers).
+- `App/Sources/main.swift` starts CEF and runs its message loop.
+- `scripts/embed-cef.sh` (moved from the spike, generic over `PRODUCT_NAME`),
+  `scripts/engine-test.sh`, `make demo`, `make engine-test`.
+- `check.sh`: runs the integration test; fails if any module other than
+  EngineKit imports `EngineKitCEF`/`CEFBridge`.
+
+## How to test
+
+```sh
+make demo                          # window + one tab (Wikipedia), every event on stdout
+make demo URL=https://example.org  # any start page
+make engine-test                   # 20 real-Chromium checks against Demo/Resources/fixture.html
+swift test --package-path Packages/EngineKit   # 17 contract tests on FakeEngine
+scripts/check.sh
+```
+
+The integration test covers: load + title, JS values/promises/exceptions,
+console delegate, CSS insert/persist across navigation/remove, find counts,
+snapshot, zoom, request filter blocking, `shouldNavigate` cancel and
+open-in-new-tab, `window.open` → new tab, popup with `window.opener` closing
+via `window.close()`, confirm/prompt through the delegate, a download to a
+chosen folder, cookies set/read/delete, video detection + picture-in-picture,
+unload/restore with view identity, close finishing the state stream. Verified
+by hand: Keystone.app and EngineKitDemo launch and quit cleanly (exit 0), and
+renderer helpers run with `--seatbelt-client` (sandboxed).
+
+Manual (needs a person): right-click menu, camera/mic prompt, HTTP auth, file
+upload panel, fullscreen video, DevTools window, printing.
+
+## Known limits
+
+- Zoom: Chromium keeps zoom per host, so tabs on the same site share it.
+- Media monitor and CSS injection cover the main frame (and same-process
+  frames); cross-origin iframes (e.g. embedded YouTube) are not observed.
+- `siteStorage` clearing works per origin open in a tab (`Storage.clearDataForOrigin`).
+- Favicons are fetched with `DownloadImage` and delivered as PNG data.
+- Apps use the mock keychain until release signing exists (see ARCHITECTURE.md).
+- `Spikes/CEFSpike` is still in the tree (now using `scripts/embed-cef.sh`);
+  it can be deleted when nobody needs its self-test.
+
+## Requests filed
+
+None.

@@ -1,10 +1,16 @@
 import AppKit
 import AppShell
+import EngineKit
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let features = FeatureRegistry()
     private var mainWindowController: MainWindowController?
+    let engine: any Engine
+
+    init(engine: any Engine) {
+        self.engine = engine
+    }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         installFeatures(into: features)

@@ -3,7 +3,7 @@
 #
 #   1. CEF distribution present (run scripts/fetch-cef.sh first)
 #   2. Module dependency rules (see docs/ARCHITECTURE.md)
-#   3. Generate the Xcode project and build the app
+#   3. Generate the Xcode project, build the app, run the EngineKit integration test
 #   4. Run every package's tests
 #   5. SwiftLint (strict: warnings fail)
 #
@@ -59,6 +59,11 @@ if grep -rlE '(#include|#import)\s*[<"](include/)?(cef_|capi/cef_|wrapper/cef_)'
   echo "  CEF headers referenced outside EngineKit (files above)"
   violations=1
 fi
+if grep -rlE '^\s*import\s+(EngineKitCEF|CEFBridge)\b' Packages --include='*.swift' \
+   | grep -v '^Packages/EngineKit/'; then
+  echo "  modules import the real engine (files above); depend on EngineKit's protocols only"
+  violations=1
+fi
 [[ $violations -eq 0 ]] || fail "dependency rules violated"
 echo "ok"
 
@@ -70,6 +75,15 @@ stage "Build Keystone.app"
 xcodebuild -project Keystone.xcodeproj -scheme Keystone -configuration Debug \
   -destination 'platform=macOS,arch=arm64' -derivedDataPath build/DerivedData \
   -quiet build
+
+# Needs a logged-in GUI session (CEF opens a window). Set
+# KEYSTONE_SKIP_ENGINE_TEST=1 to skip it on headless machines.
+stage "EngineKit integration test"
+if [[ "${KEYSTONE_SKIP_ENGINE_TEST:-0}" == "1" ]]; then
+  echo "skipped (KEYSTONE_SKIP_ENGINE_TEST=1)"
+else
+  scripts/engine-test.sh
+fi
 
 # 4. Package tests ------------------------------------------------------------
 stage "Package tests"

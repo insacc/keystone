@@ -1,0 +1,408 @@
+// Engine lifecycle, NSApplication integration, profiles and cookies.
+#import "KSInternal.h"
+
+#include <memory>
+#include <mutex>
+#include <set>
+
+#include "include/cef_app.h"
+#include "include/cef_application_mac.h"
+#include "include/cef_command_line.h"
+#include "include/cef_cookie.h"
+#include "include/cef_version_info.h"
+#include "include/wrapper/cef_helpers.h"
+#include "include/wrapper/cef_library_loader.h"
+
+#pragma mark - Browser registry and quit
+
+namespace {
+
+std::unique_ptr<CefScopedLibraryLoader> g_library_loader;
+std::set<CefRefPtr<CefBrowser>> g_browsers;
+bool g_running = false;
+bool g_quitting = false;
+
+std::mutex g_filter_mutex;
+KSRequestFilterBlock g_filter = nil;
+
+void QuitIfDone() {
+    if (g_quitting && g_browsers.empty()) {
+        CefQuitMessageLoop();
+    }
+}
+
+}  // namespace
+
+namespace ks {
+
+void RegisterBrowser(CefRefPtr<CefBrowser> browser) {
+    g_browsers.insert(browser);
+    if (g_quitting) {
+        // Created while quitting (creation was already in flight): close it now.
+        browser->GetHost()->CloseBrowser(true);
+    }
+}
+
+void UnregisterBrowser(CefRefPtr<CefBrowser> browser) {
+    for (auto it = g_browsers.begin(); it != g_browsers.end(); ++it) {
+        if ((*it)->IsSame(browser)) {
+            g_browsers.erase(it);
+            break;
+        }
+    }
+    QuitIfDone();
+}
+
+bool IsQuitting() { return g_quitting; }
+
+KSRequestFilterBlock CurrentRequestFilter() {
+    std::lock_guard<std::mutex> lock(g_filter_mutex);
+    return g_filter;
+}
+
+}  // namespace ks
+
+#pragma mark - KSApplication
+
+@interface KSApplication () <CefAppProtocol> {
+    BOOL _handlingSendEvent;
+}
+@end
+
+@implementation KSApplication
+
+- (BOOL)isHandlingSendEvent {
+    return _handlingSendEvent;
+}
+
+- (void)setHandlingSendEvent:(BOOL)handlingSendEvent {
+    _handlingSendEvent = handlingSendEvent;
+}
+
+- (void)sendEvent:(NSEvent *)event {
+    CefScopedSendingEvent sendingEventScoper;
+    [super sendEvent:event];
+}
+
+// Browsers must close before the message loop ends; never exit directly.
+- (void)terminate:(id)sender {
+    if (![KSEngine isRunning]) {
+        [super terminate:sender];
+        return;
+    }
+    [KSEngine requestQuit];
+}
+
+@end
+
+#pragma mark - CefApp
+
+namespace {
+
+class KSApp : public CefApp, public CefBrowserProcessHandler {
+ public:
+    explicit KSApp(bool mock_keychain) : mock_keychain_(mock_keychain) {}
+
+    CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+
+    void OnBeforeCommandLineProcessing(const CefString &process_type,
+                                       CefRefPtr<CefCommandLine> command_line) override {
+        if (!process_type.empty()) return;
+        if (mock_keychain_) command_line->AppendSwitch("use-mock-keychain");
+    }
+
+ private:
+    bool mock_keychain_;
+    IMPLEMENT_REFCOUNTING(KSApp);
+};
+
+}  // namespace
+
+#pragma mark - KSEngineSettings
+
+@implementation KSEngineSettings
+- (instancetype)init {
+    if ((self = [super init])) {
+        _rootCachePath = @"";
+        _sandboxed = YES;
+    }
+    return self;
+}
+@end
+
+#pragma mark - KSEngine
+
+static void (^g_will_quit_handler)(void) = nil;
+
+@implementation KSEngine
+
++ (BOOL)bootstrapApplication {
+    [KSApplication sharedApplication];
+    return [NSApp isKindOfClass:[KSApplication class]];
+}
+
++ (int)startWithArgc:(int)argc argv:(char **)argv settings:(KSEngineSettings *)settings {
+    if (g_running) return -1;
+    if (![self bootstrapApplication]) {
+        NSLog(@"EngineKit: NSApp was created before KSApplication; CEF cannot run.");
+        return -1;
+    }
+    g_library_loader = std::make_unique<CefScopedLibraryLoader>();
+    if (!g_library_loader->LoadInMain()) {
+        NSLog(@"EngineKit: failed to load Chromium Embedded Framework.");
+        return -1;
+    }
+
+    CefMainArgs main_args(argc, argv);
+    CefSettings cef;
+    cef.no_sandbox = !settings.sandboxed;
+    CefString(&cef.root_cache_path) = ks::Std(settings.rootCachePath);
+    CefString(&cef.cache_path) = ks::Std([settings.rootCachePath stringByAppendingPathComponent:@"Default"]);
+    if (settings.logFilePath) CefString(&cef.log_file) = ks::Std(settings.logFilePath);
+    if (settings.userAgentProduct) CefString(&cef.user_agent_product) = ks::Std(settings.userAgentProduct);
+    cef.remote_debugging_port = (int)settings.remoteDebuggingPort;
+    cef.log_severity = LOGSEVERITY_WARNING;
+    cef.persist_session_cookies = true;
+
+    CefRefPtr<KSApp> app(new KSApp(settings.useMockKeychain));
+    if (!CefInitialize(main_args, cef, app.get(), nullptr)) {
+        int code = CefGetExitCode();
+        return code == 0 ? -1 : code;
+    }
+    g_running = true;
+    return 0;
+}
+
++ (BOOL)isRunning {
+    return g_running;
+}
+
++ (void)runMessageLoop {
+    CefRunMessageLoop();
+}
+
++ (void)requestQuit {
+    if (!g_running || g_quitting) return;
+    if (g_will_quit_handler) g_will_quit_handler();
+    g_quitting = true;
+    if (g_browsers.empty()) {
+        CefQuitMessageLoop();
+        return;
+    }
+    auto browsers = g_browsers;  // CloseBrowser may re-enter UnregisterBrowser.
+    for (auto &browser : browsers) {
+        browser->GetHost()->CloseBrowser(true);
+    }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+        if (!g_browsers.empty()) {
+            NSLog(@"EngineKit: %zu browsers did not close within 10s; quitting anyway.", g_browsers.size());
+            CefQuitMessageLoop();
+        }
+    });
+}
+
++ (void)shutdown {
+    if (!g_running) return;
+    CefShutdown();
+    g_running = false;
+    g_library_loader.reset();
+}
+
++ (NSString *)versionString {
+    return [NSString stringWithFormat:@"Chromium %d.%d.%d.%d (CEF %d.%d.%d)", cef_version_info(4),
+                                      cef_version_info(5), cef_version_info(6), cef_version_info(7),
+                                      cef_version_info(0), cef_version_info(1), cef_version_info(2)];
+}
+
++ (NSInteger)liveBrowserCount {
+    return (NSInteger)g_browsers.size();
+}
+
++ (void)setRequestFilter:(KSRequestFilterBlock)filter {
+    std::lock_guard<std::mutex> lock(g_filter_mutex);
+    g_filter = [filter copy];
+}
+
++ (void (^)(void))willQuitHandler {
+    return g_will_quit_handler;
+}
+
++ (void)setWillQuitHandler:(void (^)(void))handler {
+    g_will_quit_handler = [handler copy];
+}
+
+@end
+
+#pragma mark - Cookies
+
+@implementation KSCookie
+- (instancetype)init {
+    if ((self = [super init])) {
+        _name = @"";
+        _value = @"";
+        _domain = @"";
+        _path = @"/";
+    }
+    return self;
+}
+@end
+
+namespace {
+
+NSDate *DateFromBaseTime(const cef_basetime_t &value) {
+    cef_time_t time = {};
+    if (!cef_time_from_basetime(value, &time)) return nil;
+    double seconds = 0;
+    if (!cef_time_to_doublet(&time, &seconds)) return nil;
+    return [NSDate dateWithTimeIntervalSince1970:seconds];
+}
+
+cef_basetime_t BaseTimeFromDate(NSDate *date) {
+    cef_time_t time = {};
+    cef_time_from_doublet(date.timeIntervalSince1970, &time);
+    cef_basetime_t base = {};
+    cef_time_to_basetime(&time, &base);
+    return base;
+}
+
+/// Collects cookies; reports them when CEF releases the visitor (after the last one).
+class CollectingVisitor : public CefCookieVisitor {
+ public:
+    explicit CollectingVisitor(void (^completion)(NSArray<KSCookie *> *))
+        : completion_([completion copy]), cookies_([NSMutableArray array]) {}
+
+    ~CollectingVisitor() override {
+        NSArray *result = [cookies_ copy];
+        void (^completion)(NSArray<KSCookie *> *) = completion_;
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(result); });
+    }
+
+    bool Visit(const CefCookie &cookie, int count, int total, bool &deleteCookie) override {
+        KSCookie *item = [KSCookie new];
+        item.name = ks::Str(CefString(&cookie.name));
+        item.value = ks::Str(CefString(&cookie.value));
+        item.domain = ks::Str(CefString(&cookie.domain));
+        item.path = ks::Str(CefString(&cookie.path));
+        item.secure = cookie.secure;
+        item.httpOnly = cookie.httponly;
+        item.expires = cookie.has_expires ? DateFromBaseTime(cookie.expires) : nil;
+        [cookies_ addObject:item];
+        return true;
+    }
+
+ private:
+    void (^completion_)(NSArray<KSCookie *> *);
+    NSMutableArray<KSCookie *> *cookies_;
+    IMPLEMENT_REFCOUNTING(CollectingVisitor);
+};
+
+class SetCookieDone : public CefSetCookieCallback {
+ public:
+    explicit SetCookieDone(void (^completion)(BOOL)) : completion_([completion copy]) {}
+    void OnComplete(bool success) override {
+        void (^completion)(BOOL) = completion_;
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(success); });
+    }
+
+ private:
+    void (^completion_)(BOOL);
+    IMPLEMENT_REFCOUNTING(SetCookieDone);
+};
+
+class DeleteCookiesDone : public CefDeleteCookiesCallback {
+ public:
+    explicit DeleteCookiesDone(void (^completion)(NSInteger)) : completion_([completion copy]) {}
+    void OnComplete(int num_deleted) override {
+        void (^completion)(NSInteger) = completion_;
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(num_deleted); });
+    }
+
+ private:
+    void (^completion_)(NSInteger);
+    IMPLEMENT_REFCOUNTING(DeleteCookiesDone);
+};
+
+class CompletionDone : public CefCompletionCallback {
+ public:
+    explicit CompletionDone(void (^completion)(void)) : completion_([completion copy]) {}
+    void OnComplete() override {
+        void (^completion)(void) = completion_;
+        dispatch_async(dispatch_get_main_queue(), ^{ completion(); });
+    }
+
+ private:
+    void (^completion_)(void);
+    IMPLEMENT_REFCOUNTING(CompletionDone);
+};
+
+}  // namespace
+
+#pragma mark - KSProfile
+
+@implementation KSProfile {
+    CefRefPtr<CefRequestContext> _context;
+}
+
+- (instancetype)initWithCachePath:(NSString *)cachePath {
+    if ((self = [super init])) {
+        _cachePath = [cachePath copy];
+        [[NSFileManager defaultManager] createDirectoryAtPath:cachePath withIntermediateDirectories:YES
+                                                   attributes:nil error:nil];
+        CefRequestContextSettings settings;
+        CefString(&settings.cache_path) = ks::Std(cachePath);
+        settings.persist_session_cookies = true;
+        _context = CefRequestContext::CreateContext(settings, nullptr);
+    }
+    return self;
+}
+
+- (CefRefPtr<CefRequestContext>)cefContext {
+    return _context;
+}
+
+- (CefRefPtr<CefCookieManager>)cookieManager {
+    return _context->GetCookieManager(nullptr);
+}
+
+- (void)visitCookiesForURL:(NSString *)url completion:(void (^)(NSArray<KSCookie *> *))completion {
+    auto manager = [self cookieManager];
+    CefRefPtr<CollectingVisitor> visitor(new CollectingVisitor(completion));
+    bool started = url ? manager->VisitUrlCookies(ks::Std(url), true, visitor)
+                       : manager->VisitAllCookies(visitor);
+    if (!started) {
+        // The visitor is released when `visitor` goes out of scope and reports [].
+    }
+}
+
+- (void)setCookie:(KSCookie *)cookie forURL:(NSString *)url completion:(void (^)(BOOL))completion {
+    CefCookie value;
+    CefString(&value.name) = ks::Std(cookie.name);
+    CefString(&value.value) = ks::Std(cookie.value);
+    CefString(&value.domain) = ks::Std(cookie.domain);
+    CefString(&value.path) = ks::Std(cookie.path);
+    value.secure = cookie.secure;
+    value.httponly = cookie.httpOnly;
+    if (cookie.expires) {
+        value.has_expires = true;
+        value.expires = BaseTimeFromDate(cookie.expires);
+    }
+    if (![self cookieManager]->SetCookie(ks::Std(url), value, new SetCookieDone(completion))) {
+        completion(NO);
+    }
+}
+
+- (void)deleteCookiesForURL:(NSString *)url name:(NSString *)name completion:(void (^)(NSInteger))completion {
+    if (![self cookieManager]->DeleteCookies(ks::Std(url), ks::Std(name), new DeleteCookiesDone(completion))) {
+        completion(0);
+    }
+}
+
+- (void)clearHTTPCache:(void (^)(void))completion {
+    _context->ClearHttpCache(new CompletionDone(completion));
+}
+
+- (void)clearAuthCredentials:(void (^)(void))completion {
+    _context->ClearHttpAuthCredentials(new CompletionDone(completion));
+}
+
+@end

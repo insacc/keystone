@@ -63,10 +63,26 @@ targets:
         MARKETING_VERSION: "0.0.1"
         CURRENT_PROJECT_VERSION: "1"
         COMBINE_HIDPI_IMAGES: YES
+        # CEF's flat framework layout breaks Xcode's signer; scripts/embed-cef.sh
+        # embeds it (versioned) with the helpers and signs inside-out, app last.
+        CODE_SIGNING_ALLOWED: NO
+        ENABLE_HARDENED_RUNTIME: NO
     dependencies:
       - package: AppShell
       - package: BrowserCore
       - package: EngineKit
+      - package: EngineKit
+        product: EngineKitCEF
+      - target: KeystoneHelper
+        embed: false
+      - target: KeystoneHelperGPU
+        embed: false
+      - target: KeystoneHelperRenderer
+        embed: false
+      - target: KeystoneHelperPlugin
+        embed: false
+      - target: KeystoneHelperAlerts
+        embed: false
       - package: DesignSystem
       - package: Sidebar
       - package: CommandBar
@@ -81,7 +97,77 @@ targets:
       - package: Routing
       - package: Media
       - package: Extras
+    postBuildScripts:
+      - name: Embed CEF framework and helpers
+        script: bash "$SRCROOT/scripts/embed-cef.sh"
+        basedOnDependencyAnalysis: false
     scheme: {}
+
+  KeystoneHelper:
+    templates: [CEFHelper]
+    templateAttributes: { app: Keystone, appID: com.insacc.keystone, suffix: "", idSuffix: "" }
+  KeystoneHelperGPU:
+    templates: [CEFHelper]
+    templateAttributes: { app: Keystone, appID: com.insacc.keystone, suffix: " (GPU)", idSuffix: ".gpu" }
+  KeystoneHelperRenderer:
+    templates: [CEFHelper]
+    templateAttributes: { app: Keystone, appID: com.insacc.keystone, suffix: " (Renderer)", idSuffix: ".renderer" }
+  KeystoneHelperPlugin:
+    templates: [CEFHelper]
+    templateAttributes: { app: Keystone, appID: com.insacc.keystone, suffix: " (Plugin)", idSuffix: ".plugin" }
+  KeystoneHelperAlerts:
+    templates: [CEFHelper]
+    templateAttributes: { app: Keystone, appID: com.insacc.keystone, suffix: " (Alerts)", idSuffix: ".alerts" }
+
+  # --- EngineKitDemo: one window, one real tab, logs every engine event --------
+  # `--integration-test` runs Packages/EngineKit/Demo/IntegrationTest.swift (check.sh).
+  EngineKitDemo:
+    type: application
+    platform: macOS
+    sources:
+      - path: Packages/EngineKit/Demo
+        excludes: [Info.plist]
+    settings:
+      base:
+        PRODUCT_NAME: EngineKitDemo
+        PRODUCT_BUNDLE_IDENTIFIER: com.insacc.keystone.enginekitdemo
+        INFOPLIST_FILE: Packages/EngineKit/Demo/Info.plist
+        CODE_SIGNING_ALLOWED: NO
+        ENABLE_HARDENED_RUNTIME: NO
+    dependencies:
+      - package: EngineKit
+        product: EngineKitCEF
+      - target: EngineKitDemoHelper
+        embed: false
+      - target: EngineKitDemoHelperGPU
+        embed: false
+      - target: EngineKitDemoHelperRenderer
+        embed: false
+      - target: EngineKitDemoHelperPlugin
+        embed: false
+      - target: EngineKitDemoHelperAlerts
+        embed: false
+    postBuildScripts:
+      - name: Embed CEF framework and helpers
+        script: bash "$SRCROOT/scripts/embed-cef.sh"
+        basedOnDependencyAnalysis: false
+    scheme: {}
+
+  EngineKitDemoHelper:
+    templates: [CEFHelper]
+    templateAttributes: { app: EngineKitDemo, appID: com.insacc.keystone.enginekitdemo, suffix: "", idSuffix: "" }
+  EngineKitDemoHelperGPU:
+    templates: [CEFHelper]
+    templateAttributes: { app: EngineKitDemo, appID: com.insacc.keystone.enginekitdemo, suffix: " (GPU)", idSuffix: ".gpu" }
+  EngineKitDemoHelperRenderer:
+    templates: [CEFHelper]
+    templateAttributes: { app: EngineKitDemo, appID: com.insacc.keystone.enginekitdemo, suffix: " (Renderer)", idSuffix: ".renderer" }
+  EngineKitDemoHelperPlugin:
+    templates: [CEFHelper]
+    templateAttributes: { app: EngineKitDemo, appID: com.insacc.keystone.enginekitdemo, suffix: " (Plugin)", idSuffix: ".plugin" }
+  EngineKitDemoHelperAlerts:
+    templates: [CEFHelper]
+    templateAttributes: { app: EngineKitDemo, appID: com.insacc.keystone.enginekitdemo, suffix: " (Alerts)", idSuffix: ".alerts" }
 
   # --- Phase 1 engine spike (throwaway; see docs/ENGINE_SPIKE.md) ----------
   CEFSpike:
@@ -119,7 +205,7 @@ targets:
         embed: false
     postBuildScripts:
       - name: Embed CEF framework and helpers
-        script: bash "$SRCROOT/Spikes/CEFSpike/embed-cef.sh"
+        script: bash "$SRCROOT/scripts/embed-cef.sh"
         basedOnDependencyAnalysis: false
     scheme: {}
 
@@ -140,6 +226,27 @@ targets:
     templateAttributes: { suffix: " (Alerts)", idSuffix: ".alerts" }
 
 targetTemplates:
+  # "<app> Helper<suffix>.app": the CEF helper processes of an app. Same binary
+  # (Packages/EngineKit/Helper) five times; scripts/embed-cef.sh copies them in.
+  CEFHelper:
+    type: application
+    platform: macOS
+    sources:
+      - path: Packages/EngineKit/Helper
+        excludes: [Info.plist]
+    settings:
+      base:
+        PRODUCT_NAME: "${app} Helper${suffix}"
+        PRODUCT_BUNDLE_IDENTIFIER: "${appID}.helper${idSuffix}"
+        INFOPLIST_FILE: Packages/EngineKit/Helper/Info.plist
+        # System path: CEF's own headers trip Xcode's default warnings.
+        SYSTEM_HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/cef/current
+        OTHER_LDFLAGS: $(SRCROOT)/Vendor/cef/current/build/libcef_dll_wrapper/libcef_dll_wrapper.a
+        CLANG_CXX_LANGUAGE_STANDARD: c++20
+        GCC_ENABLE_CPP_RTTI: NO
+        GCC_ENABLE_CPP_EXCEPTIONS: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
   CEFSpikeHelper:
     type: application
     platform: macOS
