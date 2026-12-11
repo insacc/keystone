@@ -1,4 +1,5 @@
 @testable import AppShell
+import AppKit
 import BrowserCore
 import EngineKit
 import Foundation
@@ -306,5 +307,40 @@ private let siteC = URL(string: "https://c.example/")!
     let state = harness.tabs.windowStateSnapshot
     #expect(state.sidebarWidth == 280)
     #expect(state.frame?.width == 900)
+    harness.tabs.stop()
+
+    // "Start with a new tab": nothing is re-selected or loaded.
+    try await harness.store.setSetting(SettingKeys.startup, to: StartupBehaviour.newTab)
+    let fresh = try Harness(store: harness.store)
+    await fresh.tabs.start()
+    #expect(fresh.tabs.activeItemID == nil)
+    #expect(fresh.engine.allTabs.isEmpty)
+    fresh.tabs.stop()
+}
+
+@MainActor
+@Test func eventHooksTakeOverPageEvents() async throws {
+    let harness = try Harness()
+    await harness.tabs.start()
+    let id = try #require(await harness.tabs.openTab(siteA))
+    let tab = try #require(harness.fake(id))
+    var fullscreen: [Bool] = []
+    harness.tabs.eventHooks.fullscreenChanged = { _, isFullscreen in fullscreen.append(isFullscreen) }
+    harness.tabs.eventHooks.permission = { _, request in request.kinds.contains(.camera) ? .allow : nil }
+    let marker = NSMenu(title: "hooked")
+    harness.tabs.eventHooks.contextMenu = { _, _ in marker }
+    let destination = URL(fileURLWithPath: "/tmp/hooked.bin")
+    harness.tabs.eventHooks.downloadDestination = { _, _ in destination }
+    var updates = 0
+    harness.tabs.eventHooks.downloadUpdated = { _, _ in updates += 1 }
+
+    tab.simulateFullscreen(true)
+    #expect(fullscreen == [true])
+    #expect(await tab.simulatePermissionRequest(origin: "https://a.example", kinds: [.camera]) == .allow)
+    #expect(tab.simulateContextMenu(ContextMenuParams(location: .zero)) === marker)
+    let download = tab.simulateDownload(url: URL(string: "https://a.example/f.bin")!, suggestedFileName: "f.bin")
+    #expect(download.destination == destination)
+    download.simulateProgress(500)
+    #expect(updates >= 1)
     harness.tabs.stop()
 }

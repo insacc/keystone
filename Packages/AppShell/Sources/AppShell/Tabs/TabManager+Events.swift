@@ -136,4 +136,14 @@ extension TabManager {
 public enum SettingKeys {
     public static let searchTemplate = "appshell.searchTemplate"
     public static let idleUnloadMinutes = "appshell.idleUnloadMinutes"
+    /// A `StartupBehaviour` value.
+    public static let startup = "appshell.startup"
+}
+
+/// What the window shows at launch.
+public enum StartupBehaviour {
+    /// Re-select the tab that was active (default).
+    public static let restore = "restore"
+    /// Start with nothing selected and a new tab.
+    public static let newTab = "newTab"
 }
