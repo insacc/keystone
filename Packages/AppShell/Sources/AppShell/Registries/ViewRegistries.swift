@@ -82,3 +82,50 @@ public final class SidebarSectionRegistry {
         sections.filter { $0.placement == placement }
     }
 }
+
+/// A small control inside the URL bar (site controls, shield count, ...).
+/// The view should be about 20pt tall; it sits on the URL bar's background.
+@MainActor
+public struct URLBarAccessory: Identifiable {
+    public enum Placement: Sendable {
+        /// Left of the address (e.g. the site controls button).
+        case leading
+        /// Right of the address (e.g. the blocked-content shield).
+        case trailing
+    }
+
+    public let id: String
+    public var placement: Placement
+    public var order: Int
+    public var makeView: @MainActor () -> AnyView
+
+    public init<Content: View>(id: String, placement: Placement, order: Int = 100,
+                               @ViewBuilder content: @escaping @MainActor () -> Content) {
+        self.id = id
+        self.placement = placement
+        self.order = order
+        makeView = { AnyView(content()) }
+    }
+}
+
+@MainActor
+@Observable
+public final class URLBarAccessoryRegistry {
+    public private(set) var accessories: [URLBarAccessory] = []
+
+    public init() {}
+
+    public func register(_ accessory: URLBarAccessory) {
+        accessories.removeAll { $0.id == accessory.id }
+        accessories.append(accessory)
+        accessories.sort { $0.order < $1.order }
+    }
+
+    public func unregister(_ id: String) {
+        accessories.removeAll { $0.id == id }
+    }
+
+    public func accessories(in placement: URLBarAccessory.Placement) -> [URLBarAccessory] {
+        accessories.filter { $0.placement == placement }
+    }
+}
