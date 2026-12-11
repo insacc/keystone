@@ -44,7 +44,9 @@ public final class Shell {
 
     /// The main menu built from the command registry.
     public func rebuildMenu() {
-        NSApp.mainMenu = registry.shortcuts.makeMainMenu()
+        // No NSApplication yet (tests, early launch): nothing to rebuild.
+        guard let app = NSApp as NSApplication? else { return }
+        app.mainMenu = registry.shortcuts.makeMainMenu()
     }
 
     /// Saves pending state, then quits.
