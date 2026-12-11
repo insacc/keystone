@@ -107,6 +107,35 @@ import Testing
     harness.tabs.stop()
 }
 
+@MainActor
+@Test func changesMadeInTheEngineStoreAreSaved() async throws {
+    let harness = try await Harness()
+    let (_, tab) = try await harness.open("https://cam.example/")
+    let permissions = harness.essentials.permissions
+    await permissions.attach(tab.profile)
+    // Site controls (Protection) edit the engine's store directly.
+    tab.profile.permissions.set(.deny, for: "https://cam.example", kind: .camera)
+    #expect(permissions.remembered(profile: tab.profile.id, origin: "https://cam.example", kind: .camera) == .deny)
+    for _ in 0..<50 {
+        let saved = try await harness.store.setting(PermissionsController.settingKey,
+                                                    as: [String: [String: PermissionDecision]].self)
+        if saved?[tab.profile.id]?["https://cam.example|camera"] == .deny { break }
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    let saved = try await harness.store.setting(PermissionsController.settingKey,
+                                                as: [String: [String: PermissionDecision]].self)
+    #expect(saved?[tab.profile.id]?["https://cam.example|camera"] == .deny)
+
+    // A fresh engine store (relaunch) gets the saved decisions back on attach.
+    let relaunched = PermissionsController(store: harness.store, overlays: nil)
+    let profile = FakeEngine().makeProfile(id: tab.profile.id, storageURL: URL(fileURLWithPath: "/tmp/p3"))
+    await relaunched.attach(profile)
+    #expect(profile.permissions.decision(for: "https://cam.example", kind: .camera) == .deny)
+    profile.permissions.set(nil, for: "https://cam.example", kind: .camera)
+    #expect(relaunched.remembered(profile: tab.profile.id, origin: "https://cam.example", kind: .camera) == nil)
+    harness.tabs.stop()
+}
+
 // MARK: Tab switching
 
 @MainActor
