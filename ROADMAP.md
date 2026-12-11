@@ -14,7 +14,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 6 Command bar and history (ranked grouped results, suggestions, History window, reopen/copy commands) | `06-command-bar` | CommandBar |
 | [ ] | 7 Spaces and profiles | `07-spaces` | Spaces |
 | [ ] | 8 Auto-archive and archive | `08-archive` | Archive |
-| [ ] | 9 Browser essentials and shortcuts | `09-essentials` | Essentials |
+| [x] | 9 Browser essentials and shortcuts (find, zoom, downloads, menus, permissions, full screen, Arc shortcuts; PDF export via print panel until request lands) | `09-essentials` | Essentials |
 | [ ] | 10 Split View | `10-split-view` | SplitView |
 | [ ] | 11 Little Arc, Peek, default browser | `11-little-arc` | LittleArc |
 | [ ] | 12 Reserved (Boosts, deferred) | `12-boosts` | none yet |
