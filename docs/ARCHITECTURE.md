@@ -30,16 +30,24 @@ Framework (CEF), behind a bridge module.
    archive state, history, profiles. It persists with GRDB on SQLite (added in
    Phase 4) and publishes changes the UI observes. It must build and test
    without a window server and without Chromium.
-3. **EngineKit.** The only module that touches CEF. Its public API is Swift
-   protocols (engine lifecycle, a page/view handle, navigation, delegates for
-   title, favicon, loading, permissions, downloads). Underneath, an
-   Objective-C++ layer owns the `CefApp`, `CefClient` and `CefBrowser`
-   objects and translates between CEF's C++ types and Swift. Nothing outside
-   EngineKit includes a CEF header or knows Chromium exists.
+3. **EngineKit.** The only module that touches CEF. It ships two products:
+   - `EngineKit`: pure Swift protocols and models (`Engine`, `EngineProfile`,
+     `EngineTab`, `EngineTabDelegate`, `RequestFilter`, `PermissionStore`,
+     `TabState`…) plus `FakeEngine`, an in-memory implementation with
+     scriptable events. Features and AppShell depend on this product only, and
+     test against `FakeEngine`.
+   - `EngineKitCEF`: the real engine (`CEFEngine`, `CEFProfile`, `CEFTab`),
+     Swift adapters over the Objective-C++ `CEFBridge` target, which owns the
+     `CefApp`, `CefClient` and `CefBrowser` objects. Only app targets link it.
+   Nothing outside EngineKit includes a CEF header or knows Chromium exists;
+   `check.sh` fails if another module imports `EngineKitCEF`.
 4. **CEF.** The pinned binary distribution in `cef.version`. Chromium runs its
    renderer, GPU and utility processes in helper app bundles inside
-   `Keystone.app/Contents/Frameworks` (set up in Phase 1). On macOS the CEF
-   message loop is pumped from the main thread.
+   `Keystone.app/Contents/Frameworks` (helpers come from the `CEFHelper`
+   template in `project.yml`, built from `Packages/EngineKit/Helper`, and are
+   embedded and signed by `scripts/embed-cef.sh`). Renderers run in Chromium's
+   sandbox. `App/Sources/main.swift` installs CEF's NSApplication subclass,
+   starts the engine and runs CEF's message loop, which runs NSApplication.
 
 ## Modules and dependency rules
 
@@ -47,7 +55,7 @@ Each module is a local Swift package under `Packages/`, with its own tests.
 
 | Module | Role | May depend on |
 |---|---|---|
-| EngineKit | CEF bridge | nothing in Keystone (CEF only) |
+| EngineKit | engine protocols + FakeEngine; `EngineKitCEF`: CEF bridge | nothing in Keystone (CEF only) |
 | BrowserCore | data and state | nothing in Keystone (GRDB) |
 | DesignSystem | colours, type, metrics, shared components | nothing in Keystone |
 | AppShell | window, TabManager, registries | BrowserCore, EngineKit, DesignSystem |
@@ -112,8 +120,10 @@ The sidebar and toolbars are not floating: they sit beside the web view, not ove
 
 Swift 6 language mode with strict concurrency everywhere. UI types and
 registries are `@MainActor`. CEF callbacks arrive on CEF's UI thread, which is
-the main thread on macOS; EngineKit hops to the main actor before calling any
-Swift delegate. BrowserCore does I/O off the main actor and delivers state on it.
+the main thread on macOS; every EngineKit type is `@MainActor` and delegates are
+called on it. The one exception is `RequestFilter.decide(_:)`, which runs on
+CEF's network (IO) thread for every request and must be fast and thread-safe.
+BrowserCore does I/O off the main actor and delivers state on it.
 
 ## Build
 
@@ -124,12 +134,16 @@ Swift delegate. BrowserCore does I/O off the main actor and delivers state on it
   `libcef_dll_wrapper`. Archives are cached in `~/Library/Caches/Keystone/cef`
   so extra worktrees do not download again.
 - `scripts/check.sh` is the single gate: dependency rules, project generation,
-  app build, every package's tests, SwiftLint.
+  app build, the EngineKit integration test (`scripts/engine-test.sh`: the
+  EngineKitDemo app driving real Chromium against a local fixture; needs a GUI
+  session, skip with `KEYSTONE_SKIP_ENGINE_TEST=1`), every package's tests,
+  SwiftLint.
+- The `CEFBridge` SwiftPM target finds CEF through `Vendor/cef/current`
+  relative to its `Package.swift` and links `libcef_dll_wrapper.a`; the CEF
+  framework itself is loaded at runtime.
 
 ## Open questions (owned by the phases named)
 
-- Phase 1: whether the Objective-C++ bridge lives in a SwiftPM target inside
-  EngineKit or in an Xcode framework target in `project.yml` (linking the CEF
-  framework and building the helper bundles is easier from Xcode).
-- Phase 1: helper app bundles, their entitlements and code signing.
+- Release signing: Developer ID, hardened runtime entitlements for the helpers,
+  notarization, and the real keychain (apps use a mock keychain until then).
 - Phase 4: database location, schema, migration strategy.

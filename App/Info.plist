@@ -27,7 +27,16 @@
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>
-	<string>NSApplication</string>
+	<string>KSApplication</string>
+	<key>NSCameraUsageDescription</key>
+	<string>Web pages you allow can use the camera.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Web pages you allow can use the microphone.</string>
+	<key>LSEnvironment</key>
+	<dict>
+		<key>MallocNanoZone</key>
+		<string>0</string>
+	</dict>
 	<key>NSSupportsAutomaticTermination</key>
 	<false/>
 	<key>NSSupportsSuddenTermination</key>

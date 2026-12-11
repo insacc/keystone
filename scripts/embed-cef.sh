@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# Xcode post-build phase for CEFSpike: copy the CEF framework and the five helper
-# apps into Contents/Frameworks, then ad-hoc sign everything inside-out.
+# Xcode post-build phase for every app that embeds CEF (Keystone, EngineKitDemo,
+# CEFSpike): copy the CEF framework and the five "<App> Helper*.app" bundles into
+# Contents/Frameworks, then ad-hoc sign everything inside-out. Uses Xcode's
+# PRODUCT_NAME, SRCROOT and BUILT_PRODUCTS_DIR.
 #
 # CEF ships its framework flat (binary, Libraries/ and Resources/ at the top).
 # Xcode's product validation rejects that ("did not contain an Info.plist"), so
@@ -10,7 +12,7 @@
 # Xcode signing is off for the target; the outer app is signed here, last.
 set -euo pipefail
 
-PRODUCT_NAME="CEFSpike"
+: "${PRODUCT_NAME:?run from an Xcode build phase}"
 FW_NAME="Chromium Embedded Framework"
 CEF_FW="${SRCROOT}/Vendor/cef/current/Release/${FW_NAME}.framework"
 APP="${BUILT_PRODUCTS_DIR}/${PRODUCT_NAME}.app"
