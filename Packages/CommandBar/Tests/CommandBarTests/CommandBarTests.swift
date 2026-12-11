@@ -1,5 +1,7 @@
 import AppShell
+import BrowserCore
 @testable import CommandBar
+import Foundation
 import Testing
 
 @MainActor
@@ -7,4 +9,170 @@ import Testing
     let registry = FeatureRegistry()
     registry.install(CommandBarFeature())
     #expect(registry.installedFeatureIDs == [CommandBarFeature.id])
+    for id in ["tab.new", "address.focus", "tab.reopen", "tab.copyURL", "history.show"] {
+        #expect(registry.commands.command(id) != nil, "\(id)")
+    }
+    #expect(registry.commands.command("tab.reopen")?.shortcut == KeyboardShortcut("t", modifiers: [.command, .shift]))
+    #expect(registry.shortcuts.conflicts.isEmpty)
+}
+
+// MARK: Ranking
+
+@Test func matchQualityOrdersPrefixWordFuzzy() {
+    #expect(Ranking.match("git", in: "github.com") == .prefix)
+    #expect(Ranking.match("comb", in: "news.ycombinator.com") == .word)
+    #expect(Ranking.match("ycomb", in: "news.ycombinator.com") == .word)
+    #expect(Ranking.match("hckrnws", in: "Hacker News") == .fuzzy)
+    #expect(Ranking.match("xyz", in: "github.com") == nil)
+    #expect(Ranking.match("", in: "github.com") == nil)
+    #expect(Ranking.match("GIT", in: "GitHub") == .prefix)
+    #expect(MatchQuality.prefix > .word && MatchQuality.word > .fuzzy)
+}
+
+@Test func typedFormDropsSchemeWwwAndSlash() {
+    #expect(Ranking.typedForm(of: "https://www.github.com/") == "github.com")
+    #expect(Ranking.typedForm(of: "http://example.com/a/") == "example.com/a")
+    #expect(Ranking.typedForm(of: "file:///tmp/x") == "file:///tmp/x")
+}
+
+@Test func addressMatchesBeatTitleMatchesAndRecencyBreaksTies() {
+    let now = Date(timeIntervalSince1970: 1_800_000_000)
+    let onURL = Ranking.pageMatch("git", url: "https://github.com", title: "Code")
+    let onTitle = Ranking.pageMatch("git", url: "https://example.com", title: "Git tips")
+    #expect(onURL?.onURL == true && onTitle?.onURL == false)
+    let urlScore = Ranking.score(.prefix, onURL: true, now: now)
+    let titleScore = Ranking.score(.prefix, onURL: false, now: now)
+    #expect(urlScore > titleScore)
+
+    let yesterday = Ranking.score(.word, onURL: true, visitCount: 3, lastVisit: now.addingTimeInterval(-86400), now: now)
+    let lastMonth = Ranking.score(.word, onURL: true, visitCount: 3, lastVisit: now.addingTimeInterval(-30 * 86400),
+                                  now: now)
+    let frequent = Ranking.score(.word, onURL: true, visitCount: 40, lastVisit: now.addingTimeInterval(-30 * 86400),
+                                 now: now)
+    #expect(yesterday > lastMonth)
+    #expect(frequent > lastMonth)
+    #expect(Ranking.score(.prefix, onURL: false, now: now) > yesterday, "match quality dominates")
+}
+
+// MARK: Result building
+
+private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+private func entry(_ url: String, _ title: String, daysAgo: Double, visits: Int = 1) -> HistoryEntry {
+    HistoryEntry(profileID: ProfileID("p"), url: url, title: title, visitedAt: now.addingTimeInterval(-daysAgo * 86400),
+                 visitCount: visits)
+}
+
+private var pool: CandidatePool {
+    var pool = CandidatePool()
+    pool.history = [
+        entry("https://news.ycombinator.com/", "Hacker News", daysAgo: 1, visits: 4),
+        entry("https://www.nytimes.com/", "The New York Times", daysAgo: 20, visits: 2),
+        entry("https://example.com/news", "Example news page", daysAgo: 0.2),
+    ]
+    pool.tabs = [
+        .init(id: SidebarItemID("t1"), title: "Swift Forums", url: "https://forums.swift.org/", spaceName: "Home",
+              isPinned: false, isOpen: true, lastActive: now),
+        .init(id: SidebarItemID("t2"), title: "Mail", url: "https://mail.example.com/", spaceName: "Work",
+              isPinned: true, isOpen: false, lastActive: now),
+    ]
+    pool.favorites = [Favorite(url: "https://github.com/", title: "GitHub", sortKey: "a")]
+    pool.commands = [.init(id: "sidebar.toggle", title: "Toggle Sidebar", keywords: ["hide"], shortcut: "⌘S")]
+    return pool
+}
+
+@Test func aSiteVisitedYesterdayComesFirst() throws {
+    let results = ResultBuilder.results(for: "news", pool: pool, now: now)
+    let top = try #require(results.first)
+    #expect(top.group == .top)
+    #expect(top.kind == .open(URL(string: "https://news.ycombinator.com/")!))
+    #expect(top.completion == "https://news.ycombinator.com/")
+    let history = results.filter { $0.group == .history }
+    #expect(history.first?.subtitle == "news.ycombinator.com")
+}
+
+@Test func openTabsOfferSwitchToTabAcrossSpaces() {
+    let results = ResultBuilder.results(for: "swift", pool: pool, now: now)
+    #expect(results.contains { $0.kind == .switchToTab(SidebarItemID("t1")) && $0.group == .tabs })
+    let mail = ResultBuilder.results(for: "mail", pool: pool, now: now)
+    #expect(mail.contains { $0.kind == .pinned(SidebarItemID("t2")) && $0.group == .pinned })
+    #expect(mail.first { $0.group == .pinned }?.subtitle.contains("Work") == true)
+}
+
+@Test func groupsComeInOrderWithCommandsAndSuggestions() {
+    let results = ResultBuilder.results(for: "t", pool: pool, suggestions: ["t shirts", "tides"], now: now)
+    let groups = results.map(\.group)
+    #expect(groups == groups.sorted(), "groups never interleave")
+    #expect(results.contains { $0.kind == .command("sidebar.toggle") })
+    #expect(results.filter { $0.group == .suggestions }.map(\.title) == ["t shirts", "tides"])
+
+    let hide = ResultBuilder.results(for: "hide", pool: pool, now: now)
+    #expect(hide.contains { $0.kind == .command("sidebar.toggle") }, "keywords match")
+}
+
+@Test func topRowFallsBackToGoOrSearch() {
+    let domain = ResultBuilder.results(for: "kagi.com", pool: CandidatePool(), now: now).first
+    #expect(domain?.kind == .open(URL(string: "https://kagi.com")!))
+    let words = ResultBuilder.results(for: "best pizza", pool: CandidatePool(), now: now).first
+    #expect(words?.kind == .search("best pizza"))
+    #expect(words?.title == "Search for \u{201C}best pizza\u{201D}")
+}
+
+@Test func historyAlreadyShownAsATabIsNotRepeated() {
+    var custom = pool
+    custom.history.append(entry("https://forums.swift.org/", "Swift Forums", daysAgo: 1))
+    let results = ResultBuilder.results(for: "forums", pool: custom, now: now)
+    #expect(results.filter { $0.group == .history }.isEmpty)
+    #expect(results.filter { $0.group == .tabs }.count == 1)
+}
+
+@Test func emptyQueryListsRecentTabs() {
+    let results = ResultBuilder.results(for: "  ", pool: pool, now: now)
+    #expect(results.map(\.kind) == [.switchToTab(SidebarItemID("t1"))])
+}
+
+@Test func groupsAreCapped() {
+    var big = CandidatePool()
+    big.history = (0..<20).map { entry("https://site\($0).test/", "Site \($0)", daysAgo: Double($0)) }
+    let results = ResultBuilder.results(for: "site", pool: big, now: now)
+    #expect(results.filter { $0.group == .history }.count == 6)
+}
+
+// MARK: Suggestions
+
+@Test func suggestEndpointsFollowTheSearchEngine() {
+    #expect(SuggestEndpoint.url(searchTemplate: "https://www.google.com/search?q=%s", query: "a b")?.absoluteString
+        == "https://suggestqueries.google.com/complete/search?client=firefox&q=a%20b")
+    #expect(SuggestEndpoint.url(searchTemplate: "https://duckduckgo.com/?q=%s", query: "x")?.host() == "duckduckgo.com")
+    #expect(SuggestEndpoint.url(searchTemplate: "https://www.bing.com/search?q=%s", query: "x")?.host() == "api.bing.com")
+    #expect(SuggestEndpoint.url(searchTemplate: "https://kagi.com/search?q=%s", query: "x") == nil)
+    #expect(SuggestEndpoint.parse(Data(#"["sw",["swift","swiftui"],[],{}]"#.utf8)) == ["swift", "swiftui"])
+    #expect(SuggestEndpoint.parse(Data("garbage".utf8)).isEmpty)
+}
+
+@MainActor
+@Test func suggestionsAreDebouncedAndOnlyTheLastIsDelivered() async throws {
+    final class Counter: @unchecked Sendable {
+        private let lock = NSLock()
+        private var value = 0
+        func increment() { lock.lock(); value += 1; lock.unlock() }
+        var count: Int { lock.lock(); defer { lock.unlock() }; return value }
+    }
+    let calls = Counter()
+    let fetcher = SuggestionFetcher(searchTemplate: "https://www.google.com/search?q=%s") { url in
+        calls.increment()
+        let query = URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems?.first { $0.name == "q" }?.value
+        return Data(#"["\#(query ?? "")",["\#(query ?? "") one"]]"#.utf8)
+    }
+    fetcher.debounce = .milliseconds(40)
+    var delivered: [[String]] = []
+    for query in ["sw", "swi", "swif"] {
+        fetcher.request(query) { delivered.append($0) }
+    }
+    try await Task.sleep(for: .milliseconds(200))
+    #expect(delivered == [["swif one"]])
+    #expect(calls.count == 1)
+
+    fetcher.request("a") { delivered.append($0) }
+    #expect(delivered.last == [], "one letter: no request")
 }

@@ -11,7 +11,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 3 App shell and TabManager (window, TabManager, 5 registries, temp UI; Google sign-in left for manual check) | `03-app-shell` | AppShell, App |
 | [x] | 4 Data model and persistence (GRDB, BrowserStore, FTS5 history, ~96% coverage) | `04-data-model` | BrowserCore |
 | [x] | 5 Sidebar (outline with nested folders and drag and drop, favorites, Cmd-S hide and hover reveal; drag feel to confirm by hand) | `05-sidebar` | Sidebar |
-| [ ] | 6 Command bar and history | `06-command-bar` | CommandBar |
+| [x] | 6 Command bar and history (ranked grouped results, suggestions, History window, reopen/copy commands) | `06-command-bar` | CommandBar |
 | [ ] | 7 Spaces and profiles | `07-spaces` | Spaces |
 | [ ] | 8 Auto-archive and archive | `08-archive` | Archive |
 | [ ] | 9 Browser essentials and shortcuts | `09-essentials` | Essentials |
