@@ -39,7 +39,8 @@ public final class Shell {
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
         tabManager.startHousekeeping()
-        if tabManager.activeTab == nil { addressBar.focus(newTab: true) }
+        // Nothing open: start with a new tab (the command bar when installed).
+        if tabManager.activeTab == nil { registry.commands.perform("tab.new") }
     }
 
     /// The main menu built from the command registry.
