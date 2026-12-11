@@ -15,8 +15,9 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// A window for `shell`, with its saved frame and sidebar width.
     public convenience init(shell: Shell) {
         let state = shell.tabManager.windowStateSnapshot
-        let sidebar = NSHostingView(rootView: SidebarView(tabs: shell.tabManager, address: shell.addressBar,
-                                                          sections: shell.registry.sidebarSections))
+        let sidebar = shell.registry.sidebarContent.makeContent?(shell)
+            ?? NSHostingView(rootView: SidebarView(tabs: shell.tabManager, address: shell.addressBar,
+                                                   sections: shell.registry.sidebarSections))
         self.init(sidebarContent: sidebar, sidebarWidth: CGFloat(state.sidebarWidth))
         self.shell = shell
         if let frame = state.frame {
@@ -30,7 +31,47 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
         root.onSidebarResize = { [weak shell] width in
             shell?.tabManager.updateWindowGeometry(frame: nil, sidebarWidth: Double(width))
         }
+        root.page.onLeftEdgeHover = { [weak self] in self?.revealSidebar() }
         observeTabs()
+    }
+
+    // MARK: Hiding the sidebar
+
+    static let peekOverlayID = "appshell.sidebar-peek"
+
+    /// Whether the sidebar is collapsed (the page fills the window).
+    public var isSidebarHidden: Bool { root.isSidebarCollapsed }
+
+    /// Collapses or restores the sidebar.
+    public func setSidebarHidden(_ hidden: Bool, animated: Bool = true) {
+        guard hidden != isSidebarHidden else { return }
+        endReveal()
+        root.setSidebarCollapsed(hidden, animated: animated)
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            window?.standardWindowButton(kind)?.isHidden = hidden
+        }
+        root.page.watchesLeftEdge = hidden
+    }
+
+    /// While hidden: slides the sidebar in over the page until the pointer leaves it.
+    func revealSidebar() {
+        guard isSidebarHidden, let shell, !shell.overlays.isShowing(Self.peekOverlayID),
+              let content = window?.contentView else { return }
+        let view = root.detachSidebarContent()
+        let container = PeekContainerView(content: view) { [weak self] in self?.endReveal() }
+        let width = root.sidebarWidth
+        shell.overlays.showView(Self.peekOverlayID, view: container,
+                                at: .window(CGRect(x: 4, y: 4, width: width, height: content.bounds.height - 8)),
+                                options: .init(takesFocus: true, dismissOnOutsideClick: true, cornerRadius: 10),
+                                onDismiss: { [weak self] in self?.reattachSidebar() })
+    }
+
+    private func endReveal() {
+        shell?.overlays.hide(Self.peekOverlayID)
+    }
+
+    private func reattachSidebar() {
+        root.reattachSidebarContent()
     }
 
     /// A window with arbitrary sidebar content (tests, previews).
@@ -94,9 +135,14 @@ final class RootSplitViewController: NSSplitViewController {
     let page = PageContainerView()
     var onSidebarResize: ((CGFloat) -> Void)?
     private let initialWidth: CGFloat
+    private let sidebarContent: NSView
+    private var expandedWidth: CGFloat
+    private var sidebarItem: NSSplitViewItem { splitViewItems[0] }
 
     init(sidebarContent: NSView, sidebarWidth: CGFloat) {
         initialWidth = sidebarWidth
+        expandedWidth = sidebarWidth
+        self.sidebarContent = sidebarContent
         super.init(nibName: nil, bundle: nil)
         sidebarContainer.material = .sidebar
         sidebarContainer.blendingMode = .behindWindow
@@ -114,7 +160,8 @@ final class RootSplitViewController: NSSplitViewController {
         sidebarItem.minimumThickness = MainWindowController.sidebarWidthRange.lowerBound
         sidebarItem.maximumThickness = MainWindowController.sidebarWidthRange.upperBound
         sidebarItem.holdingPriority = NSLayoutConstraint.Priority(260)
-        sidebarItem.canCollapse = false
+        sidebarItem.canCollapse = true
+        sidebarItem.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
         addSplitViewItem(sidebarItem)
 
         let pageController = NSViewController()
@@ -140,11 +187,45 @@ final class RootSplitViewController: NSSplitViewController {
     override func splitViewDidResizeSubviews(_ notification: Notification) {
         super.splitViewDidResizeSubviews(notification)
         // Only user drags change the remembered width, not window resizes.
-        guard notification.userInfo?["NSSplitViewDividerIndex"] != nil else { return }
-        onSidebarResize?(sidebarContainer.frame.width)
+        guard notification.userInfo?["NSSplitViewDividerIndex"] != nil, !sidebarItem.isCollapsed,
+              sidebarContainer.frame.width >= MainWindowController.sidebarWidthRange.lowerBound else { return }
+        expandedWidth = sidebarContainer.frame.width
+        onSidebarResize?(expandedWidth)
     }
 
-    var sidebarWidth: CGFloat { sidebarContainer.frame.width }
+    /// The sidebar's width when shown (also while collapsed).
+    var sidebarWidth: CGFloat { sidebarItem.isCollapsed ? expandedWidth : sidebarContainer.frame.width }
+
+    var isSidebarCollapsed: Bool { sidebarItem.isCollapsed }
+
+    func setSidebarCollapsed(_ collapsed: Bool, animated: Bool) {
+        if !sidebarItem.isCollapsed { expandedWidth = sidebarContainer.frame.width }
+        if animated {
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.1, 0.4, 1)  // light spring
+                context.allowsImplicitAnimation = true
+                sidebarItem.animator().isCollapsed = collapsed
+            }
+        } else {
+            sidebarItem.isCollapsed = collapsed
+        }
+    }
+
+    /// Takes the sidebar content out of the window (for the hover panel).
+    func detachSidebarContent() -> NSView {
+        sidebarContent.removeFromSuperview()
+        return sidebarContent
+    }
+
+    /// Puts the sidebar content back into the window.
+    func reattachSidebarContent() {
+        guard sidebarContent.superview !== sidebarContainer else { return }
+        sidebarContent.removeFromSuperview()
+        sidebarContent.frame = sidebarContainer.bounds
+        sidebarContent.autoresizingMask = [.width, .height]
+        sidebarContainer.addSubview(sidebarContent)
+    }
 
     /// The page rect in the window's content view coordinates.
     var pageFrameInWindow: NSRect {

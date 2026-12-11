@@ -109,6 +109,11 @@ public final class Shell {
             Command(id: "page.forward", title: "Forward", shortcut: KeyboardShortcut("]"), menu: .history,
                     isEnabled: { tabs.activeTab?.state.canGoForward == true },
                     action: { tabs.activeTab?.goForward() }),
+            Command(id: "sidebar.toggle", title: "Toggle Sidebar", keywords: ["hide", "show"],
+                    shortcut: KeyboardShortcut("s"), menu: .view, menuGroup: 2) { [weak self] in
+                guard let window = self?.windowController else { return }
+                window.setSidebarHidden(!window.isSidebarHidden)
+            },
             Command(id: "page.devtools", title: "Developer Tools", keywords: ["inspect"],
                     shortcut: KeyboardShortcut("i", modifiers: [.command, .option]), menu: .view, menuGroup: 1,
                     isEnabled: { tabs.activeTab != nil },

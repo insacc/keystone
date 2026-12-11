@@ -48,6 +48,11 @@
   - `conflicts` reports duplicate shortcuts.
 - `SettingsPaneRegistry`: a SwiftUI Settings window with a sidebar of panes. General is built in.
 - `SidebarSectionRegistry`: top, bottom and bottom-bar contributions.
+- `SidebarContentRegistry`: the Sidebar feature supplies the whole sidebar view. Without it, the window uses the built-in list.
+- Sidebar hiding (added with Phase 5):
+  - `MainWindowController.setSidebarHidden(_:)` collapses the split (150 ms) and hides the traffic lights.
+  - While hidden, a 6 pt strip at the left edge reveals the same sidebar view in an overlay panel. The panel closes when the pointer leaves it. The `sidebar.toggle` command is bound to ⌘S.
+  - `OverlayHost.showView` takes AppKit views.
 - `OverlayHost`: SwiftUI in borderless child `NSPanel`s.
   - Anchors: window rect, window-centred, page rect, page-centred, page top-trailing.
   - Optional focus.

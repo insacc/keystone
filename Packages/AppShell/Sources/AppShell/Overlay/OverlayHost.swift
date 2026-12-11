@@ -72,14 +72,19 @@ public final class OverlayHost {
     /// Shows (or replaces) overlay `id`.
     public func show<Content: View>(_ id: String, at anchor: Anchor, options: Options = Options(),
                                     onDismiss: (() -> Void)? = nil, @ViewBuilder content: () -> Content) {
+        showView(id, view: NSHostingView(rootView: content()), at: anchor, options: options, onDismiss: onDismiss)
+    }
+
+    /// Shows (or replaces) overlay `id` with an AppKit view.
+    public func showView(_ id: String, view: NSView, at anchor: Anchor, options: Options = Options(),
+                         onDismiss: (() -> Void)? = nil) {
         hide(id, notify: false)
         guard let window else { return }
         let panel = OverlayPanel(takesFocus: options.takesFocus)
-        let hosting = NSHostingView(rootView: content())
-        hosting.wantsLayer = true
-        hosting.layer?.cornerRadius = options.cornerRadius
-        hosting.layer?.masksToBounds = true
-        panel.contentView = hosting
+        view.wantsLayer = true
+        view.layer?.cornerRadius = options.cornerRadius
+        view.layer?.masksToBounds = true
+        panel.contentView = view
         panel.hasShadow = options.hasShadow
         panel.onCancel = { [weak self] in self?.hide(id) }
         entries[id] = Entry(panel: panel, anchor: anchor, options: options, onDismiss: onDismiss)
@@ -96,10 +101,14 @@ public final class OverlayHost {
         for id in Array(entries.keys) { hide(id) }
     }
 
+    /// The panel showing overlay `id`.
+    public func panel(_ id: String) -> NSPanel? { entries[id]?.panel }
+
     private func hide(_ id: String, notify: Bool) {
         guard let entry = entries.removeValue(forKey: id) else { return }
         window?.removeChildWindow(entry.panel)
         entry.panel.orderOut(nil)
+        entry.panel.contentView = nil  // release the view so it can be re-parented
         if notify { entry.onDismiss?() }
         updateClickMonitor()
         if entry.options.takesFocus { window?.makeKey() }
