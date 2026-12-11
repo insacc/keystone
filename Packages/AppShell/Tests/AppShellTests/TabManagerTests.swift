@@ -1,5 +1,5 @@
-@testable import AppShell
 import AppKit
+@testable import AppShell
 import BrowserCore
 import EngineKit
 import Foundation
