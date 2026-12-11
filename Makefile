@@ -1,11 +1,15 @@
-.PHONY: project cef check build run demo engine-test spike spike-selftest clean
+.PHONY: project native cef check build run demo engine-test spike spike-selftest clean
 
 DERIVED_DATA := build/DerivedData
 APP := $(DERIVED_DATA)/Build/Products/Debug/Keystone.app
 
 ## Generate Keystone.xcodeproj from project.yml (the project file is never committed).
-project:
+project: native
 	xcodegen generate --spec project.yml --quiet
+
+## Build native libraries the packages link (adblock-rust for Protection; needs Rust).
+native:
+	Packages/Protection/scripts/build-adblock.sh --if-needed
 
 ## Download, verify and unpack the pinned CEF distribution, then build libcef_dll_wrapper.
 cef:

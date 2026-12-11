@@ -30,6 +30,10 @@ expected="cef_binary_$(tr -d '[:space:]' < cef.version)_macosarm64"
   || fail "Vendor/cef/current is $installed but cef.version wants $expected. Run scripts/fetch-cef.sh."
 echo "ok: $installed"
 
+# Native libraries built from source (Protection's adblock-rust); no-op when current.
+stage "Native libraries"
+Packages/Protection/scripts/build-adblock.sh --if-needed
+
 # 2. Dependency rules ---------------------------------------------------------
 stage "Dependency rules"
 violations=0

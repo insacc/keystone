@@ -1,11 +1,72 @@
 import AppShell
+import EngineKit
+import SwiftUI
 
-/// Ad and tracker blocking, extensions, per-site controls. Built in Phase 14.
+/// Ad and tracker blocking (adblock-rust with EasyList and EasyPrivacy), the
+/// URL bar's site controls and shield, and the Content Blocking settings pane.
+///
+/// Chrome extensions are not supported: CEF has no extension API for embedded
+/// (Alloy) browsers. See docs/ENGINE_SPIKE.md and docs/phases/14-protection.md.
 @MainActor
 public struct ProtectionFeature: KeystoneFeature {
     public static let id = "protection"
 
-    public init() {}
+    private let listsDirectory: URL?
+    private let fetch: (@Sendable (URL) async throws -> Data)?
 
-    public func register(in registry: FeatureRegistry) {}
+    public init() {
+        listsDirectory = nil
+        fetch = nil
+    }
+
+    /// For tests: where lists are cached and how they are downloaded.
+    init(listsDirectory: URL, fetch: @escaping @Sendable (URL) async throws -> Data) {
+        self.listsDirectory = listsDirectory
+        self.fetch = fetch
+    }
+
+    public func register(in registry: FeatureRegistry) {
+        guard let shell = registry.shell else { return }
+        let lists = FilterLists(directory: listsDirectory ?? FilterLists.defaultDirectory, fetch: fetch)
+        let controller = ProtectionController(tabs: shell.tabManager, lists: lists)
+        Self.install(controller, shell: shell)
+    }
+
+    @discardableResult
+    static func install(_ controller: ProtectionController, shell: Shell) -> Task<Void, Never> {
+        let registry = shell.registry
+        let tabs = shell.tabManager
+        let commands = registry.commands
+        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.siteControls", placement: .leading) {
+            SiteControlsButton(protection: controller, tabs: tabs, commands: commands)
+        })
+        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.shield", placement: .trailing) {
+            ShieldBadge(protection: controller, tabs: tabs, commands: commands)
+        })
+        registry.settingsPanes.register(SettingsPane(id: "protection", title: "Content Blocking",
+                                                     icon: "shield.lefthalf.filled", order: 25) {
+            ProtectionSettingsView(protection: controller)
+        })
+        registry.commands.register(Command(id: "protection.toggleSite", title: "Toggle Ad Blocking for This Site",
+                                           keywords: ["adblock", "shield", "trackers"], menu: .view, menuGroup: 7,
+                                           isEnabled: { tabs.activeTab?.state.url?.host() != nil },
+                                           action: {
+            guard let site = ContentBlocker.site(of: tabs.activeTab?.state.url) else { return }
+            Task { await controller.setBlocking(!controller.isBlocking(site: site), for: site) }
+        }))
+        observe(controller, tabs: tabs)
+        return Task { await controller.start(engine: shell.engine) }
+    }
+
+    private static func observe(_ controller: ProtectionController, tabs: TabManager) {
+        withObservationTracking {
+            _ = tabs.tabStates
+        } onChange: { [weak controller, weak tabs] in
+            Task { @MainActor in
+                guard let controller, let tabs else { return }
+                await controller.tabStatesChanged()
+                observe(controller, tabs: tabs)
+            }
+        }
+    }
 }
