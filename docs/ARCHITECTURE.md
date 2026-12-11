@@ -146,4 +146,7 @@ BrowserCore does I/O off the main actor and delivers state on it.
 
 - Release signing: Developer ID, hardened runtime entitlements for the helpers,
   notarization, and the real keychain (apps use a mock keychain until then).
-- Phase 4: database location, schema, migration strategy.
+- Phase 3: database location (BrowserStore.open(at:) takes any URL; the app picks one).
+
+Schema and migrations: see docs/phases/04-data-model.md. Migrations are
+numbered and append-only (`Schema.migrationNames`).
