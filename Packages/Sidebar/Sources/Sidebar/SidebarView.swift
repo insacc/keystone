@@ -1,0 +1,87 @@
+import AppKit
+import AppShell
+import BrowserCore
+import SwiftUI
+
+/// The whole sidebar: header and URL bar, favorites, the Pinned/Today outline,
+/// and the bottom bar. One instance per window; AppShell moves it into the
+/// hover-reveal panel while the sidebar is hidden.
+@MainActor
+public final class SidebarContainerView: NSView {
+    let outline: SidebarOutline
+    let favorites = FavoritesModel()
+    private weak var shell: Shell?
+    private var observing = false
+
+    public init(shell: Shell) {
+        self.shell = shell
+        let actions = SidebarActions(tabs: shell.tabManager)
+        outline = SidebarOutline(actions: actions)
+        super.init(frame: NSRect(x: 0, y: 0, width: 240, height: 600))
+        let address = shell.addressBar
+        outline.onNewTab = { address.focus(newTab: true) }
+
+        let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address))
+        let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions))
+        let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
+                                                              actions: actions) { address.focus(newTab: true) })
+        let top = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .top))
+        let lower = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .bottom))
+
+        let scroll = NSScrollView()
+        scroll.documentView = outline.outlineView
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.automaticallyAdjustsContentInsets = false
+
+        let stack = NSStackView(views: [header, grid, top, scroll, lower, bottom])
+        stack.orientation = .vertical
+        stack.alignment = .width
+        stack.spacing = 10
+        stack.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 8, right: 10)
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        for view in [header, grid, top, lower, bottom] {
+            view.setContentHuggingPriority(.required, for: .vertical)
+            view.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.topAnchor.constraint(equalTo: topAnchor),
+            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+        setAccessibilityIdentifier("sidebar-content")
+        favorites.start(shell.tabManager.store)
+        startObserving()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Keeps the outline in step with TabManager (contents, selection, tab states).
+    private func startObserving() {
+        guard let tabs = shell?.tabManager else { return }
+        withObservationTracking {
+            outline.apply(tabs.contents)
+            _ = tabs.activeItemID
+            _ = tabs.tabStates
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.startObserving() }
+        }
+    }
+}
+
+/// Sections other modules add above or below the tabs.
+private struct SectionsView: View {
+    let registry: SidebarSectionRegistry
+    let placement: SidebarSection.Placement
+
+    var body: some View {
+        VStack(spacing: 6) {
+            ForEach(registry.sections(in: placement)) { $0.makeView() }
+        }
+    }
+}
