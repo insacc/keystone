@@ -32,6 +32,9 @@ final class PermissionsController {
     @ObservationIgnored var ask: (PermissionRequest) async -> Answer?
     /// Requests wait for the prompt in front of them.
     @ObservationIgnored private var queue: Task<Void, Never>?
+    /// Engine permission stores already loaded and watched, by profile id.
+    @ObservationIgnored private var attached: [String: PermissionStore] = [:]
+    @ObservationIgnored private var applyingSaved = false
 
     init(store: BrowserStore, overlays: OverlayHost?) {
         self.store = store
@@ -65,9 +68,36 @@ final class PermissionsController {
         decisions[profile]?[Self.entryKey(origin: origin, kind: kind)]
     }
 
+    /// Loads a profile's remembered decisions into the engine's PermissionStore and
+    /// saves every later change to it, whoever makes it (prompts, site controls).
+    func attach(_ profile: any EngineProfile) async {
+        await load()
+        let permissions = profile.permissions
+        guard attached[profile.id] !== permissions else { return }
+        attached[profile.id] = permissions
+        let id = profile.id
+        applyingSaved = true
+        for (key, decision) in decisions[id] ?? [:] {
+            let parts = key.split(separator: "|", maxSplits: 1).map(String.init)
+            guard parts.count == 2, let kind = PermissionKind(rawValue: parts[1]) else { continue }
+            permissions.set(decision, for: parts[0], kind: kind)
+        }
+        applyingSaved = false
+        permissions.onChange = { [weak self, weak permissions] key in
+            guard let self, let permissions, !self.applyingSaved else { return }
+            if let key {
+                let entry = Self.entryKey(origin: key.origin, kind: key.kind)
+                self.decisions[id, default: [:]][entry] = permissions.decision(for: key.origin, kind: key.kind)
+            } else {
+                self.decisions[id] = nil
+            }
+            Task { await self.save() }
+        }
+    }
+
     /// The `TabEventHooks.permission` handler.
     func decide(_ tab: any EngineTab, _ request: PermissionRequest) async -> PermissionDecision? {
-        await load()
+        await attach(tab.profile)
         let profile = tab.profile.id
         let known = request.kinds.map { remembered(profile: profile, origin: request.origin, kind: $0) }
         if !known.isEmpty, known.allSatisfy({ $0 != nil }) {
@@ -95,6 +125,7 @@ final class PermissionsController {
 
     func forget(_ entry: Remembered) async {
         decisions[entry.profile]?[Self.entryKey(origin: entry.origin, kind: entry.kind)] = nil
+        attached[entry.profile]?.set(nil, for: entry.origin, kind: entry.kind)
         await save()
     }
 

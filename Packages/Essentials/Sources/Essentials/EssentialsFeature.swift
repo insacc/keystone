@@ -116,6 +116,7 @@ final class Essentials {
     func tabsChanged() {
         switcher.noteActivated(tabs.activeItemID)
         Task { await zoom.tabStatesChanged() }
+        if let profile = tabs.activeTab?.profile { Task { await permissions.attach(profile) } }
     }
 
     // MARK: Find
