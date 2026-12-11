@@ -92,10 +92,22 @@ public struct SidebarFeature: KeystoneFeature {
 }
 ```
 
-At launch the app installs each feature into the `FeatureRegistry`. As phases
-land, AppShell grows specific registries (commands, keyboard shortcuts, sidebar
-sections, settings panes, URL handlers) that features register into from
-`register(in:)`.
+At launch the app creates the `Shell` (store, engine, TabManager, window) and
+installs each feature into `shell.registry`. From `register(in:)` a feature uses:
+
+- `registry.commands`: `Command(id:title:keywords:shortcut:menu:action:)`. Feeds
+  the command bar and, when `menu` is set, the menu bar (`registry.shortcuts`
+  builds the NSMenu, so every shortcut is a menu item).
+- `registry.settingsPanes`: a SwiftUI pane in the Settings window.
+- `registry.sidebarSections`: a SwiftUI section above or below the tabs, or a
+  bottom-bar button.
+- `registry.overlays`: `OverlayHost.show(_:at:content:)` puts SwiftUI in a child
+  panel anchored to the window or the page area.
+- `registry.shell?.tabManager`: tabs, spaces, navigation (`TabManager`).
+
+Phase 3 decisions: data lives in `~/Library/Application Support/Keystone`
+(`KEYSTONE_DATA_DIR` overrides it): `Keystone.sqlite` plus `Engine/` (CEF root),
+with each profile's site data in `Engine/Profiles/<storage_dir>`.
 
 ## Floating UI is native windows
 
@@ -146,7 +158,6 @@ BrowserCore does I/O off the main actor and delivers state on it.
 
 - Release signing: Developer ID, hardened runtime entitlements for the helpers,
   notarization, and the real keychain (apps use a mock keychain until then).
-- Phase 3: database location (BrowserStore.open(at:) takes any URL; the app picks one).
 
 Schema and migrations: see docs/phases/04-data-model.md. Migrations are
 numbered and append-only (`Schema.migrationNames`).
