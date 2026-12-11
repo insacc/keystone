@@ -13,6 +13,10 @@ Packages/*/Package.resolved
 # CEF binary distribution (fetch with scripts/fetch-cef.sh)
 Vendor/cef/
 
+# Local Claude Code state
+.claude/*.local.md
+.claude/settings.local.json
+
 # macOS / editors
 .DS_Store
 xcuserdata/

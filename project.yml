@@ -82,3 +82,79 @@ targets:
       - package: Media
       - package: Extras
     scheme: {}
+
+  # --- Phase 1 engine spike (throwaway; see docs/ENGINE_SPIKE.md) ----------
+  CEFSpike:
+    type: application
+    platform: macOS
+    sources:
+      - path: Spikes/CEFSpike/App
+      - path: Spikes/CEFSpike/Bridge
+    settings:
+      base:
+        PRODUCT_NAME: CEFSpike
+        PRODUCT_BUNDLE_IDENTIFIER: com.insacc.keystone.cefspike
+        INFOPLIST_FILE: Spikes/CEFSpike/Info.plist
+        SWIFT_OBJC_BRIDGING_HEADER: Spikes/CEFSpike/App/CEFSpike-Bridging-Header.h
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/cef/current
+        OTHER_LDFLAGS: $(SRCROOT)/Vendor/cef/current/build/libcef_dll_wrapper/libcef_dll_wrapper.a
+        CLANG_CXX_LANGUAGE_STANDARD: c++20
+        GCC_ENABLE_CPP_RTTI: NO
+        GCC_ENABLE_CPP_EXCEPTIONS: NO
+        CLANG_ENABLE_OBJC_ARC: YES
+        ENABLE_HARDENED_RUNTIME: NO
+        # Xcode's signer rejects CEF's flat framework layout (Resources/Info.plist,
+        # no Versions/); embed-cef.sh signs everything, outer app last.
+        CODE_SIGNING_ALLOWED: NO
+    dependencies:
+      - target: CEFSpikeHelper
+        embed: false
+      - target: CEFSpikeHelperGPU
+        embed: false
+      - target: CEFSpikeHelperRenderer
+        embed: false
+      - target: CEFSpikeHelperPlugin
+        embed: false
+      - target: CEFSpikeHelperAlerts
+        embed: false
+    postBuildScripts:
+      - name: Embed CEF framework and helpers
+        script: bash "$SRCROOT/Spikes/CEFSpike/embed-cef.sh"
+        basedOnDependencyAnalysis: false
+    scheme: {}
+
+  CEFSpikeHelper:
+    templates: [CEFSpikeHelper]
+    templateAttributes: { suffix: "", idSuffix: "" }
+  CEFSpikeHelperGPU:
+    templates: [CEFSpikeHelper]
+    templateAttributes: { suffix: " (GPU)", idSuffix: ".gpu" }
+  CEFSpikeHelperRenderer:
+    templates: [CEFSpikeHelper]
+    templateAttributes: { suffix: " (Renderer)", idSuffix: ".renderer" }
+  CEFSpikeHelperPlugin:
+    templates: [CEFSpikeHelper]
+    templateAttributes: { suffix: " (Plugin)", idSuffix: ".plugin" }
+  CEFSpikeHelperAlerts:
+    templates: [CEFSpikeHelper]
+    templateAttributes: { suffix: " (Alerts)", idSuffix: ".alerts" }
+
+targetTemplates:
+  CEFSpikeHelper:
+    type: application
+    platform: macOS
+    sources:
+      - path: Spikes/CEFSpike/Helper
+        excludes: [Info.plist]
+    settings:
+      base:
+        PRODUCT_NAME: "CEFSpike Helper${suffix}"
+        PRODUCT_BUNDLE_IDENTIFIER: "com.insacc.keystone.cefspike.helper${idSuffix}"
+        INFOPLIST_FILE: Spikes/CEFSpike/Helper/Info.plist
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/cef/current
+        OTHER_LDFLAGS: $(SRCROOT)/Vendor/cef/current/build/libcef_dll_wrapper/libcef_dll_wrapper.a
+        CLANG_CXX_LANGUAGE_STANDARD: c++20
+        GCC_ENABLE_CPP_RTTI: NO
+        GCC_ENABLE_CPP_EXCEPTIONS: NO
+        ENABLE_HARDENED_RUNTIME: NO
+        SKIP_INSTALL: YES
