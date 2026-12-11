@@ -1,0 +1,139 @@
+import BrowserCore
+import EngineKit
+import Foundation
+
+// Housekeeping, engine events and window state for TabManager.
+extension TabManager {
+    // MARK: Background housekeeping
+
+    /// Unloads live tabs that are inactive, silent and idle. Returns their ids.
+    @discardableResult
+    public func unloadIdleTabs() -> [SidebarItemID] {
+        guard idleUnloadMinutes > 0 else { return [] }
+        let cutoff = now().addingTimeInterval(-Double(idleUnloadMinutes) * 60)
+        var unloaded: [SidebarItemID] = []
+        for (id, tab) in liveTabs where id != activeItemID && !tab.state.isUnloaded && !tab.state.isAudible {
+            if (lastActivated[id] ?? .distantPast) < cutoff {
+                tab.unload()
+                unloaded.append(id)
+            }
+        }
+        return unloaded
+    }
+
+    /// Archives stale Today tabs (BrowserCore rules) except the active and audible
+    /// ones, and closes their engine tabs.
+    public func archiveStaleTabs() async {
+        let keep = Set(liveTabs.filter { $0.key == activeItemID || $0.value.state.isAudible }.keys)
+        guard (try? await store.archiveStaleTabs(at: now(), keeping: keep)) != nil else { return }
+        for id in Array(liveTabs.keys) where (try? await store.item(id)) == nil {
+            discardTab(id)
+            itemsByID[id] = nil
+            closedItems.insert(id)
+        }
+    }
+
+    /// Runs unloading every minute and archiving every ten minutes.
+    public func startHousekeeping() {
+        tasks["housekeeping"] = Task { [weak self] in
+            var minute = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(60))
+                guard let self else { return }
+                self.unloadIdleTabs()
+                minute += 1
+                if minute % 10 == 0 { await self.archiveStaleTabs() }
+            }
+        }
+    }
+
+    // MARK: Engine events
+
+    func itemID(for tab: any EngineTab) -> SidebarItemID? { itemByTab[ObjectIdentifier(tab)] }
+
+    func tabStateChanged(_ id: SidebarItemID, _ state: TabState) {
+        let previous = tabStates[id]
+        tabStates[id] = state
+        guard liveTabs[id] != nil, !state.isUnloaded else { return }
+        let url = state.url?.absoluteString
+        let favicon = state.faviconURL?.absoluteString
+        if url != previous?.url?.absoluteString || state.title != previous?.title
+            || favicon != previous?.faviconURL?.absoluteString {
+            store.updateTab(id, url: url, title: state.title.isEmpty ? nil : state.title, faviconURL: favicon)
+        }
+        recordHistory(id, state)
+    }
+
+    private func recordHistory(_ id: SidebarItemID, _ state: TabState) {
+        guard !state.isLoading, let url = state.url, ["http", "https"].contains(url.scheme ?? ""),
+              let space = itemsByID[id]?.spaceID ?? activeSpaceID,
+              let profile = spaces.first(where: { $0.id == space })?.profileID else { return }
+        let last = recordedVisit[id]
+        if last?.url == url {
+            if last?.title != state.title, !state.title.isEmpty {
+                recordedVisit[id] = (url, state.title)
+                Task { try? await store.updateHistoryTitle(profile: profile, url: url.absoluteString, title: state.title) }
+            }
+            return
+        }
+        recordedVisit[id] = (url, state.title)
+        Task { try? await store.recordVisit(profile: profile, url: url.absoluteString, title: state.title, at: now()) }
+    }
+
+    /// A page asked for a new tab: background tabs open right below the opener.
+    func openRequested(_ url: URL, from opener: any EngineTab, disposition: NewTabDisposition) async {
+        var openerItem: SidebarItem?
+        if let openerID = itemID(for: opener) { openerItem = await resolveItem(openerID) }
+        let placement: Placement<SidebarItemID>
+        if let openerItem, openerItem.section == .today, openerItem.parentID == nil {
+            placement = .after(openerItem.id)
+        } else {
+            placement = .top
+        }
+        await openTab(url, placement: placement, activate: disposition != .background)
+    }
+
+    func tabClosedByEngine(_ tab: any EngineTab) {
+        if let id = itemID(for: tab) {
+            // window.close() or a crash at quit: keep the item, drop the engine tab.
+            liveTabs[id] = nil
+            itemByTab[ObjectIdentifier(tab)] = nil
+            tabStates[id] = nil
+            if activeItemID == id { activeTab = nil }
+        }
+        onTabClosed?(tab)
+    }
+
+    // MARK: Window state
+
+    /// Records the window frame and sidebar width (saved shortly after).
+    public func updateWindowGeometry(frame: CGRect?, sidebarWidth: Double?) {
+        if let frame {
+            windowState.frame = WindowState.Rect(x: frame.minX, y: frame.minY, width: frame.width, height: frame.height)
+        }
+        if let sidebarWidth { windowState.sidebarWidth = sidebarWidth }
+        persistWindowState()
+    }
+
+    func persistWindowState() {
+        tasks["window-state"]?.cancel()
+        tasks["window-state"] = Task { [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard !Task.isCancelled, let self else { return }
+            try? await self.store.saveWindowState(self.windowState)
+        }
+    }
+
+    /// Saves everything pending now (call before quitting).
+    public func saveNow() async {
+        tasks["window-state"]?.cancel()
+        try? await store.saveWindowState(windowState)
+        await store.flush()
+    }
+}
+
+/// Setting keys owned by AppShell.
+public enum SettingKeys {
+    public static let searchTemplate = "appshell.searchTemplate"
+    public static let idleUnloadMinutes = "appshell.idleUnloadMinutes"
+}

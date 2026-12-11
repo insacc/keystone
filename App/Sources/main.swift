@@ -8,8 +8,11 @@ import EngineKitCEF
 // runs NSApplication. Quitting closes every browser before the loop returns.
 CEFEngine.bootstrapApplication()
 let engine = CEFEngine.shared
-let engineStorage = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
-    .appendingPathComponent("Keystone/Engine")
+// KEYSTONE_DATA_DIR points a run at a scratch profile (tests, manual QA).
+let dataDirectory = ProcessInfo.processInfo.environment["KEYSTONE_DATA_DIR"].map { URL(fileURLWithPath: $0) }
+    ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
+        .appendingPathComponent("Keystone")
+let engineStorage = dataDirectory.appendingPathComponent("Engine")
 do {
     // Mock keychain until signing is set up: the real one prompts for
     // "Chromium Safe Storage" on every ad-hoc-signed build.
@@ -21,9 +24,8 @@ do {
 }
 
 let app = NSApplication.shared
-let delegate = AppDelegate(engine: engine)
+let delegate = AppDelegate(engine: engine, dataDirectory: dataDirectory)
 app.delegate = delegate
-app.mainMenu = MainMenu.make()
 app.setActivationPolicy(.regular)
 engine.runMessageLoop()
 engine.finishShutdown()

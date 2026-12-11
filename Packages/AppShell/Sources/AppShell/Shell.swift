@@ -1,0 +1,126 @@
+import AppKit
+import BrowserCore
+import EngineKit
+
+/// The running browser: store, engine, TabManager, window and registries.
+///
+/// The app creates one at launch, installs features into `registry`, then calls
+/// `showWindow()`.
+@MainActor
+public final class Shell {
+    public let store: BrowserStore
+    public let engine: any Engine
+    public let tabManager: TabManager
+    public let registry: FeatureRegistry
+    public let addressBar = AddressBarModel()
+    public var overlays: OverlayHost { registry.overlays }
+    public private(set) var windowController: MainWindowController?
+    private var settingsController: SettingsWindowController?
+    private var popups: [ObjectIdentifier: PopupWindowController] = [:]
+
+    public init(store: BrowserStore, engine: any Engine, engineStorageRoot: URL, registry: FeatureRegistry = FeatureRegistry()) {
+        self.store = store
+        self.engine = engine
+        self.registry = registry
+        tabManager = TabManager(store: store, engine: engine, engineStorageRoot: engineStorageRoot)
+        registry.shell = self
+        tabManager.popupPresenter = { [weak self] popup, request in self?.presentPopup(popup, request: request) }
+        tabManager.onTabClosed = { [weak self] tab in self?.popupClosed(tab) }
+        registerBuiltInCommands()
+        registerBuiltInSettings()
+        registry.commands.onChange = { [weak self] in self?.rebuildMenu() }
+    }
+
+    /// Loads state, opens the window and starts background housekeeping.
+    public func showWindow() async {
+        await tabManager.start()
+        let controller = MainWindowController(shell: self)
+        windowController = controller
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+        tabManager.startHousekeeping()
+        if tabManager.activeTab == nil { addressBar.focus(newTab: true) }
+    }
+
+    /// The main menu built from the command registry.
+    public func rebuildMenu() {
+        NSApp.mainMenu = registry.shortcuts.makeMainMenu()
+    }
+
+    /// Saves pending state, then quits.
+    public func quit() {
+        if let frame = windowController?.window?.frame {
+            tabManager.updateWindowGeometry(frame: frame, sidebarWidth: nil)
+        }
+        Task {
+            await tabManager.saveNow()
+            NSApp.terminate(nil)
+        }
+    }
+
+    public func showSettings() {
+        if settingsController == nil { settingsController = SettingsWindowController(registry: registry.settingsPanes) }
+        settingsController?.showWindow(nil)
+        settingsController?.window?.makeKeyAndOrderFront(nil)
+    }
+
+    // MARK: Popups
+
+    private func presentPopup(_ popup: any EngineTab, request: PopupRequest) {
+        let controller = PopupWindowController(tab: popup, request: request, parent: windowController?.window)
+        popups[ObjectIdentifier(popup)] = controller
+        controller.onClose = { [weak self] in self?.popups[ObjectIdentifier(popup)] = nil }
+        controller.showWindow(nil)
+    }
+
+    private func popupClosed(_ tab: any EngineTab) {
+        popups.removeValue(forKey: ObjectIdentifier(tab))?.closeAfterPageClosed()
+    }
+
+    // MARK: Built-ins
+
+    private func registerBuiltInCommands() {
+        let tabs = tabManager
+        let address = addressBar
+        let commands: [Command] = [
+            Command(id: "app.settings", title: "Settings…", shortcut: KeyboardShortcut(","), menu: .app) { [weak self] in
+                self?.showSettings()
+            },
+            Command(id: "app.quit", title: "Quit Keystone", shortcut: KeyboardShortcut("q"), menu: .app,
+                    menuGroup: ShortcutRegistry.trailingGroup) { [weak self] in
+                self?.quit()
+            },
+            Command(id: "tab.new", title: "New Tab", keywords: ["open"], shortcut: KeyboardShortcut("t"), menu: .file) {
+                address.focus(newTab: true)
+            },
+            Command(id: "tab.close", title: "Close Tab", shortcut: KeyboardShortcut("w"), menu: .file, menuGroup: 1,
+                    isEnabled: { tabs.activeItemID != nil },
+                    action: { Task { await tabs.closeActive() } }),
+            Command(id: "address.focus", title: "Open Location…", keywords: ["url", "address"],
+                    shortcut: KeyboardShortcut("l"), menu: .file) {
+                address.focus(newTab: false)
+            },
+            Command(id: "page.reload", title: "Reload Page", shortcut: KeyboardShortcut("r"), menu: .view,
+                    isEnabled: { tabs.activeTab != nil },
+                    action: { tabs.activeTab?.reload() }),
+            Command(id: "page.back", title: "Back", shortcut: KeyboardShortcut("["), menu: .history,
+                    isEnabled: { tabs.activeTab?.state.canGoBack == true },
+                    action: { tabs.activeTab?.goBack() }),
+            Command(id: "page.forward", title: "Forward", shortcut: KeyboardShortcut("]"), menu: .history,
+                    isEnabled: { tabs.activeTab?.state.canGoForward == true },
+                    action: { tabs.activeTab?.goForward() }),
+            Command(id: "page.devtools", title: "Developer Tools", keywords: ["inspect"],
+                    shortcut: KeyboardShortcut("i", modifiers: [.command, .option]), menu: .view, menuGroup: 1,
+                    isEnabled: { tabs.activeTab != nil },
+                    action: { tabs.activeTab?.showDevTools() }),
+        ]
+        commands.forEach(registry.commands.register)
+    }
+
+    private func registerBuiltInSettings() {
+        let tabs = tabManager
+        registry.settingsPanes.register(SettingsPane(id: "general", title: "General", icon: "gearshape", order: 0) {
+            GeneralSettingsView(tabs: tabs)
+        })
+    }
+}

@@ -2,9 +2,7 @@
 ///
 /// Each feature package exposes one type conforming to this protocol. The app
 /// target installs it into a `FeatureRegistry` at launch; the feature then hooks
-/// itself into AppShell's registries from `register(in:)`. More registries
-/// (commands, sidebar sections, settings panes, ...) are added to AppShell as the
-/// phases that need them land.
+/// itself into AppShell's registries from `register(in:)`.
 @MainActor
 public protocol KeystoneFeature {
     /// Stable identifier, unique across features, e.g. "sidebar".
@@ -14,12 +12,37 @@ public protocol KeystoneFeature {
     func register(in registry: FeatureRegistry)
 }
 
-/// The set of installed features, in install order.
+/// The installed features plus every registry they plug into.
+///
+/// ```swift
+/// public func register(in registry: FeatureRegistry) {
+///     registry.commands.register(Command(id: "archive.show", title: "Show Archive", menu: .history) { … })
+///     registry.sidebarSections.register(SidebarSection(id: "archive", placement: .bottomBar) { ArchiveButton() })
+///     registry.settingsPanes.register(SettingsPane(id: "archive", title: "Archive", icon: "archivebox") { … })
+/// }
+/// ```
+///
+/// `shell` (the window, TabManager, BrowserStore, overlays) is set before
+/// features are installed in the app; it is nil in unit tests that do not need it.
 @MainActor
 public final class FeatureRegistry {
     public private(set) var installedFeatureIDs: [String] = []
 
-    public init() {}
+    public let commands: CommandRegistry
+    public let shortcuts: ShortcutRegistry
+    public let settingsPanes = SettingsPaneRegistry()
+    public let sidebarSections = SidebarSectionRegistry()
+    public let overlays: OverlayHost
+
+    /// The running app's shell (nil in tests that only exercise registration).
+    public internal(set) weak var shell: Shell?
+
+    public init(overlays: OverlayHost = OverlayHost()) {
+        let commands = CommandRegistry()
+        self.commands = commands
+        shortcuts = ShortcutRegistry(commands: commands)
+        self.overlays = overlays
+    }
 
     /// Installs a feature. Installing the same feature twice is a programmer error.
     public func install(_ feature: some KeystoneFeature) {

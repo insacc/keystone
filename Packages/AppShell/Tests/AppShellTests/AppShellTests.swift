@@ -6,7 +6,9 @@ import Testing
 @MainActor
 private struct SampleFeature: KeystoneFeature {
     static let id = "sample"
-    func register(in registry: FeatureRegistry) {}
+    func register(in registry: FeatureRegistry) {
+        registry.commands.register(Command(id: "sample.hello", title: "Say Hello", menu: .tabs) {})
+    }
 }
 
 @MainActor
@@ -16,6 +18,7 @@ private struct SampleFeature: KeystoneFeature {
     #expect(registry.installedFeatureIDs == ["sample"])
     #expect(registry.isInstalled("sample"))
     #expect(!registry.isInstalled("other"))
+    #expect(registry.commands.command("sample.hello")?.title == "Say Hello")
 }
 
 @MainActor
@@ -45,20 +48,39 @@ private struct SampleFeature: KeystoneFeature {
     for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
         let button = try #require(window.standardWindowButton(kind))
         let frameInWindow = button.convert(button.bounds, to: nil)
-        #expect(frameInWindow.maxX < Metrics.sidebarWidth)
+        #expect(frameInWindow.maxX < MainWindowController.sidebarWidthRange.lowerBound)
     }
 }
 
 @MainActor
-@Test func placeholderSidebarIsFixedWidthOnTheLeft() throws {
-    let root = PlaceholderRootViewController()
-    root.view.frame = NSRect(origin: .zero, size: Metrics.defaultWindowSize)
-    root.view.layoutSubtreeIfNeeded()
+@Test func sidebarUsesSavedWidthClampedToRange() throws {
+    for (saved, expected) in [(300.0, 300.0), (120.0, 200.0), (900.0, 400.0)] {
+        let controller = MainWindowController(sidebarWidth: saved)
+        let window = try #require(controller.window)
+        window.layoutIfNeeded()
+        controller.root.view.layoutSubtreeIfNeeded()
+        #expect(abs(controller.root.sidebarWidth - expected) < 1.5, "saved \(saved)")
+    }
+}
 
-    let sidebar = try #require(root.view.subviews.first { $0.accessibilityIdentifier() == "sidebar" })
-    let content = try #require(root.view.subviews.first { $0.accessibilityIdentifier() == "content" })
-    #expect(sidebar.frame.minX == 0)
-    #expect(sidebar.frame.width == Metrics.sidebarWidth)
-    #expect(content.frame.minX > sidebar.frame.maxX - 1)
-    #expect(content.frame.maxX == root.view.bounds.maxX)
+@MainActor
+@Test func pageFloatsWithInsetAndRoundedCorners() {
+    let container = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    let page = NSView()
+    container.show(page, crashed: false)
+    container.layout()
+    #expect(container.clip.frame == NSRect(x: 8, y: 8, width: 784, height: 584))
+    #expect(container.clip.layer?.cornerRadius == 10)
+    #expect(container.clip.layer?.masksToBounds == true)
+    #expect(page.superview === container.clip)
+    #expect(page.frame.size == container.clip.bounds.size)
+    #expect(!container.isShowingCrash)
+
+    container.show(page, crashed: true)
+    #expect(container.isShowingCrash)
+
+    let other = NSView()
+    container.show(other, crashed: false)
+    #expect(page.superview == nil)
+    #expect(container.currentPageView === other)
 }
