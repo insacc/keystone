@@ -69,3 +69,26 @@ import Testing
     try await store.clearHistory(profile: profile)
     #expect(try await store.recentHistory(profile: profile).isEmpty)
 }
+
+@MainActor
+@Test func importedHistoryMergesAndIsSearchable() async throws {
+    let now = Date(timeIntervalSince1970: 1_700_000_000)
+    let store = try BrowserStore.inMemory(now: { now })
+    let profile = try #require(try await store.profiles().first).id
+    try await store.recordVisit(profile: profile, url: "https://known.example", title: "", at: now)
+    let entries = [
+        HistoryEntry(profileID: profile, url: "https://known.example", title: "Known", visitedAt: now.addingTimeInterval(-60),
+                     visitCount: 9),
+        HistoryEntry(profileID: profile, url: "https://imported.example", title: "Imported page", visitedAt: now,
+                     visitCount: 3),
+    ]
+    #expect(try await store.importHistory(entries) == 1)
+    #expect(try await store.importHistory(entries) == 0, "importing again adds nothing")
+    let recent = try await store.recentHistory(profile: profile)
+    let known = try #require(recent.first { $0.url == "https://known.example" })
+    #expect(known.title == "Known")
+    #expect(known.visitCount == 9)
+    #expect(known.visitedAt == now)
+    #expect(recent.first { $0.url == "https://imported.example" }?.visitCount == 3)
+    #expect(try await store.searchHistory(profile: profile, query: "imported").first?.entry.url == "https://imported.example")
+}

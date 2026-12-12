@@ -19,6 +19,35 @@ public extension BrowserStore {
         }
     }
 
+    /// Imports history from another browser in one transaction. Merging is
+    /// idempotent, so importing the same history twice changes nothing: a URL
+    /// already known keeps the larger visit count and the later visit time, and
+    /// gains a title if it had none. Returns how many URLs were new.
+    @discardableResult
+    func importHistory(_ entries: [HistoryEntry]) async throws -> Int {
+        try await write { db in
+            var added = 0
+            for imported in entries {
+                let match = Column("profile_id") == imported.profileID && Column("url") == imported.url
+                if var entry = try HistoryEntry.filter(match).fetchOne(db) {
+                    let merged = HistoryEntry(id: entry.id, profileID: entry.profileID, url: entry.url,
+                                              title: entry.title.isEmpty ? imported.title : entry.title,
+                                              visitedAt: max(entry.visitedAt, imported.visitedAt),
+                                              visitCount: max(entry.visitCount, imported.visitCount))
+                    guard merged != entry else { continue }
+                    entry = merged
+                    try entry.update(db)
+                } else {
+                    var entry = imported
+                    entry.id = nil
+                    try entry.insert(db)
+                    added += 1
+                }
+            }
+            return added
+        }
+    }
+
     /// Updates the title of a visited URL (titles arrive after the visit).
     func updateHistoryTitle(profile: ProfileID, url: String, title: String) async throws {
         try await write { db in
