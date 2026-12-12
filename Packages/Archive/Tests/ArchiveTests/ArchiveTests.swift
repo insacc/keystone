@@ -52,6 +52,20 @@ private struct Harness {
         candidate("playing", idle: 100 * hour),
     ], now: now, protected: [SidebarItemID("playing")])
     #expect(due == [SidebarItemID("old")])
+
+    // Splits are one unit: panes never go alone; the split's last use is its freshest pane.
+    let space = SpaceID()
+    let split = SidebarItem(spaceID: space, kind: .split, section: .today, sortKey: "a",
+                            lastActiveAt: now.addingTimeInterval(-100 * hour), createdAt: now)
+    let stale = SidebarItem(spaceID: space, parentID: split.id, kind: .tab, section: .today, sortKey: "b",
+                            lastActiveAt: now.addingTimeInterval(-100 * hour), createdAt: now)
+    let fresh = SidebarItem(spaceID: space, parentID: split.id, kind: .tab, section: .today, sortKey: "c",
+                            lastActiveAt: now.addingTimeInterval(-hour), createdAt: now)
+    let splitCandidates = ArchivePolicy.candidates([split, stale, fresh], limit: 24 * hour)
+    #expect(splitCandidates.map(\.id) == [split.id])
+    #expect(ArchivePolicy.due(splitCandidates, now: now, protected: []).isEmpty, "a pane was used recently")
+    let idleSplit = ArchivePolicy.candidates([split, stale], limit: 24 * hour)
+    #expect(ArchivePolicy.due(idleSplit, now: now, protected: []) == [split.id])
     #expect(ArchiveInterval.closest(to: 24) == .day)
     #expect(ArchiveInterval.closest(to: 200) == .week)
     #expect(ArchiveInterval.closest(to: nil) == .never)
