@@ -31,6 +31,9 @@ public final class TabManager {
     public var searchTemplate = AddressInput.defaultSearchTemplate
     /// Inactive, silent tabs are unloaded after this long. 0 disables.
     public var idleUnloadMinutes = 30
+    /// Housekeeping archives stale Today tabs every ten minutes unless a feature
+    /// (Archive) takes that over and sets this to false.
+    @ObservationIgnored public var archivesStaleTabsAutomatically = true
 
     /// Shows a page-opened popup (OAuth, payments) in its own small window.
     @ObservationIgnored public var popupPresenter: ((any EngineTab, PopupRequest) -> Void)?

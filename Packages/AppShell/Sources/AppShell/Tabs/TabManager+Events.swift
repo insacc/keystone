@@ -33,6 +33,23 @@ extension TabManager {
         }
     }
 
+    /// Archives one item (a tab, or a folder with its tabs) and closes its engine
+    /// tabs. The active item is replaced by a neighbour.
+    public func archive(_ id: SidebarItemID, reason: ArchiveEntry.Reason) async {
+        if id == activeItemID {
+            if let next = neighbour(of: id) { await activate(next) } else { show(nil) }
+        }
+        let members = ((try? await store.items(in: item(id)?.spaceID ?? activeSpaceID ?? SpaceID(""))) ?? [])
+            .filter { $0.id == id || $0.parentID == id }
+        await store.flush()
+        guard (try? await store.archive(id, reason: reason)) != nil else { return }
+        for member in members.map(\.id) + [id] {
+            discardTab(member)
+            itemsByID[member] = nil
+            closedItems.insert(member)
+        }
+    }
+
     /// Runs unloading every minute and archiving every ten minutes.
     public func startHousekeeping() {
         tasks["housekeeping"] = Task { [weak self] in
@@ -42,7 +59,7 @@ extension TabManager {
                 guard let self else { return }
                 self.unloadIdleTabs()
                 minute += 1
-                if minute % 10 == 0 { await self.archiveStaleTabs() }
+                if minute % 10 == 0, self.archivesStaleTabsAutomatically { await self.archiveStaleTabs() }
             }
         }
     }
