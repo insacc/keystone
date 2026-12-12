@@ -55,6 +55,19 @@ private func waitFor(_ condition: () -> Bool) async {
     #expect(tab.simulateNavigation(to: URL(string: "https://blocked.example/")!) == .cancel)
     #expect(tab.simulateNavigation(to: URL(string: "https://mail.example/inbox")!) == .allow)
 
+    // New-tab hook: a feature may take the request.
+    var taken: [URL] = []
+    tabs.eventHooks.newTab = { url, _, _ in
+        guard url.host() == "routed.example" else { return false }
+        taken.append(url)
+        return true
+    }
+    tab.simulateNewTab(URL(string: "https://routed.example/")!, disposition: .foreground)
+    await waitFor { !taken.isEmpty }
+    #expect(taken.count == 1)
+    #expect(tabs.contents.flattened.isEmpty, "the hook opened it, AppShell did not")
+    tabs.eventHooks.newTab = nil
+
     let id = try #require(await tabs.adopt(tab, into: space))
     await waitFor { tabs.contents.flattened.count == 1 }
     #expect(tabs.activeItemID == id)

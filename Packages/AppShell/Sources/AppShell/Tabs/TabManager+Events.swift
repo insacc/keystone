@@ -100,6 +100,8 @@ extension TabManager {
 
     /// A page asked for a new tab: background tabs open right below the opener.
     func openRequested(_ url: URL, from opener: any EngineTab, disposition: NewTabDisposition) async {
+        // A feature (Air Traffic Control) may open it elsewhere.
+        if eventHooks.newTab?(url, opener, disposition) == true { return }
         var openerItem: SidebarItem?
         if let openerID = itemID(for: opener) { openerItem = await resolveItem(openerID) }
         let placement: Placement<SidebarItemID>
