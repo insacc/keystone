@@ -17,6 +17,9 @@ public final class Shell {
     public private(set) var windowController: MainWindowController?
     private var settingsController: SettingsWindowController?
     private var popups: [ObjectIdentifier: PopupWindowController] = [:]
+    /// The store is loaded and the window is up.
+    public private(set) var isReady = false
+    private var pendingExternalLinks: [ExternalLink] = []
 
     public init(store: BrowserStore, engine: any Engine, engineStorageRoot: URL, registry: FeatureRegistry = FeatureRegistry()) {
         self.store = store
@@ -39,8 +42,12 @@ public final class Shell {
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
         tabManager.startHousekeeping()
+        isReady = true
+        let pending = pendingExternalLinks
+        pendingExternalLinks = []
+        openExternal(pending)
         // Nothing open: start with a new tab (the command bar when installed).
-        if tabManager.activeTab == nil { registry.commands.perform("tab.new") }
+        if tabManager.activeTab == nil, pending.isEmpty { registry.commands.perform("tab.new") }
     }
 
     /// The main menu built from the command registry.
@@ -59,6 +66,37 @@ public final class Shell {
             await tabManager.saveNow()
             NSApp.terminate(nil)
         }
+    }
+
+    // MARK: Links from other apps
+
+    /// Opens links from other apps where `registry.externalLinks` says.
+    /// Links that arrive before `showWindow()` has finished wait for it.
+    public func openExternal(_ links: [ExternalLink]) {
+        guard isReady else {
+            pendingExternalLinks += links
+            return
+        }
+        for link in links {
+            switch registry.externalLinks.destination(for: link) {
+            case .littleArc:
+                registry.externalLinks.presentLittleArc?(link)
+            case .currentSpace:
+                Task { await tabManager.openTab(link.url) }
+                bringWindowForward()
+            case .space(let space):
+                Task {
+                    await tabManager.switchToSpace(space, restoringSelection: false)
+                    await tabManager.openTab(link.url)
+                }
+                bringWindowForward()
+            }
+        }
+    }
+
+    private func bringWindowForward() {
+        windowController?.window?.makeKeyAndOrderFront(nil)
+        (NSApp as NSApplication?)?.activate()
     }
 
     public func showSettings() {

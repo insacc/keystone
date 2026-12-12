@@ -11,6 +11,10 @@ final class TabEventHandler: EngineTabDelegate {
         Task { await manager.openRequested(url, from: tab, disposition: disposition) }
     }
 
+    func tab(_ tab: any EngineTab, shouldNavigate request: NavigationRequest) -> NavigationDecision {
+        manager?.eventHooks.shouldNavigate?(tab, request) ?? .allow
+    }
+
     func tab(_ tab: any EngineTab, didOpenPopup popup: any EngineTab, request: PopupRequest) {
         popup.delegate = self
         manager?.popupPresenter?(popup, request)
