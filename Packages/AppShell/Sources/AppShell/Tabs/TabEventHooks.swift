@@ -2,7 +2,8 @@ import AppKit
 import EngineKit
 
 /// Lets a feature take over page events that AppShell handles with simple
-/// stand-ins: context menus, permission prompts, downloads, full screen.
+/// stand-ins (context menus, permission prompts, downloads, full screen), or
+/// observe page events AppShell ignores (media sessions, console messages).
 /// Set from a feature's `register(in:)` through `registry.shell?.tabManager.eventHooks`.
 @MainActor
 public final class TabEventHooks {
@@ -16,6 +17,12 @@ public final class TabEventHooks {
     public var downloadUpdated: ((any EngineTab, any EngineDownload) -> Void)?
     /// The page entered or left HTML5 full screen.
     public var fullscreenChanged: ((any EngineTab, Bool) -> Void)?
+    /// The page's media session (title, artist, artwork, playing) changed or ended (nil).
+    public var mediaSessionChanged: ((any EngineTab, MediaSessionInfo?) -> Void)?
+    /// A console message from the page.
+    public var consoleMessage: ((any EngineTab, ConsoleMessage) -> Void)?
+    /// A live tab closed for good (engine side).
+    public var tabClosed: ((any EngineTab) -> Void)?
 
     public init() {}
 }

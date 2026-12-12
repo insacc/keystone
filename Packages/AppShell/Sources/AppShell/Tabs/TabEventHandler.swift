@@ -78,7 +78,16 @@ final class TabEventHandler: EngineTabDelegate {
         manager?.eventHooks.fullscreenChanged?(tab, isFullscreen)
     }
 
+    func tab(_ tab: any EngineTab, mediaSessionChanged session: MediaSessionInfo?) {
+        manager?.eventHooks.mediaSessionChanged?(tab, session)
+    }
+
+    func tab(_ tab: any EngineTab, consoleMessage message: ConsoleMessage) {
+        manager?.eventHooks.consoleMessage?(tab, message)
+    }
+
     func tabDidClose(_ tab: any EngineTab) {
+        manager?.eventHooks.tabClosed?(tab)
         manager?.tabClosedByEngine(tab)
     }
 }
