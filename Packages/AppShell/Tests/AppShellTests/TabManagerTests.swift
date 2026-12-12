@@ -334,6 +334,17 @@ private let siteC = URL(string: "https://c.example/")!
     var updates = 0
     harness.tabs.eventHooks.downloadUpdated = { _, _ in updates += 1 }
 
+    var sessions: [String?] = []
+    harness.tabs.eventHooks.mediaSessionChanged = { _, session in sessions.append(session?.title) }
+    var console: [String] = []
+    harness.tabs.eventHooks.consoleMessage = { _, message in console.append(message.message) }
+    tab.simulateMedia(audible: true, videoPlaying: false,
+                      session: MediaSessionInfo(title: "Song", artist: "", album: "", artworkURL: nil, isPlaying: true))
+    tab.simulateMedia(audible: false, videoPlaying: false, session: nil)
+    #expect(sessions == ["Song", nil])
+    tab.simulateConsole("boom", level: .error)
+    #expect(console == ["boom"])
+
     tab.simulateFullscreen(true)
     #expect(fullscreen == [true])
     #expect(await tab.simulatePermissionRequest(origin: "https://a.example", kinds: [.camera]) == .allow)
