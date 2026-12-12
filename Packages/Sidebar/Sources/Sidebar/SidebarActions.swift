@@ -93,8 +93,10 @@ final class SidebarActions {
         }
     }
 
+    /// Moves an item to the top of another space's Today (reloading its page there
+    /// if that space uses another profile).
     func moveToSpace(_ item: SidebarItem, _ space: SpaceID) async {
-        try? await store.moveItem(item.id, to: space, section: .today, placement: .top)
+        await tabs.moveToSpace(item.id, space)
     }
 
     /// Closes every Today tab of the active space (they go to the archive).
