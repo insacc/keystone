@@ -16,10 +16,12 @@ struct CommandBarResult: Identifiable, Equatable {
         case history(URL)
         case command(String)
         case suggestion(String)
+        /// A feature's result ("providerID/itemID"), from FeatureRegistry.commandBarProviders.
+        case provided(String)
     }
 
     enum Group: Int, Comparable, CaseIterable {
-        case top, tabs, pinned, history, commands, suggestions
+        case top, tabs, pinned, history, provided, commands, suggestions
 
         var title: String? {
             switch self {
@@ -27,6 +29,7 @@ struct CommandBarResult: Identifiable, Equatable {
             case .tabs: "Switch to Tab"
             case .pinned: "Pinned and Favorites"
             case .history: "History"
+            case .provided: nil
             case .commands: "Commands"
             case .suggestions: "Suggestions"
             }
@@ -44,6 +47,10 @@ struct CommandBarResult: Identifiable, Equatable {
     var score: Double
     /// The URL Tab autocompletes to, if any.
     var completion: String?
+    /// Heading for provided results (the provider's title); others use their group's.
+    var section: String?
+
+    var heading: String? { section ?? group.title }
 }
 
 /// What the command bar searches, captured when it opens.
@@ -65,10 +72,26 @@ struct CandidatePool {
         var shortcut: String?
     }
 
+    struct Provided {
+        var id: String
+        var title: String
+        var limit: Int
+        var items: [CommandBarItem]
+    }
+
     var tabs: [Tab] = []
     var favorites: [Favorite] = []
     var history: [HistoryEntry] = []
     var commands: [CommandInfo] = []
+    /// Feature-provided results, in provider order.
+    var provided: [Provided] = []
+
+    func providedItem(_ key: String) -> CommandBarItem? {
+        for provider in provided {
+            if let item = provider.items.first(where: { "\(provider.id)/\($0.id)" == key }) { return item }
+        }
+        return nil
+    }
 }
 
 /// Builds the grouped, ranked result list for a query.
@@ -92,6 +115,10 @@ enum ResultBuilder {
         }
         var grouped: [CommandBarResult] = []
         for group in CommandBarResult.Group.allCases where group != .top {
+            if group == .provided {
+                grouped += providedRows(trimmed, pool, now: now)
+                continue
+            }
             let members = rows.filter { $0.group == group }.sorted { $0.score > $1.score }
             grouped += members.prefix(limits[group] ?? 5)
         }
@@ -160,6 +187,23 @@ enum ResultBuilder {
                                     score: Ranking.score(match.quality, onURL: match.onURL, visitCount: entry.visitCount,
                                                          lastVisit: entry.visitedAt, now: now),
                                     completion: entry.url)
+        }
+    }
+
+    /// Each provider's matches under its own heading, best first, up to its limit.
+    private static func providedRows(_ query: String, _ pool: CandidatePool, now: Date) -> [CommandBarResult] {
+        pool.provided.flatMap { provider in
+            provider.items.compactMap { item -> CommandBarResult? in
+                guard let match = Ranking.pageMatch(query, url: item.url ?? "", title: item.title) else { return nil }
+                return CommandBarResult(id: "provided:\(provider.id)/\(item.id)", kind: .provided("\(provider.id)/\(item.id)"),
+                                        group: .provided, title: item.title,
+                                        subtitle: item.subtitle.isEmpty ? Ranking.typedForm(of: item.url ?? "") : item.subtitle,
+                                        icon: item.icon,
+                                        score: Ranking.score(match.quality, onURL: match.onURL, lastVisit: item.date, now: now),
+                                        section: provider.title)
+            }
+            .sorted { $0.score > $1.score }
+            .prefix(provider.limit)
         }
     }
 

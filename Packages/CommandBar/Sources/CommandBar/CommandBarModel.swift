@@ -26,14 +26,17 @@ final class CommandBarModel {
 
     @ObservationIgnored let tabs: TabManager
     @ObservationIgnored let commands: CommandRegistry
+    @ObservationIgnored let providers: CommandBarProviderRegistry?
     @ObservationIgnored var pool = CandidatePool()
     @ObservationIgnored let fetcher: SuggestionFetcher
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored var now: () -> Date = Date.init
 
-    init(tabs: TabManager, commands: CommandRegistry, fetcher: SuggestionFetcher? = nil) {
+    init(tabs: TabManager, commands: CommandRegistry, providers: CommandBarProviderRegistry? = nil,
+         fetcher: SuggestionFetcher? = nil) {
         self.tabs = tabs
         self.commands = commands
+        self.providers = providers
         self.fetcher = fetcher ?? SuggestionFetcher(searchTemplate: tabs.searchTemplate)
     }
 
@@ -45,6 +48,10 @@ final class CommandBarModel {
         self.mode = mode
         fetcher.searchTemplate = tabs.searchTemplate
         pool = await Self.loadPool(tabs: tabs, commands: commands)
+        for provider in providers?.providers ?? [] {
+            pool.provided.append(.init(id: provider.id, title: provider.title, limit: provider.limit,
+                                       items: await provider.load()))
+        }
         suggestions = []
         let initial = mode == .currentTab ? (tabs.activeTab?.state.url?.absoluteString ?? "") : ""
         if query == initial { queryChanged() } else { query = initial }
@@ -130,6 +137,8 @@ final class CommandBarModel {
             await tabs.activate(id)
         case .command(let id):
             commands.perform(id)
+        case .provided(let key):
+            pool.providedItem(key)?.action()
         }
     }
 
