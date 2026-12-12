@@ -62,7 +62,10 @@ private struct Harness {
     try await controller.update(home.id, with: SpaceDraft(name: "Personal", icon: "house", colorHex: "#22C55E",
                                                           profile: .existing(defaultProfile)))
     let work = try await controller.create(SpaceDraft(name: "Work", icon: "💼", colorHex: "#3B82F6",
-                                                      profile: .new("Work")))
+                                                      profile: .new("Work"), theme: JSONText(rawValue: "{\"v\":1}")))
+    #expect(try await harness.tabs.store.spaces().first { $0.id == work.id }?.theme?.rawValue == "{\"v\":1}",
+            "the theme picker's value is saved with the space")
+    #expect(controller.draft(for: try await harness.tabs.store.spaces().first { $0.id == work.id }).theme != nil)
     #expect(harness.tabs.activeSpaceID == work.id, "creating switches to it")
     await harness.waitFor { controller.profiles.count == 2 && controller.spaces.first?.name == "Personal" }
     #expect(work.profileID != defaultProfile)

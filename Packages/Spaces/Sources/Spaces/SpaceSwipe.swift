@@ -112,7 +112,15 @@ final class SpaceSwipe {
         lastTimestamp = event.timestamp
         view.frame.origin.x = Self.offset(for: travel, hasPrevious: controller.tabs.adjacentSpace(-1) != nil,
                                           hasNext: controller.tabs.adjacentSpace(1) != nil)
+        postProgress(offset: view.frame.origin.x, width: view.bounds.width)
         return true
+    }
+
+    /// Lets themes follow the fingers (content moving left is the next space).
+    private func postProgress(offset: CGFloat, width: CGFloat) {
+        guard let source = controller.tabs.activeSpaceID, width > 0,
+              let destination = controller.tabs.adjacentSpace(offset < 0 ? 1 : -1) else { return }
+        SpaceTransition(source: source, destination: destination, fraction: Double(abs(offset) / width)).post()
     }
 
     private func finish(_ view: NSView, cancelled: Bool) {
@@ -122,6 +130,7 @@ final class SpaceSwipe {
             hasPrevious: controller.tabs.adjacentSpace(-1) != nil, hasNext: controller.tabs.adjacentSpace(1) != nil)
         animating = true
         guard case .move(let step) = outcome, let target = controller.tabs.adjacentSpace(step) else {
+            postProgress(offset: 0, width: width)  // back to the current space's colours
             slide(view, to: 0, duration: 0.18) { [weak self] in self?.animating = false }
             return
         }
