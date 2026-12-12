@@ -39,6 +39,9 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     static let peekOverlayID = "appshell.sidebar-peek"
 
+    /// The sidebar's content view (features may track gestures over it or animate it).
+    public var sidebarContentView: NSView { root.sidebarContentView }
+
     /// Whether the sidebar is collapsed (the page fills the window).
     public var isSidebarHidden: Bool { root.isSidebarCollapsed }
 
@@ -213,6 +216,8 @@ final class RootSplitViewController: NSSplitViewController {
     }
 
     /// Takes the sidebar content out of the window (for the hover panel).
+    var sidebarContentView: NSView { sidebarContent }
+
     func detachSidebarContent() -> NSView {
         sidebarContent.removeFromSuperview()
         return sidebarContent

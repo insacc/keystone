@@ -44,8 +44,8 @@ public final class TabManager {
     @ObservationIgnored var itemByTab: [ObjectIdentifier: SidebarItemID] = [:]
     @ObservationIgnored var lastActivated: [SidebarItemID: Date] = [:]
     @ObservationIgnored var recordedVisit: [SidebarItemID: (url: URL, title: String)] = [:]
-    @ObservationIgnored private var engineProfiles: [ProfileID: any EngineProfile] = [:]
-    @ObservationIgnored private var profiles: [ProfileID: Profile] = [:]
+    @ObservationIgnored var engineProfiles: [ProfileID: any EngineProfile] = [:]
+    @ObservationIgnored var profiles: [ProfileID: Profile] = [:]
     @ObservationIgnored var itemsByID: [SidebarItemID: SidebarItem] = [:]
     /// Items this manager archived (ids are never reused; restores get new ids).
     @ObservationIgnored var closedItems: Set<SidebarItemID> = []
@@ -76,6 +76,13 @@ public final class TabManager {
         tasks["spaces"] = Task { [weak self, store] in
             do {
                 for try await spaces in store.observeSpaces() { self?.spaces = spaces }
+            } catch {}
+        }
+        tasks["profiles"] = Task { [weak self, store] in
+            do {
+                for try await list in store.observeProfiles() {
+                    self?.profiles = Dictionary(uniqueKeysWithValues: list.map { ($0.id, $0) })
+                }
             } catch {}
         }
         let space = windowState.activeSpaceID.flatMap { id in spaces.first { $0.id == id } } ?? spaces.first
@@ -146,6 +153,8 @@ public final class TabManager {
             await switchToSpace(item.spaceID)
             return
         }
+        // A tab moved to a space with another profile reloads in that profile.
+        if let live = liveTabs[id], live.profile !== engineProfile(for: item.spaceID) { discardTab(id) }
         let tab = liveTabs[id] ?? makeTab(for: item, hidden: true)
         if tab.state.isUnloaded { tab.restore() }
         show(id)
@@ -155,7 +164,7 @@ public final class TabManager {
         persistWindowState()
     }
 
-    private func show(_ id: SidebarItemID?) {
+    func show(_ id: SidebarItemID?) {
         let previous = activeTab
         activeItemID = id
         activeTab = id.flatMap { liveTabs[$0] }
