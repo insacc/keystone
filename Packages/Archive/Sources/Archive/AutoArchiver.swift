@@ -46,9 +46,25 @@ enum ArchivePolicy {
 
     /// Today tabs idle longer than their space's limit, except the `protected` ones
     /// (the active tab, tabs playing audio or using the camera or microphone).
+    /// Top-level tabs and splits of one space. A split's last use is its most
+    /// recently used pane; panes themselves are never archived alone.
+    nonisolated static func candidates(_ items: [SidebarItem], limit: TimeInterval?) -> [Candidate] {
+        let splits = Set(items.filter { $0.kind == .split }.map(\.id))
+        let used = { (item: SidebarItem) in item.lastActiveAt ?? item.createdAt }
+        return items.compactMap { item in
+            if let parent = item.parentID, splits.contains(parent) { return nil }
+            var lastUsed = used(item)
+            if item.kind == .split {
+                lastUsed = items.filter { $0.parentID == item.id }.map(used).max() ?? lastUsed
+            }
+            return Candidate(id: item.id, section: item.section, kind: item.kind, lastUsed: lastUsed, limit: limit)
+        }
+    }
+
     nonisolated static func due(_ candidates: [Candidate], now: Date, protected: Set<SidebarItemID>) -> [SidebarItemID] {
         candidates.compactMap { candidate in
-            guard candidate.section == .today, candidate.kind == .tab, !protected.contains(candidate.id),
+            guard candidate.section == .today, candidate.kind == .tab || candidate.kind == .split,
+                  !protected.contains(candidate.id),
                   let limit = candidate.limit, now.timeIntervalSince(candidate.lastUsed) > limit else { return nil }
             return candidate.id
         }
@@ -119,12 +135,15 @@ final class AutoArchiver {
     func runOnce() async -> [SidebarItemID] {
         await tabs.store.flush()
         var candidates: [ArchivePolicy.Candidate] = []
+        var protected = protected
         let spaces = (try? await tabs.store.spaces()) ?? tabs.spaces
         for space in spaces {
             let limit = debugMinutes.map { TimeInterval($0) * 60 } ?? space.archiveAfterHours.map { TimeInterval($0) * 3600 }
             let items = (try? await tabs.store.items(in: space.id)) ?? []
-            candidates += items.map {
-                .init(id: $0.id, section: $0.section, kind: $0.kind, lastUsed: $0.lastActiveAt ?? $0.createdAt, limit: limit)
+            candidates += ArchivePolicy.candidates(items, limit: limit)
+            // A split goes as a whole, and stays while any of its panes is protected.
+            for pane in items where protected.contains(pane.id) {
+                if let parent = pane.parentID { protected.insert(parent) }
             }
         }
         let due = ArchivePolicy.due(candidates, now: now(), protected: protected)
