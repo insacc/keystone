@@ -35,6 +35,8 @@ public final class FeatureRegistry {
     public let sidebarContent = SidebarContentRegistry()
     /// Controls inside the URL bar; whichever module draws the URL bar shows them.
     public let urlBarAccessories = URLBarAccessoryRegistry()
+    /// Extra command bar results (e.g. archived tabs); the command bar shows them.
+    public let commandBarProviders = CommandBarProviderRegistry()
     public let overlays: OverlayHost
 
     /// The running app's shell (nil in tests that only exercise registration).

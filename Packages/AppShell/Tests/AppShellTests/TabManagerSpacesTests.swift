@@ -10,6 +10,31 @@ private func waitFor(_ condition: () -> Bool) async {
 }
 
 @MainActor
+@Test func archivingAnItemClosesItsTabAndSelectsANeighbour() async throws {
+    let store = try BrowserStore.inMemory()
+    let tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-arch"))
+    await tabs.start()
+    let first = try #require(await tabs.openTab(URL(string: "https://a.example/")!))
+    let second = try #require(await tabs.openTab(URL(string: "https://b.example/")!))
+    await tabs.archive(second, reason: .manual)
+    #expect(tabs.activeItemID == first)
+    #expect(tabs.liveTab(for: second) == nil)
+    #expect(try await store.item(second) == nil)
+    let entry = try #require(try await store.archiveEntries().first)
+    #expect(entry.reason == .manual)
+    #expect(entry.url.contains("b.example"))
+    tabs.stop()
+
+    let providers = CommandBarProviderRegistry()
+    providers.register(CommandBarProvider(id: "b", title: "B", order: 2) { [] })
+    providers.register(CommandBarProvider(id: "a", title: "A", order: 1) { [] })
+    providers.register(CommandBarProvider(id: "b", title: "B2", order: 0) { [] })
+    #expect(providers.providers.map(\.title) == ["B2", "A"])
+    providers.unregister("a")
+    #expect(providers.providers.count == 1)
+}
+
+@MainActor
 @Test func movingATabToAnotherProfileReloadsItThere() async throws {
     let store = try BrowserStore.inMemory()
     let engine = FakeEngine()
