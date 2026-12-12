@@ -20,7 +20,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [ ] | 12 Reserved (Boosts, deferred) | `12-boosts` | none yet |
 | [x] | 13 Themes (per-space colour/gradient, intensity, light/dark, grain; AA-checked palette; cross-fade and swipe-follow; look needs a manual pass) | `13-themes` | Theming |
 | [x] | 14 Ad blocking, extensions, site controls (adblock-rust + EasyList/EasyPrivacy, shield, site controls; extensions unsupported in CEF, documented) | `14-protection` | Protection |
-| [ ] | 15 Import from Arc and Chrome | `15-importers` | Importers |
+| [~] | 15 Import from Arc, Zen and Chrome (built; Zen and Chrome checked on real data, Arc only on its public format) | `15-importers` | Importers |
 | [x] | 16 Air Traffic Control (domain/contains/regex rules → space or Little Arc, ordered, tester, in-app opt-in, "Always open … in …") | `16-air-traffic-control` | Routing |
 | [x] | 17 PiP, media, developer mode (auto PiP, sidebar media card + Now Playing/media keys, dev toolbar on local sites; next/prev awaits request) | `17-media` | Media, Extras |
 | [~] | 18 Notes and sync (18A Notes done: rich-text notes in the sidebar, searchable, pinnable; 18B Sync not started) | `18-notes-sync` | Extras |

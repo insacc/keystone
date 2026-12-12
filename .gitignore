@@ -23,3 +23,6 @@ xcuserdata/
 *.swp
 .idea/
 .vscode/
+
+# Copies of real browser profiles for checking importers (Phase 15): never commit
+fixtures/private/
