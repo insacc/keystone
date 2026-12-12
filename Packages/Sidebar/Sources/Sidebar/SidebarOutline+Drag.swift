@@ -110,7 +110,7 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         }
         switch item.kind {
         case .folder: addFolderItems(menu, outline, entry, item)
-        case .split: addSplitItems(menu, outline, entry, item)
+        case .split, .note: addSplitItems(menu, outline, entry, item)  // no URL: pin, rename, move, close
         default: addTabItems(menu, outline, entry, item)
         }
         // Other features' entries go above the closing separator and "Close".
