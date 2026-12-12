@@ -147,11 +147,23 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         let submenu = NSMenu()
         for space in outline.tabs.spaces where space.id != item.spaceID {
             submenu.addItem(ClosureMenuItem(title: space.name) {
+                guard !outline.tabs.moveChangesProfile(item.id, to: space.id)
+                        || Self.confirmProfileChange(to: space.name) else { return }
                 Task { await outline.actions.moveToSpace(item, space.id) }
             })
         }
         holder.submenu = submenu
         holder.isEnabled = !submenu.items.isEmpty
         return holder
+    }
+
+    /// The target space uses another profile: the page reloads there, possibly signed out.
+    static func confirmProfileChange(to space: String) -> Bool {
+        let alert = NSAlert()
+        alert.messageText = "Move to \u{201C}\(space)\u{201D}?"
+        alert.informativeText = "That space uses a different profile. The page will reload there and you may be signed out."
+        alert.addButton(withTitle: "Move")
+        alert.addButton(withTitle: "Cancel")
+        return alert.runModal() == .alertFirstButtonReturn
     }
 }
