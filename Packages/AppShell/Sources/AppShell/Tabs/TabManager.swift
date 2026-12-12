@@ -165,16 +165,19 @@ public final class TabManager {
             if let pane = remembered ?? panes.first { await activate(pane.id) }
             return
         }
-        guard item.kind == .tab else { return }
+        guard item.kind == .tab || item.kind == .note else { return }
         if item.spaceID != activeSpaceID {
             windowState.activeItemBySpace[item.spaceID] = id
             await switchToSpace(item.spaceID)
             return
         }
-        // A tab moved to a space with another profile reloads in that profile.
-        if let live = liveTabs[id], live.profile !== engineProfile(for: item.spaceID) { discardTab(id) }
-        let tab = liveTabs[id] ?? makeTab(for: item, hidden: true)
-        if tab.state.isUnloaded { tab.restore() }
+        // Notes have no engine tab: registry.pageContent shows their editor.
+        if item.kind == .tab {
+            // A tab moved to a space with another profile reloads in that profile.
+            if let live = liveTabs[id], live.profile !== engineProfile(for: item.spaceID) { discardTab(id) }
+            let tab = liveTabs[id] ?? makeTab(for: item, hidden: true)
+            if tab.state.isUnloaded { tab.restore() }
+        }
         show(id)
         if let parent = item.parentID, itemsByID[parent]?.kind == .split { focusedPane[parent] = id }
         lastActivated[id] = now()
