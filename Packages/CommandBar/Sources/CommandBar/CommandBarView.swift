@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import SwiftUI
 
 /// The floating command bar: a field and grouped results on a blurred card.
@@ -117,7 +118,8 @@ private struct ResultRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 8).fill(isSelected ? Color.accentColor.opacity(0.22) : .clear))
+        // The active space's theme accent (system accent without a theme).
+        .background(RoundedRectangle(cornerRadius: 8).fill(isSelected ? Color(nsColor: Palette.accent).opacity(0.22) : .clear))
         .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
