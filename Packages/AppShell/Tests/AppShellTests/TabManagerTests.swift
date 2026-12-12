@@ -270,7 +270,7 @@ private let siteC = URL(string: "https://c.example/")!
     let old = try #require(await harness.tabs.openTab(siteA))
     let current = try #require(await harness.tabs.openTab(siteB))
     await harness.store.flush()
-    clock.advance(minutes: 60 * 13)
+    clock.advance(minutes: 60 * 25)  // past the default 24 hours
     await harness.tabs.archiveStaleTabs()
     #expect(try await harness.store.item(old) == nil)
     #expect(harness.tabs.liveTab(for: old) == nil)
