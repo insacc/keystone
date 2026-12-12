@@ -16,6 +16,7 @@ private func waitFor(_ condition: () -> Bool) async {
     await tabs.start()
     let first = try #require(await tabs.openTab(URL(string: "https://a.example/")!))
     let second = try #require(await tabs.openTab(URL(string: "https://b.example/")!))
+    await waitFor { tabs.contents.flattened.count == 2 }  // neighbours come from the observed contents
     await tabs.archive(second, reason: .manual)
     #expect(tabs.activeItemID == first)
     #expect(tabs.liveTab(for: second) == nil)
