@@ -159,6 +159,7 @@ final class SpacesController {
     }
 
     private func setColor(_ hex: String, for id: SpaceID) async throws {
+        await load()  // another feature (the importer) may have added colours since
         colors[id.rawValue] = hex
         try await tabs.store.setSetting(Self.colorsKey, to: colors)
     }
@@ -170,6 +171,7 @@ final class SpacesController {
         }
         let fallback = spaces[index == 0 ? 1 : index - 1].id
         try await tabs.deleteSpace(id, archivingInto: fallback)
+        await load()
         colors[id.rawValue] = nil
         try? await tabs.store.setSetting(Self.colorsKey, to: colors)
     }

@@ -70,6 +70,10 @@ private struct Harness {
     await harness.waitFor { controller.profiles.count == 2 && controller.spaces.first?.name == "Personal" }
     #expect(work.profileID != defaultProfile)
     #expect(controller.color(of: work).hex == "#3B82F6")
+    // A colour another feature writes (the importer) survives this controller's next save.
+    try await harness.tabs.store.setSetting("spaces.colors", to: [home.id.rawValue: "#22C55E", "imported": "#FF8000"])
+    try await controller.update(work.id, with: controller.draft(for: try #require(await harness.tabs.store.space(work.id))))
+    #expect(try await harness.tabs.store.setting("spaces.colors", as: [String: String].self)?["imported"] == "#FF8000")
     #expect(controller.spaces.map(\.name) == ["Personal", "Work"])
     #expect(controller.spaces.first?.icon == "house")
 
