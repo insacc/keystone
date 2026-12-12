@@ -37,7 +37,7 @@ public struct Space: Codable, Hashable, Sendable, FetchableRecord, PersistableRe
     public var archiveAfterHours: Int?
 
     public init(id: SpaceID = SpaceID(), name: String, icon: String? = nil, theme: JSONText? = nil,
-                profileID: ProfileID, sortKey: String, archiveAfterHours: Int? = 12) {
+                profileID: ProfileID, sortKey: String, archiveAfterHours: Int? = 24) {
         self.id = id
         self.name = name
         self.icon = icon

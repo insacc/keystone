@@ -297,14 +297,15 @@ private func home(_ store: BrowserStore) async throws -> Space {
 @Test func staleTodayTabsAreAutoArchived() async throws {
     let start = Date(timeIntervalSince1970: 1_700_000_000)
     let store = try BrowserStore.inMemory(now: { start })
-    let space = try await home(store)  // archiveAfterHours defaults to 12
+    let space = try await home(store)  // archiveAfterHours defaults to 24
+    #expect(space.archiveAfterHours == 24)
     let old = try await store.createTab(in: space.id, url: "https://old.example")
     let fresh = try await store.createTab(in: space.id, url: "https://fresh.example")
     let kept = try await store.createTab(in: space.id, url: "https://playing.example")
     let pinned = try await store.createTab(in: space.id, url: "https://pinned.example", section: .pinned)
-    store.markActive(fresh.id, at: start.addingTimeInterval(11 * 3600))
+    store.markActive(fresh.id, at: start.addingTimeInterval(23 * 3600))
 
-    let later = start.addingTimeInterval(13 * 3600)
+    let later = start.addingTimeInterval(25 * 3600)
     #expect(Set(try await store.staleTabs(at: later).map(\.id)) == [old.id, fresh.id, kept.id])
     let archived = try await store.archiveStaleTabs(at: later, keeping: [kept.id])
     #expect(archived.map(\.url) == ["https://old.example"])
