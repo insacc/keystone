@@ -31,6 +31,15 @@ private func waitFor(_ condition: () -> Bool) async {
     #expect(presented.isEmpty)
 }
 
+@Test func spaceTransitionsRoundTripThroughNotifications() {
+    let transition = SpaceTransition(source: SpaceID("a"), destination: SpaceID("b"), fraction: 1.4)
+    #expect(transition.fraction == 1)
+    let note = Notification(name: SpaceTransition.progress, object: nil,
+                            userInfo: ["from": "a", "to": "b", "fraction": 0.25])
+    #expect(SpaceTransition(note) == SpaceTransition(source: SpaceID("a"), destination: SpaceID("b"), fraction: 0.25))
+    #expect(SpaceTransition(Notification(name: SpaceTransition.progress)) == nil)
+}
+
 @MainActor
 @Test func detachedTabsStayOutOfTheSidebarUntilAdopted() async throws {
     let store = try BrowserStore.inMemory()

@@ -48,6 +48,8 @@ public final class FeatureRegistry {
     public var pageContent: (@MainActor (SidebarItemID) -> NSView?)?
     /// Where links from other apps open (Little Arc, Air Traffic Control).
     public let externalLinks = ExternalLinkRouter()
+    /// The theme picker inside the space sheet (Theming).
+    public var spaceThemeEditor: SpaceThemeEditor?
     public let overlays: OverlayHost
 
     /// The running app's shell (nil in tests that only exercise registration).

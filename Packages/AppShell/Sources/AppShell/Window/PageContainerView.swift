@@ -47,7 +47,8 @@ final class PageContainerView: NSView {
         clip.layer?.masksToBounds = true
         clip.setAccessibilityIdentifier("page")
         crashView.isHidden = true
-        for view in [shadowView, clip] { addSubview(view) }
+        // The window around the page follows the space's theme (Phase 13).
+        for view in [ThemedBackgroundView(frame: bounds), shadowView, clip] { addSubview(view) }
         clip.addSubview(crashView)
     }
 

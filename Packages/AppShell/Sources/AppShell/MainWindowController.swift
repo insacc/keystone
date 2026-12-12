@@ -155,6 +155,9 @@ final class RootSplitViewController: NSSplitViewController {
         sidebarContainer.blendingMode = .behindWindow
         sidebarContainer.state = .followsWindowActiveState
         sidebarContainer.setAccessibilityIdentifier("sidebar")
+        // The space's theme tints the translucent material (Phase 13).
+        let sidebarTheme = ThemedBackgroundView(frame: sidebarContainer.bounds)
+        sidebarContainer.addSubview(sidebarTheme)
         sidebarContent.frame = sidebarContainer.bounds
         sidebarContent.autoresizingMask = [.width, .height]
         sidebarContainer.addSubview(sidebarContent)
