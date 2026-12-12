@@ -13,7 +13,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 5 Sidebar (outline with nested folders and drag and drop, favorites, Cmd-S hide and hover reveal; drag feel to confirm by hand) | `05-sidebar` | Sidebar |
 | [x] | 6 Command bar and history (ranked grouped results, suggestions, History window, reopen/copy commands) | `06-command-bar` | CommandBar |
 | [x] | 7 Spaces and profiles (switcher, sheets, Ctrl+1-9 / ⌥⌘arrows / swipe, Move to Space, isolated profiles + Profiles pane) | `07-spaces` | Spaces |
-| [ ] | 8 Auto-archive and archive | `08-archive` | Archive |
+| [x] | 8 Auto-archive and archive (per-space interval, scheduler, archive window, ⇧⌘T across spaces, "Archived" in command bar) | `08-archive` | Archive |
 | [x] | 9 Browser essentials and shortcuts (find, zoom, downloads, menus, permissions, full screen, Arc shortcuts; PDF export via print panel until request lands) | `09-essentials` | Essentials |
 | [ ] | 10 Split View | `10-split-view` | SplitView |
 | [ ] | 11 Little Arc, Peek, default browser | `11-little-arc` | LittleArc |
