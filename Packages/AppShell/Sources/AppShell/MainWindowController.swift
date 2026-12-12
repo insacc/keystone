@@ -110,7 +110,11 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
         withObservationTracking {
             let tab = tabs.activeTab
             let crashed = tabs.activeItemID.flatMap { tabs.tabStates[$0]?.isCrashed } ?? false
-            root.page.show(tab?.view, crashed: crashed)
+            if let id = tabs.activeItemID, let custom = shell?.registry.pageContent?(id) {
+                root.page.show(custom, crashed: false)
+            } else {
+                root.page.show(tab?.view, crashed: crashed)
+            }
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeTabs() }
         }
