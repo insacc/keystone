@@ -16,7 +16,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 8 Auto-archive and archive (per-space interval, scheduler, archive window, ⇧⌘T across spaces, "Archived" in command bar) | `08-archive` | Archive |
 | [x] | 9 Browser essentials and shortcuts (find, zoom, downloads, menus, permissions, full screen, Arc shortcuts; PDF export via print panel until request lands) | `09-essentials` | Essentials |
 | [x] | 10 Split View | `10-split-view` | SplitView — 2–4 panes, drop zones, ⇧⌘D, persists; drag feel needs a manual pass |
-| [ ] | 11 Little Arc, Peek, default browser | `11-little-arc` | LittleArc |
+| [x] | 11 Little Arc, Peek, default browser | `11-little-arc` | LittleArc — Little Arc window, Peek, link routing, default-browser button; check with real Slack/Mail links |
 | [ ] | 12 Reserved (Boosts, deferred) | `12-boosts` | none yet |
 | [ ] | 13 Themes | `13-themes` | Theming |
 | [x] | 14 Ad blocking, extensions, site controls (adblock-rust + EasyList/EasyPrivacy, shield, site controls; extensions unsupported in CEF, documented) | `14-protection` | Protection |
