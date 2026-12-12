@@ -18,7 +18,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 10 Split View | `10-split-view` | SplitView — 2–4 panes, drop zones, ⇧⌘D, persists; drag feel needs a manual pass |
 | [x] | 11 Little Arc, Peek, default browser | `11-little-arc` | LittleArc — Little Arc window, Peek, link routing, default-browser button; check with real Slack/Mail links |
 | [ ] | 12 Reserved (Boosts, deferred) | `12-boosts` | none yet |
-| [ ] | 13 Themes | `13-themes` | Theming |
+| [x] | 13 Themes (per-space colour/gradient, intensity, light/dark, grain; AA-checked palette; cross-fade and swipe-follow; look needs a manual pass) | `13-themes` | Theming |
 | [x] | 14 Ad blocking, extensions, site controls (adblock-rust + EasyList/EasyPrivacy, shield, site controls; extensions unsupported in CEF, documented) | `14-protection` | Protection |
 | [ ] | 15 Import from Arc and Chrome | `15-importers` | Importers |
 | [ ] | 16 Air Traffic Control | `16-air-traffic-control` | Routing |
