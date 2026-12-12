@@ -114,6 +114,7 @@ struct GeneralSettingsView: View {
                 Text("Start with a new tab").tag(StartupBehaviour.newTab)
             }
             Stepper("Unload inactive tabs after \(idleMinutes) min", value: $idleMinutes, in: 5...240, step: 5)
+            DefaultBrowserRow()
         }
         .onAppear {
             searchTemplate = tabs.searchTemplate

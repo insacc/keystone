@@ -1,0 +1,56 @@
+@testable import AppShell
+import BrowserCore
+import EngineKit
+import Foundation
+import Testing
+
+@MainActor
+private func waitFor(_ condition: () -> Bool) async {
+    for _ in 0..<100 where !condition() { try? await Task.sleep(for: .milliseconds(10)) }
+}
+
+@MainActor
+@Test func externalLinkRulesRunInOrderAndFallBackToTheCurrentSpace() {
+    let router = ExternalLinkRouter()
+    let link = ExternalLink(url: URL(string: "https://zoom.us/j/1")!, sourceBundleID: "com.tinyspeck.slackmacgap")
+    #expect(router.destination(for: link) == .currentSpace)
+
+    router.register("little-arc", order: 1000) { _ in .littleArc }
+    #expect(router.destination(for: link) == .currentSpace, "no Little Arc presenter installed")
+    var presented: [URL] = []
+    router.presentLittleArc = { presented.append($0.url) }
+    #expect(router.destination(for: link) == .littleArc)
+
+    let work = SpaceID()
+    router.register("air-traffic", order: 10) { $0.url.host() == "zoom.us" ? .space(work) : nil }
+    #expect(router.ruleIDs == ["air-traffic", "little-arc"])
+    #expect(router.destination(for: link) == .space(work))
+    #expect(router.destination(for: ExternalLink(url: URL(string: "https://a.example")!)) == .littleArc)
+    router.unregister("air-traffic")
+    #expect(router.destination(for: link) == .littleArc)
+    #expect(presented.isEmpty)
+}
+
+@MainActor
+@Test func detachedTabsStayOutOfTheSidebarUntilAdopted() async throws {
+    let store = try BrowserStore.inMemory()
+    let tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-detached"))
+    await tabs.start()
+    let space = try #require(tabs.activeSpaceID)
+    let tab = try #require(tabs.makeDetachedTab(url: URL(string: "https://mail.example/")!) as? FakeTab)
+    #expect(tabs.sidebarItemID(for: tab) == nil)
+    #expect(tabs.contents.flattened.isEmpty)
+
+    // Navigation hook: nil allows, a decision wins.
+    tabs.eventHooks.shouldNavigate = { _, request in request.url.host() == "blocked.example" ? .cancel : nil }
+    #expect(tab.simulateNavigation(to: URL(string: "https://blocked.example/")!) == .cancel)
+    #expect(tab.simulateNavigation(to: URL(string: "https://mail.example/inbox")!) == .allow)
+
+    let id = try #require(await tabs.adopt(tab, into: space))
+    await waitFor { tabs.contents.flattened.count == 1 }
+    #expect(tabs.activeItemID == id)
+    #expect(tabs.liveTab(for: id) === tab, "the live page moves, it does not reload")
+    #expect(tabs.sidebarItemID(for: tab) == id)
+    #expect(try await store.item(id)?.currentURL?.contains("mail.example/inbox") == true)
+    tabs.stop()
+}

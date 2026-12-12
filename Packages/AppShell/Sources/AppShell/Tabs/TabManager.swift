@@ -61,7 +61,7 @@ public final class TabManager {
     @ObservationIgnored var closedItems: Set<SidebarItemID> = []
     @ObservationIgnored var windowState = WindowState()
     @ObservationIgnored var tasks: [String: Task<Void, Never>] = [:]
-    @ObservationIgnored private let tabDelegate = TabEventHandler()
+    @ObservationIgnored let tabDelegate = TabEventHandler()
     @ObservationIgnored let now: () -> Date
 
     public init(store: BrowserStore, engine: any Engine, engineStorageRoot: URL, now: @escaping () -> Date = Date.init) {
@@ -222,6 +222,12 @@ public final class TabManager {
     func makeTab(for item: SidebarItem, hidden: Bool) -> any EngineTab {
         let url = (item.currentURL ?? item.pinnedURL).flatMap(URL.init(string:))
         let tab = engineProfile(for: item.spaceID).makeTab(url: url, options: TabOptions(startsHidden: hidden))
+        track(tab, as: item)
+        return tab
+    }
+
+    /// Makes `tab` the live page of `item`.
+    func track(_ tab: any EngineTab, as item: SidebarItem) {
         tab.delegate = tabDelegate
         liveTabs[item.id] = tab
         itemByTab[ObjectIdentifier(tab)] = item.id
@@ -230,7 +236,6 @@ public final class TabManager {
             guard let stream = tab?.stateUpdates() else { return }
             for await state in stream { self?.tabStateChanged(item.id, state) }
         }
-        return tab
     }
 
     func engineProfile(for space: SpaceID) -> any EngineProfile {

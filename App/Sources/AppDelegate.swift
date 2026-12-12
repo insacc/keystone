@@ -9,6 +9,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let dataDirectory: URL
     private(set) var shell: Shell?
     private var terminationSource: (any DispatchSourceSignal)?
+    private var pendingLinks: [ExternalLink] = []
 
     init(engine: any Engine, dataDirectory: URL) {
         self.engine = engine
@@ -36,6 +37,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         installFeatures(into: shell.registry)
         shell.rebuildMenu()
         installTerminationHandler()
+        shell.openExternal(pendingLinks)  // held by the shell until its window is up
+        pendingLinks = []
         // URLs on the command line open as tabs (`Keystone https://example.com`).
         let launchURLs = CommandLine.arguments.dropFirst()
             .compactMap(URL.init(string:))
@@ -47,10 +50,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// Links opened from other apps, once Keystone is a URL handler.
+    /// Links and .html files opened from other apps (Keystone is a URL handler).
+    /// Links that arrive during launch wait until the store and window are ready.
     func application(_ application: NSApplication, open urls: [URL]) {
-        guard let shell else { return }
-        Task { for url in urls { await shell.tabManager.openTab(url) } }
+        let source = Self.senderBundleID()
+        let links = urls.filter { ["http", "https", "file"].contains($0.scheme ?? "") }
+            .map { ExternalLink(url: $0, sourceBundleID: source) }
+        guard let shell else {
+            pendingLinks += links
+            return
+        }
+        shell.openExternal(links)
+    }
+
+    /// The app that sent the current open-URL Apple Event, if any.
+    private static func senderBundleID() -> String? {
+        let event = NSAppleEventManager.shared().currentAppleEvent
+        guard let pid = event?.attributeDescriptor(forKeyword: keySenderPIDAttr)?.int32Value, pid > 0 else { return nil }
+        return NSRunningApplication(processIdentifier: pid)?.bundleIdentifier
     }
 
     /// SIGTERM (logout, `kill`) quits through the normal path so state is saved.

@@ -21,6 +21,8 @@ public final class TabEventHooks {
     public var mediaSessionChanged: ((any EngineTab, MediaSessionInfo?) -> Void)?
     /// A console message from the page.
     public var consoleMessage: ((any EngineTab, ConsoleMessage) -> Void)?
+    /// Decides a navigation (Peek). nil from the hook means allow.
+    public var shouldNavigate: ((any EngineTab, NavigationRequest) -> NavigationDecision?)?
     /// A live tab closed for good (engine side).
     public var tabClosed: ((any EngineTab) -> Void)?
 
