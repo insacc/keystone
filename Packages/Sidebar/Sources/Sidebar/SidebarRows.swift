@@ -24,6 +24,8 @@ final class SidebarEntry: NSObject {
     }
 
     var isFolder: Bool { item?.kind == .folder }
+    /// A split's tabs: shown inside its single row, not as children.
+    var panes: [SidebarItem] = []
 }
 
 /// Folder state kept in the folder's payload.
@@ -66,7 +68,14 @@ final class SidebarRows {
             entry.item = node.item
             used[key] = entry
             newShape.append(Shape(id: node.item.id, parent: node.item.parentID, section: node.item.section))
-            entry.children = node.children.map(build)
+            if node.item.kind == .split {
+                entry.panes = node.children.map(\.item)
+                entry.children = []
+                newShape += entry.panes.map { Shape(id: $0.id, parent: $0.parentID, section: $0.section) }
+            } else {
+                entry.panes = []
+                entry.children = node.children.map(build)
+            }
             return entry
         }
         let pinned = contents.pinned.map(build)

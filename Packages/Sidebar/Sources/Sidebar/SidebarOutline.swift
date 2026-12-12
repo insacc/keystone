@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 
 extension NSPasteboard.PasteboardType {
     /// A sidebar item id being dragged inside Keystone.
-    static let sidebarItem = NSPasteboard.PasteboardType("com.keystone.sidebar-item")
+    static let sidebarItem = SidebarDrag.pasteboardType
 }
 
 /// Pinned and Today as one NSOutlineView: nested folders, drag and drop with
@@ -19,6 +19,8 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     var tabs: TabManager { actions.tabs }
     /// Opens the address field for a new tab.
     var onNewTab: (() -> Void)?
+    /// Context-menu entries from other features.
+    var menuRegistry: SidebarItemMenuRegistry?
     private var isApplyingExpansion = false
 
     init(actions: SidebarActions) {
@@ -89,7 +91,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         for row in visible.location..<NSMaxRange(visible) {
             guard let entry = outlineView.item(atRow: row) as? SidebarEntry else { continue }
             if let rowView = outlineView.rowView(atRow: row, makeIfNecessary: false) as? SidebarRowView {
-                rowView.isActive = entry.itemID != nil && entry.itemID == tabs.activeItemID
+                rowView.isActive = isActive(entry)
             }
             if let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ItemCellView {
                 configure(cell, entry)
@@ -118,7 +120,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     func outlineView(_ outlineView: NSOutlineView, rowViewForItem item: Any) -> NSTableRowView? {
         let rowView = SidebarRowView()
         guard let entry = item as? SidebarEntry else { return rowView }
-        rowView.isActive = entry.itemID != nil && entry.itemID == tabs.activeItemID
+        rowView.isActive = isActive(entry)
         rowView.onHoverChange = { [weak self, weak rowView] hovered in
             guard let self, let rowView else { return }
             let row = self.outlineView.row(for: rowView)
@@ -153,11 +155,28 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         }
     }
 
+    /// The active tab's row, or the split holding it.
+    func isActive(_ entry: SidebarEntry) -> Bool {
+        guard let active = tabs.activeItemID else { return false }
+        return entry.itemID == active || entry.panes.contains { $0.id == active }
+    }
+
+    private func favicon(_ item: SidebarItem) -> NSImage? {
+        let state = tabs.tabStates[item.id]
+        return state?.favicon ?? FaviconCache.shared.image(for: state?.faviconURL?.absoluteString ?? item.faviconURL)
+    }
+
     private func configure(_ cell: ItemCellView, _ entry: SidebarEntry) {
         guard let item = entry.item else { return }
         let state = tabs.tabStates[item.id]
-        let image = state?.favicon ?? FaviconCache.shared.image(for: state?.faviconURL?.absoluteString ?? item.faviconURL)
-        cell.configure(item: item, state: state, image: image)
+        if item.kind == .split {
+            cell.configureSplit(item: item, panes: entry.panes.map { pane in
+                (title: tabs.tabStates[pane.id].map { $0.title.isEmpty ? pane.displayTitle : $0.title } ?? pane.displayTitle,
+                 image: favicon(pane))
+            })
+        } else {
+            cell.configure(item: item, state: state, image: favicon(item))
+        }
         cell.title.delegate = self
         cell.onClose = { [weak self] in Task { await self?.actions.close(item) } }
         cell.onSpeaker = { [weak self] in self?.actions.toggleMute(item.id) }

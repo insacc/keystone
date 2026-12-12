@@ -23,6 +23,7 @@ public final class SidebarContainerView: NSView {
         let commands = shell.registry.commands
         let newTab = { if !commands.perform("tab.new") { address.focus(newTab: true) } }
         outline.onNewTab = newTab
+        outline.menuRegistry = shell.registry.sidebarItemMenu
 
         let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address,
                                                            accessories: shell.registry.urlBarAccessories))
