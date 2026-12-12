@@ -42,6 +42,8 @@ struct SpaceDraft: Equatable {
     var icon = ""
     var colorHex = SpaceColor.palette[0].hex
     var profile: ProfileChoice
+    /// Space.theme, edited by Theming's picker when installed.
+    var theme: JSONText?
 
     var isValid: Bool {
         guard !name.trimmingCharacters(in: .whitespaces).isEmpty else { return false }
@@ -113,7 +115,7 @@ final class SpacesController {
             return SpaceDraft(name: "", icon: "", colorHex: color.hex, profile: .existing(fallback))
         }
         return SpaceDraft(name: space.name, icon: space.icon ?? "", colorHex: color(of: space).hex,
-                          profile: .existing(space.profileID))
+                          profile: .existing(space.profileID), theme: space.theme)
     }
 
     private func resolveProfile(_ choice: SpaceDraft.ProfileChoice) async throws -> ProfileID {
@@ -133,6 +135,7 @@ final class SpacesController {
                                                      icon: icon.isEmpty ? nil : icon, profileID: profile,
                                                      placement: placement)
         try await setColor(draft.colorHex, for: space.id)
+        if let theme = draft.theme { try await tabs.store.updateSpace(space.id) { $0.theme = theme } }
         for _ in 0..<50 where !tabs.spaces.contains(where: { $0.id == space.id }) {
             try? await Task.sleep(for: .milliseconds(10))
         }
@@ -150,6 +153,7 @@ final class SpacesController {
             space.name = name
             space.icon = icon.isEmpty ? nil : icon
             space.profileID = profile
+            space.theme = draft.theme
         }
         try await setColor(draft.colorHex, for: id)
     }

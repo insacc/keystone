@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import SwiftUI
 
 /// A space's icon: an SF Symbol, an emoji, or a dot in its colour.
@@ -27,19 +28,28 @@ struct SpaceSwitcher: View {
     let controller: SpacesController
     let edit: (Space) -> Void
     let delete: (Space) -> Void
+    /// Bumped when the theme palette changes, so themed accents redraw.
+    @State private var paletteVersion = 0
+
+    /// The space's theme accent (Theming), else its colour.
+    private func tint(_ space: Space) -> Color {
+        _ = paletteVersion
+        if let accent = Palette.spaceAccents[space.id.rawValue] { return Color(nsColor: accent.nsColor) }
+        return controller.color(of: space).color
+    }
 
     var body: some View {
         HStack(spacing: 2) {
             ForEach(controller.spaces, id: \.id) { space in
                 let active = space.id == controller.tabs.activeSpaceID
-                let color = controller.color(of: space)
+                let color = tint(space)
                 Button {
                     Task { await controller.switchTo(space.id) }
                 } label: {
-                    SpaceIcon(icon: space.icon, color: active ? color.color : .secondary)
-                        .foregroundStyle(active ? color.color : .secondary)
+                    SpaceIcon(icon: space.icon, color: active ? color : .secondary)
+                        .foregroundStyle(active ? color : .secondary)
                         .frame(width: 24, height: 22)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(active ? color.color.opacity(0.18) : .clear))
+                        .background(RoundedRectangle(cornerRadius: 6).fill(active ? color.opacity(0.18) : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -53,6 +63,7 @@ struct SpaceSwitcher: View {
                 }
             }
         }
+        .onReceive(NotificationCenter.default.publisher(for: Palette.didChange)) { _ in paletteVersion += 1 }
     }
 }
 
@@ -63,6 +74,8 @@ struct SpaceSheet: View {
     let profiles: [Profile]
     let save: (SpaceDraft) -> Void
     let cancel: () -> Void
+    /// Theming's picker (gradient, intensity, appearance, grain) when installed.
+    var themeEditor: SpaceThemeEditor?
     @State private var newProfileName = ""
 
     static let suggestedIcons = [
@@ -76,6 +89,7 @@ struct SpaceSheet: View {
             TextField("Name", text: $draft.name).textFieldStyle(.roundedBorder)
             iconPicker
             colorPicker
+            if let themeEditor { themeEditor($draft.theme, draft.colorHex) }
             profilePicker
             HStack {
                 Spacer()
@@ -86,7 +100,7 @@ struct SpaceSheet: View {
             }
         }
         .padding(20)
-        .frame(width: 380)
+        .frame(width: themeEditor == nil ? 380 : 440)
     }
 
     private var iconPicker: some View {

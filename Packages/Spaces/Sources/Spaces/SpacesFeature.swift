@@ -188,7 +188,8 @@ final class SpacesComponents {
                                       close()
                                   }
                               },
-                              cancel: close)
+                              cancel: close,
+                              themeEditor: shell?.registry.spaceThemeEditor)
         sheet.contentViewController = NSHostingController(rootView: view)
         sheetWindow = sheet
         window.beginSheet(sheet)
