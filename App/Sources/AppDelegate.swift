@@ -28,8 +28,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        // Profiles must be direct children of CEF's root_cache_path (main.swift),
+        // or CEF refuses them and falls back to its default profile.
         let shell = Shell(store: store, engine: engine,
-                          engineStorageRoot: dataDirectory.appendingPathComponent("Engine/Profiles"))
+                          engineStorageRoot: dataDirectory.appendingPathComponent("Engine"))
         self.shell = shell
         installFeatures(into: shell.registry)
         shell.rebuildMenu()
