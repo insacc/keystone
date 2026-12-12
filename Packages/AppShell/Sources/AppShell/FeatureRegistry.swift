@@ -1,3 +1,6 @@
+import AppKit
+import BrowserCore
+
 /// A feature module's entry point.
 ///
 /// Each feature package exposes one type conforming to this protocol. The app
@@ -37,6 +40,12 @@ public final class FeatureRegistry {
     public let urlBarAccessories = URLBarAccessoryRegistry()
     /// Extra command bar results (e.g. archived tabs); the command bar shows them.
     public let commandBarProviders = CommandBarProviderRegistry()
+    /// Extra entries for the sidebar's context menu.
+    public let sidebarItemMenu = SidebarItemMenuRegistry()
+    /// Replaces the page area for an active item, e.g. a split showing several
+    /// tabs; nil (or a nil result) shows the active tab alone. Read inside
+    /// observation tracking, so observable state it uses refreshes the page.
+    public var pageContent: (@MainActor (SidebarItemID) -> NSView?)?
     public let overlays: OverlayHost
 
     /// The running app's shell (nil in tests that only exercise registration).

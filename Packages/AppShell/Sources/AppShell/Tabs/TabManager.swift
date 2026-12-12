@@ -34,6 +34,13 @@ public final class TabManager {
     /// Housekeeping archives stale Today tabs every ten minutes unless a feature
     /// (Archive) takes that over and sets this to false.
     @ObservationIgnored public var archivesStaleTabsAutomatically = true
+    /// Items on screen together with the given active one, itself included
+    /// (Split View's panes). Nil shows the active tab alone.
+    @ObservationIgnored public var pageGroup: (@MainActor (SidebarItemID) -> [SidebarItemID])?
+    /// Items whose pages are on screen (the active one and its page group).
+    public private(set) var visibleItemIDs: Set<SidebarItemID> = []
+    /// Split id → the pane focused in it last.
+    @ObservationIgnored var focusedPane: [SidebarItemID: SidebarItemID] = [:]
 
     /// Shows a page-opened popup (OAuth, payments) in its own small window.
     @ObservationIgnored public var popupPresenter: ((any EngineTab, PopupRequest) -> Void)?
@@ -150,6 +157,14 @@ public final class TabManager {
     /// Puts an item's page on screen, creating or restoring its engine tab.
     public func activate(_ id: SidebarItemID) async {
         guard let item = await resolveItem(id) else { return }
+        // A split shows its panes; focus the one focused last, else the first.
+        if item.kind == .split {
+            let panes = await children(of: item)
+            let last = focusedPane[id] ?? windowState.activeItemBySpace[item.spaceID]
+            let remembered = last.flatMap { last in panes.first { $0.id == last } }
+            if let pane = remembered ?? panes.first { await activate(pane.id) }
+            return
+        }
         guard item.kind == .tab else { return }
         if item.spaceID != activeSpaceID {
             windowState.activeItemBySpace[item.spaceID] = id
@@ -161,6 +176,7 @@ public final class TabManager {
         let tab = liveTabs[id] ?? makeTab(for: item, hidden: true)
         if tab.state.isUnloaded { tab.restore() }
         show(id)
+        if let parent = item.parentID, itemsByID[parent]?.kind == .split { focusedPane[parent] = id }
         lastActivated[id] = now()
         store.markActive(id, at: now())
         windowState.activeItemBySpace[item.spaceID] = id
@@ -168,11 +184,31 @@ public final class TabManager {
     }
 
     func show(_ id: SidebarItemID?) {
-        let previous = activeTab
+        let group = id.map { pageGroup?($0) ?? [$0] } ?? []
+        let previous = visibleItemIDs
         activeItemID = id
         activeTab = id.flatMap { liveTabs[$0] }
-        if let previous, previous !== activeTab { previous.setHidden(true) }
-        activeTab?.setHidden(false)
+        for other in group where other != id {
+            guard let item = itemsByID[other] else { continue }
+            let tab = liveTabs[other] ?? makeTab(for: item, hidden: false)
+            if tab.state.isUnloaded { tab.restore() }
+            lastActivated[other] = now()
+        }
+        visibleItemIDs = Set(group)
+        for gone in previous.subtracting(visibleItemIDs) { liveTabs[gone]?.setHidden(true) }
+        for shown in visibleItemIDs { liveTabs[shown]?.setHidden(false) }
+    }
+
+    /// Re-shows the active item's page group after it changed (a pane added or removed).
+    public func refreshPageGroup() {
+        show(activeItemID)
+    }
+
+    /// Tabs and folders directly inside an item, in order.
+    func children(of item: SidebarItem) async -> [SidebarItem] {
+        ((try? await store.items(in: item.spaceID)) ?? [])
+            .filter { $0.parentID == item.id }
+            .sorted { $0.sortKey < $1.sortKey }
     }
 
     func resolveItem(_ id: SidebarItemID) async -> SidebarItem? {

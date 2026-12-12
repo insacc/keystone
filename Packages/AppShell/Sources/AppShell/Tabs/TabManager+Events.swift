@@ -12,7 +12,8 @@ extension TabManager {
         guard idleUnloadMinutes > 0 else { return [] }
         let cutoff = now().addingTimeInterval(-Double(idleUnloadMinutes) * 60)
         var unloaded: [SidebarItemID] = []
-        for (id, tab) in liveTabs where id != activeItemID && !tab.state.isUnloaded && !tab.state.isAudible {
+        for (id, tab) in liveTabs where id != activeItemID && !visibleItemIDs.contains(id)
+            && !tab.state.isUnloaded && !tab.state.isAudible {
             if (lastActivated[id] ?? .distantPast) < cutoff {
                 tab.unload()
                 unloaded.append(id)

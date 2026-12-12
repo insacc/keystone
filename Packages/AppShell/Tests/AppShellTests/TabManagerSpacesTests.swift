@@ -36,6 +36,40 @@ private func waitFor(_ condition: () -> Bool) async {
 }
 
 @MainActor
+@Test func pageGroupsKeepSplitPanesVisibleAndLive() async throws {
+    let store = try BrowserStore.inMemory()
+    let tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-group"))
+    await tabs.start()
+    let space = try #require(tabs.activeSpaceID)
+    let split = try await store.insertItem(SidebarItem(spaceID: space, kind: .split, section: .today, sortKey: ""),
+                                           placement: .top)
+    let left = try await store.createTab(in: space, url: "https://left.example/", parent: split.id, placement: .bottom)
+    let right = try await store.createTab(in: space, url: "https://right.example/", parent: split.id, placement: .bottom)
+    let alone = try #require(await tabs.openTab(URL(string: "https://alone.example/")!, activate: false))
+    tabs.pageGroup = { id in [left.id, right.id].contains(id) ? [left.id, right.id] : [id] }
+    await waitFor { tabs.contents.flattened.count == 4 }
+
+    // Activating the split focuses its first pane and brings both panes up.
+    await tabs.activate(split.id)
+    #expect(tabs.activeItemID == left.id)
+    #expect(tabs.visibleItemIDs == [left.id, right.id])
+    let rightTab = try #require(tabs.liveTab(for: right.id) as? FakeTab)
+    #expect(!rightTab.isHidden)
+    #expect(tabs.unloadIdleTabs().isEmpty)
+
+    // Focusing the other pane keeps both visible; the split remembers it.
+    await tabs.activate(right.id)
+    let leftTab = try #require(tabs.liveTab(for: left.id) as? FakeTab)
+    #expect(!leftTab.isHidden)
+    await tabs.activate(alone)
+    #expect(rightTab.isHidden)
+    #expect(tabs.visibleItemIDs == [alone])
+    await tabs.activate(split.id)
+    #expect(tabs.activeItemID == right.id)
+    tabs.stop()
+}
+
+@MainActor
 @Test func movingATabToAnotherProfileReloadsItThere() async throws {
     let store = try BrowserStore.inMemory()
     let engine = FakeEngine()
