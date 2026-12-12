@@ -119,16 +119,18 @@ final class ItemCellView: NSTableCellView {
     /// Fills the row from an item and its live tab state.
     func configure(item: SidebarItem, state: TabState?, image: NSImage?) {
         let isFolder = item.kind == .folder
+        let isNote = item.kind == .note
         iconWidth.constant = 16
         title.stringValue = item.titleOverride ?? (state.map { $0.title.isEmpty ? item.displayTitle : $0.title }
             ?? item.displayTitle)
         // Pinned tabs without a loaded page read dimmer, like Arc's sleeping tabs.
         let isLoaded = state.map { !$0.isUnloaded } ?? false
-        title.textColor = isFolder || isLoaded || item.section == .today ? .labelColor : .secondaryLabelColor
-        icon.image = isFolder
-            ? NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder")
+        title.textColor = isFolder || isNote || isLoaded || item.section == .today ? .labelColor : .secondaryLabelColor
+        if isNote, item.title.isEmpty, item.titleOverride == nil { title.stringValue = "Untitled Note" }
+        icon.image = isFolder ? NSImage(systemSymbolName: "folder", accessibilityDescription: "Folder")
+            : isNote ? NSImage(systemSymbolName: "note.text", accessibilityDescription: "Note")
             : (image ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil))
-        icon.contentTintColor = isFolder || image == nil ? .secondaryLabelColor : nil
+        icon.contentTintColor = isFolder || isNote || image == nil ? .secondaryLabelColor : nil
         speaker.isHidden = !(state?.isAudible == true || state?.isMuted == true)
         speaker.symbol = state?.isMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill"
         let current = state?.url?.absoluteString ?? item.currentURL
