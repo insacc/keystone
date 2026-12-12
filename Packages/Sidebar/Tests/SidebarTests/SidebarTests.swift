@@ -11,7 +11,8 @@ import Testing
     registry.install(SidebarFeature())
     #expect(registry.installedFeatureIDs == [SidebarFeature.id])
     #expect(registry.sidebarContent.makeContent != nil)
-    #expect(registry.commands.command("sidebar.newFolder")?.shortcut == KeyboardShortcut("n", modifiers: [.command, .option]))
+    #expect(registry.commands.command("sidebar.newFolder")?.shortcut
+            == KeyboardShortcut("n", modifiers: [.command, .option, .shift]))
     #expect(registry.commands.command("sidebar.clearToday") != nil)
 }
 

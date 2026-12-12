@@ -48,7 +48,7 @@ Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
 
 Hiding: ⌘S (`sidebar.toggle`, in AppShell) collapses the sidebar and the page fills the window. Pointing at the window's left edge slides the same sidebar in over the page in an overlay panel, which closes when the pointer leaves. The AppShell side was committed on the Phase 3 branch ("sidebar content hook and sidebar hiding").
 
-Commands: `sidebar.newFolder` (⌥⌘N) and `sidebar.clearToday`.
+Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 11) and `sidebar.clearToday`.
 
 ## How to test
 
