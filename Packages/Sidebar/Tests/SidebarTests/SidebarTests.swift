@@ -86,6 +86,31 @@ private struct Layout {
 }
 
 @MainActor
+@Test func aSplitIsOneRowWithItsTabsAsPanes() {
+    let space = SpaceID()
+    let split = SidebarItem(spaceID: space, kind: .split, section: .today, sortKey: "a", createdAt: .now)
+    let panes = ["l", "r"].map {
+        SidebarItem(spaceID: space, parentID: split.id, kind: .tab, section: .today, currentURL: "https://\($0).test",
+                    title: $0, sortKey: $0, createdAt: .now)
+    }
+    let rows = SidebarRows()
+    rows.update(SpaceContents(items: [split] + panes))
+    let entry = rows.entry(for: split.id)
+    #expect(entry?.children.isEmpty == true, "not expandable")
+    #expect(entry?.panes.map(\.id) == panes.map(\.id))
+    #expect(rows.roots.map(\.key).contains(.item(split.id)))
+    #expect(!rows.roots.map(\.key).contains(.item(panes[0].id)))
+    // Removing a pane is a structural change.
+    #expect(rows.update(SpaceContents(items: [split, panes[0]])))
+    #expect(ItemCellView.sideBySide([NSImage(), NSImage(), NSImage()]).size.width == 52)
+
+    let menus = SidebarItemMenuRegistry()
+    menus.register("split") { item in item.kind == .tab ? [SidebarItemMenuItem(title: "Open in Split View") {}] : [] }
+    #expect(menus.items(for: panes[0]).map(\.title) == ["Open in Split View"])
+    #expect(menus.items(for: split).isEmpty)
+}
+
+@MainActor
 @Test func dropsResolveToSectionsFoldersAndPositions() throws {
     let layout = Layout()
     let rows = SidebarRows()

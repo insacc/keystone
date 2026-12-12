@@ -112,6 +112,8 @@ final class SidebarActions {
     func close(_ item: SidebarItem) async {
         if item.kind == .folder {
             try? await store.deleteItem(item.id)
+        } else if item.kind == .split {
+            await tabs.archive(item.id, reason: .closed)
         } else {
             await tabs.close(item.id)
         }

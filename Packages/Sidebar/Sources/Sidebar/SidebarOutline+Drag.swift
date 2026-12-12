@@ -16,6 +16,18 @@ extension SidebarOutline {
         return pasteboardItem
     }
 
+    // Other features (Split View's page drop zones) follow sidebar drags.
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
+                     willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
+        let id = (draggedItems.first as? SidebarEntry)?.itemID?.rawValue
+        NotificationCenter.default.post(name: SidebarDrag.began, object: id)
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
+                     endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
+    }
+
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo,
                      proposedItem item: Any?, proposedChildIndex index: Int) -> NSDragOperation {
         let dragged = draggedEntry(info)
@@ -96,11 +108,30 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
             addGeneralItems(menu, outline)
             return
         }
-        if item.kind == .folder {
-            addFolderItems(menu, outline, entry, item)
-        } else {
-            addTabItems(menu, outline, entry, item)
+        switch item.kind {
+        case .folder: addFolderItems(menu, outline, entry, item)
+        case .split: addSplitItems(menu, outline, entry, item)
+        default: addTabItems(menu, outline, entry, item)
         }
+        // Other features' entries go above the closing separator and "Close".
+        let extra = outline.menuRegistry?.items(for: item) ?? []
+        guard !extra.isEmpty else { return }
+        let anchor = menu.items.lastIndex(where: \.isSeparatorItem) ?? menu.items.count
+        menu.insertItem(.separator(), at: anchor)
+        for (offset, entry) in extra.enumerated() {
+            menu.insertItem(ClosureMenuItem(title: entry.title) { entry.action() }, at: anchor + 1 + offset)
+        }
+    }
+
+    private func addSplitItems(_ menu: NSMenu, _ outline: SidebarOutline, _ entry: SidebarEntry, _ item: SidebarItem) {
+        let actions = outline.actions
+        menu.addItem(ClosureMenuItem(title: item.section == .pinned ? "Unpin" : "Pin") {
+            Task { await actions.togglePinned(item) }
+        })
+        menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
+        menu.addItem(moveToSpaceItem(outline, item))
+        menu.addItem(.separator())
+        menu.addItem(ClosureMenuItem(title: "Close") { Task { await actions.close(item) } })
     }
 
     private func addGeneralItems(_ menu: NSMenu, _ outline: SidebarOutline) {

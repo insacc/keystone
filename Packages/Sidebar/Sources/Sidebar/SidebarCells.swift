@@ -80,9 +80,37 @@ final class ItemCellView: NSTableCellView {
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
-            icon.widthAnchor.constraint(equalToConstant: 16),
+            iconWidth,
             icon.heightAnchor.constraint(equalToConstant: 16),
         ])
+    }
+
+    private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: 16)
+
+    /// A split: its tabs' favicons side by side and their titles.
+    func configureSplit(item: SidebarItem, panes: [(title: String, image: NSImage?)]) {
+        title.stringValue = item.titleOverride ?? panes.map(\.title).joined(separator: " | ")
+        title.textColor = .labelColor
+        let images = panes.map { $0.image ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil) }
+        icon.image = Self.sideBySide(images.compactMap { $0 })
+        icon.contentTintColor = nil
+        iconWidth.constant = CGFloat(max(panes.count, 1)) * 18 - 2
+        speaker.isHidden = true
+        showsBackToPinned = false
+        close.isHidden = false
+        updateAccessories()
+        setAccessibilityLabel("Split View: " + panes.map(\.title).joined(separator: ", "))
+    }
+
+    /// 16-pt icons in a row, 2 pt apart.
+    static func sideBySide(_ images: [NSImage]) -> NSImage {
+        let size = NSSize(width: CGFloat(max(images.count, 1)) * 18 - 2, height: 16)
+        return NSImage(size: size, flipped: false) { _ in
+            for (index, image) in images.enumerated() {
+                image.draw(in: NSRect(x: CGFloat(index) * 18, y: 0, width: 16, height: 16))
+            }
+            return true
+        }
     }
 
     @available(*, unavailable)
@@ -91,6 +119,7 @@ final class ItemCellView: NSTableCellView {
     /// Fills the row from an item and its live tab state.
     func configure(item: SidebarItem, state: TabState?, image: NSImage?) {
         let isFolder = item.kind == .folder
+        iconWidth.constant = 16
         title.stringValue = item.titleOverride ?? (state.map { $0.title.isEmpty ? item.displayTitle : $0.title }
             ?? item.displayTitle)
         // Pinned tabs without a loaded page read dimmer, like Arc's sleeping tabs.
