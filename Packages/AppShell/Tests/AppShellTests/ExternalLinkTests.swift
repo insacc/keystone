@@ -76,3 +76,26 @@ private func waitFor(_ condition: () -> Bool) async {
     #expect(try await store.item(id)?.currentURL?.contains("mail.example/inbox") == true)
     tabs.stop()
 }
+
+@MainActor
+@Test func notesActivateWithoutAnEngineTab() async throws {
+    let store = try BrowserStore.inMemory()
+    let tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-note"))
+    await tabs.start()
+    let space = try #require(tabs.activeSpaceID)
+    let tab = try #require(await tabs.openTab(URL(string: "https://a.example/")!))
+    let note = try await store.insertItem(SidebarItem(spaceID: space, kind: .note, section: .today, title: "Ideas",
+                                                      sortKey: ""), placement: .top)
+    await tabs.activate(note.id)
+    #expect(tabs.activeItemID == note.id)
+    #expect(tabs.activeTab == nil)
+    #expect(tabs.liveTab(for: note.id) == nil)
+    #expect(tabs.windowStateSnapshot.activeItemBySpace[space] == note.id)
+    await tabs.activate(tab)
+    #expect(tabs.activeTab != nil)
+    // Closing a note's page keeps the note.
+    await tabs.activate(note.id)
+    await tabs.close(note.id)
+    #expect(try await store.item(note.id) != nil)
+    tabs.stop()
+}
