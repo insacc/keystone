@@ -23,7 +23,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [ ] | 15 Import from Arc and Chrome | `15-importers` | Importers |
 | [x] | 16 Air Traffic Control (domain/contains/regex rules → space or Little Arc, ordered, tester, in-app opt-in, "Always open … in …") | `16-air-traffic-control` | Routing |
 | [x] | 17 PiP, media, developer mode (auto PiP, sidebar media card + Now Playing/media keys, dev toolbar on local sites; next/prev awaits request) | `17-media` | Media, Extras |
-| [ ] | 18 Notes and sync | `18-notes-sync` | Extras |
+| [~] | 18 Notes and sync (18A Notes done: rich-text notes in the sidebar, searchable, pinnable; 18B Sync not started) | `18-notes-sync` | Extras |
 
 Phases 1-4 are foundations: they own EngineKit, AppShell and BrowserCore and may
 change those public APIs. Phases 5+ are features and must request API changes
