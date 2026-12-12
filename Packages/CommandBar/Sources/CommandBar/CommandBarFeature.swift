@@ -45,7 +45,8 @@ final class CommandBarPresenter {
 
     func show(_ mode: CommandBarModel.Mode) {
         guard let registry, let tabs else { return }
-        let model = self.model ?? CommandBarModel(tabs: tabs, commands: registry.commands)
+        let model = self.model ?? CommandBarModel(tabs: tabs, commands: registry.commands,
+                                                  providers: registry.commandBarProviders)
         self.model = model
         let overlays = registry.overlays
         model.onClose = { overlays.hide(Self.overlayID) }
@@ -61,11 +62,16 @@ final class CommandBarPresenter {
         }
     }
 
-    /// Restores the most recently closed tab of the active space from the archive.
+    /// Restores the most recently closed or cleared tab, in any space, into its
+    /// original space (switching there). Idle tabs archived automatically are skipped.
     func reopenClosedTab() async {
-        guard let tabs, let space = tabs.activeSpaceID else { return }
-        let entries = (try? await tabs.store.archiveEntries(in: space, limit: 50)) ?? []
-        guard let last = entries.filter({ $0.reason == .closed }).max(by: { $0.archivedAt < $1.archivedAt }),
+        guard let tabs else { return }
+        await Self.reopenClosedTab(tabs)
+    }
+
+    static func reopenClosedTab(_ tabs: TabManager) async {
+        let entries = (try? await tabs.store.archiveEntries(limit: 50)) ?? []
+        guard let last = entries.filter({ $0.reason != .auto }).max(by: { $0.archivedAt < $1.archivedAt }),
               let item = try? await tabs.store.restore(last.id) else { return }
         await tabs.activate(item.id)
     }

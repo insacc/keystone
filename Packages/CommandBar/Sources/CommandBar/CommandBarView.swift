@@ -86,9 +86,9 @@ struct CommandBarView: View {
     }
 
     private func header(at index: Int) -> String? {
-        let group = model.results[index].group
-        guard index == 0 || model.results[index - 1].group != group else { return nil }
-        return group.title
+        let heading = model.results[index].heading
+        guard index == 0 || model.results[index - 1].heading != heading else { return nil }
+        return heading
     }
 }
 

@@ -124,6 +124,48 @@ private struct Harness {
 }
 
 @MainActor
+@Test func reopenGoesBackToTheTabsSpaceAndSkipsAutoArchived() async throws {
+    let harness = try await Harness()
+    let home = try #require(harness.tabs.activeSpaceID)
+    let other = try await harness.store.createSpace(name: "Other")
+    let id = try #require(await harness.tabs.openTab(URL(string: "https://closed.test/")!))
+    await harness.tabs.close(id)
+    let idle = try #require(await harness.tabs.openTab(URL(string: "https://idle.test/")!, activate: false))
+    await harness.tabs.archive(idle, reason: .auto)
+    await harness.tabs.switchToSpace(other.id)
+    await CommandBarPresenter.reopenClosedTab(harness.tabs)
+    #expect(harness.tabs.activeSpaceID == home)
+    #expect(harness.tabs.activeTab?.state.url?.host() == "closed.test")
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func providersAddResultsUnderTheirHeading() async throws {
+    let harness = try await Harness()
+    var opened: [String] = []
+    let providers = CommandBarProviderRegistry()
+    providers.register(CommandBarProvider(id: "archive", title: "Archived", limit: 2) {
+        ["one", "two", "three"].map { name in
+            CommandBarItem(id: name, title: "Gizmo \(name)", icon: "archivebox", url: "https://\(name).gizmo.test/") {
+                opened.append(name)
+            }
+        }
+    })
+    let model = CommandBarModel(tabs: harness.tabs, commands: harness.shell.registry.commands, providers: providers,
+                                fetcher: SuggestionFetcher(searchTemplate: "https://kagi.com/search?q=%s") { _ in Data() })
+    await model.prepare(.newTab)
+    model.query = "gizmo"
+    let provided = model.results.filter { $0.group == .provided }
+    #expect(provided.count == 2, "limited")
+    #expect(provided.allSatisfy { $0.heading == "Archived" })
+    await model.activate(try #require(provided.first))
+    #expect(opened.count == 1)
+    model.query = "nothing-matches-xyz"
+    #expect(!model.results.contains { $0.group == .provided })
+    harness.tabs.stop()
+}
+
+@MainActor
 @Test func historyGroupsByDayAndClearsRanges() async throws {
     let harness = try await Harness()
     let profile = try #require(harness.tabs.activeSpace?.profileID)
