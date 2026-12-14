@@ -25,14 +25,24 @@ final class FavoritesModel {
     func stop() { task?.cancel() }
 }
 
-/// Square icon tiles, 4 per row at the default width. Tabs and links dropped here become favorites.
+/// Arc-style cards of a fixed height, up to 4 per row; a short row stretches to the sidebar's width.
+/// Tabs and links dropped here become favorites.
 struct FavoritesGrid: View {
     let model: FavoritesModel
     let tabs: TabManager
     let actions: SidebarActions
     @State private var isTargeted = false
 
-    private let columns = Array(repeating: GridItem(.flexible(), spacing: 6), count: 4)
+    /// Arc's Favorites: short cards of a fixed height that share the row's width.
+    /// Measured against Arc (Dec 2026): cards ~47pt tall with 8pt gaps.
+    static let tileHeight: CGFloat = 47
+    static let spacing: CGFloat = 8
+    static let maxColumns = 4
+
+    private var columns: [GridItem] {
+        let count = max(1, min(model.favorites.count, Self.maxColumns))
+        return Array(repeating: GridItem(.flexible(), spacing: Self.spacing), count: count)
+    }
 
     var body: some View {
         Group {
@@ -44,7 +54,7 @@ struct FavoritesGrid: View {
                     .frame(height: isTargeted ? 52 : 0)
                     .opacity(isTargeted ? 1 : 0)
             } else {
-                LazyVGrid(columns: columns, spacing: 6) {
+                LazyVGrid(columns: columns, spacing: Self.spacing) {
                     ForEach(model.favorites, id: \.id) { favorite in
                         FavoriteTile(favorite: favorite, state: tileState(favorite))
                             .onTapGesture { Task { await actions.openFavorite(favorite) } }
@@ -91,7 +101,8 @@ struct FavoriteTile: View {
     var body: some View {
         // Arc's Favorites sit on visible cards: always there, lighter on hover, brightest when active.
         Color.clear
-            .aspectRatio(1, contentMode: .fit)
+            .frame(maxWidth: .infinity)
+            .frame(height: FavoritesGrid.tileHeight)
             .overlay(icon)
             .overlay(alignment: .bottom) {
                 if state != .idle {
