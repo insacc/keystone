@@ -42,6 +42,14 @@ import Testing
     #expect(field.stringValue == "https://news.ycombinator.com/item?id=1")
 }
 
+@Test func unloadedPagesFallBackToTheSiteIcon() {
+    #expect(FaviconCache.fallbackURL(forPage: "https://news.ycombinator.com/item?id=1")
+            == "https://news.ycombinator.com/favicon.ico")
+    #expect(FaviconCache.fallbackURL(forPage: "http://example.com") == "http://example.com/favicon.ico")
+    #expect(FaviconCache.fallbackURL(forPage: "about:blank") == nil)
+    #expect(FaviconCache.fallbackURL(forPage: nil) == nil)
+}
+
 @Test func favoritesMatchTabsBySite() {
     let favorite = Favorite(url: "https://www.github.com/", title: "GitHub", sortKey: "a")
     #expect(FavoriteMatching.matches(favorite, url: URL(string: "https://github.com/insacc")))

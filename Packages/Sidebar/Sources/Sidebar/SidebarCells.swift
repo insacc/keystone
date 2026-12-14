@@ -1,6 +1,7 @@
 import AppKit
 import BrowserCore
 import EngineKit
+import Observation
 
 /// Row background: rounded highlight for the active tab, a lighter one on hover.
 @MainActor
@@ -253,27 +254,46 @@ final class HoverButton: NSButton {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
-/// Favicon images by URL, fetched once.
+/// Favicon images by URL, fetched once. Observable, so SwiftUI tiles redraw when one arrives.
 @MainActor
+@Observable
 final class FaviconCache {
     static let shared = FaviconCache()
     private var images: [String: NSImage] = [:]
-    private var pending: Set<String> = []
-    var onLoad: (() -> Void)?
+    @ObservationIgnored private var pending: Set<String> = []
+    @ObservationIgnored private var failed: Set<String> = []
+    @ObservationIgnored var onLoad: (() -> Void)?
+
+    /// The icon for a page: its stored favicon URL, else the site's /favicon.ico,
+    /// so tabs and Favorites that haven't loaded this session still show their site.
+    func image(for faviconURL: String?, page: String?) -> NSImage? {
+        if let image = image(for: faviconURL) { return image }
+        return image(for: Self.fallbackURL(forPage: page))
+    }
+
+    /// `https://host/favicon.ico` for a web page; nil for anything else.
+    nonisolated static func fallbackURL(forPage page: String?) -> String? {
+        guard let page, let url = URL(string: page), let host = url.host(),
+              let scheme = url.scheme, ["http", "https"].contains(scheme) else { return nil }
+        return "\(scheme)://\(host)/favicon.ico"
+    }
 
     /// The image for `url` if cached; otherwise starts a fetch and calls `onLoad` later.
     func image(for url: String?) -> NSImage? {
         guard let url else { return nil }
         if let image = images[url] { return image }
-        guard !pending.contains(url), let remote = URL(string: url), ["http", "https"].contains(remote.scheme ?? "")
+        guard !pending.contains(url), !failed.contains(url), let remote = URL(string: url),
+              ["http", "https"].contains(remote.scheme ?? "")
         else { return nil }
         pending.insert(url)
         Task {
             let data = try? await URLSession.shared.data(from: remote).0
             pending.remove(url)
-            if let data, let image = NSImage(data: data) {
+            if let data, let image = NSImage(data: data), image.isValid {
                 images[url] = image
                 onLoad?()
+            } else {
+                failed.insert(url)  // don't ask again this session
             }
         }
         return nil

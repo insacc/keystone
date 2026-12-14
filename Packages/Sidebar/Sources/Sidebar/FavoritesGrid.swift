@@ -105,7 +105,7 @@ struct FavoriteTile: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let image = FaviconCache.shared.image(for: favorite.faviconURL) {
+        if let image = FaviconCache.shared.image(for: favorite.faviconURL, page: favorite.url) {
             Image(nsImage: image).resizable().frame(width: 20, height: 20)
         } else {
             Text(String(favorite.title.prefix(1)).uppercased())
