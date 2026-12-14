@@ -1,4 +1,4 @@
-.PHONY: project native cef check build run demo engine-test spike spike-selftest clean
+.PHONY: project native cef check build run package demo engine-test spike spike-selftest clean
 
 DERIVED_DATA := build/DerivedData
 APP := $(DERIVED_DATA)/Build/Products/Debug/Keystone.app
@@ -27,6 +27,10 @@ build: project
 ## Build and launch the app.
 run: build
 	open $(APP)
+
+## A DMG for other Macs: Release, Developer ID signed, notarized (scripts/package.sh).
+package:
+	scripts/package.sh
 
 ## EngineKitDemo: one window, one real tab, every engine event logged (URL optional: make demo URL=...).
 demo: project
