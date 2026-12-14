@@ -50,9 +50,30 @@ final class ThemeController {
 
     // MARK: Palettes
 
-    /// The space's theme: its own, else a subtle one from its colour, else none.
+    /// Arc gives every space a colour. These are the defaults a space with no theme
+    /// and no stored colour falls back to, picked by its position among the spaces.
+    static let defaultSeeds = [
+        "#8B5CF6",  // violet
+        "#2563EB",  // blue
+        "#0D9488",  // teal
+        "#EA580C",  // orange
+        "#DB2777",  // pink
+        "#16A34A",  // green
+        "#D97706",  // amber
+        "#0891B2",  // cyan
+    ]
+
+    /// A stable default seed for a space with no colour of its own: by its index in the
+    /// space list, so each space in a window gets a different one.
+    func defaultSeed(for space: Space) -> String {
+        let index = tabs.spaces.firstIndex { $0.id == space.id } ?? 0
+        return Self.defaultSeeds[index % Self.defaultSeeds.count]
+    }
+
+    /// The space's theme: its own, else one from its stored colour, else an Arc-like default.
     func theme(for space: Space) -> SpaceTheme? {
-        SpaceTheme.decode(space.theme) ?? spaceColors[space.id.rawValue].map(SpaceTheme.init(seedHex:))
+        if let theme = SpaceTheme.decode(space.theme) { return theme }
+        return SpaceTheme(seedHex: spaceColors[space.id.rawValue] ?? defaultSeed(for: space))
     }
 
     func palette(for space: Space?) -> ThemePalette? {

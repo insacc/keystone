@@ -93,6 +93,31 @@ import Testing
     #expect(ThemeDerivation.palette(for: theme, systemIsDark: false).grain == 0.3)
 }
 
+/// Arc gives every space a colour. A space with no theme and no stored colour still
+/// gets a default gradient, and sibling spaces get different ones.
+@MainActor
+@Test func spacesWithoutAColourGetADefaultGradient() async throws {
+    let store = try BrowserStore.inMemory()
+    let tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-default"))
+    await tabs.start()
+    let home = try #require(tabs.activeSpace)
+    let work = try await store.createSpace(name: "Work", icon: nil, profileID: home.profileID, placement: .bottom)
+    let controller = ThemeController(tabs: tabs)
+    controller.systemIsDark = { false }
+    controller.start()
+    await controller.loadColors()
+    for _ in 0..<100 where tabs.spaces.count < 2 { try await Task.sleep(for: .milliseconds(10)) }
+
+    #expect(controller.palette(for: home) != nil)
+    let workSpace = try #require(tabs.spaces.first { $0.id == work.id })
+    let homeTheme = try #require(controller.theme(for: home))
+    let workTheme = try #require(controller.theme(for: workSpace))
+    #expect(homeTheme.dots != workTheme.dots, "sibling spaces get different default seeds")
+    controller.stop()
+    tabs.stop()
+    Palette.apply(.system, themed: false, animated: false)
+}
+
 @MainActor
 @Test func paletteFollowsTheActiveSpaceAndSwipes() async throws {
     let store = try BrowserStore.inMemory()

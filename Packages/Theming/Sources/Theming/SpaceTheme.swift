@@ -39,11 +39,16 @@ struct SpaceTheme: Codable, Equatable, Sendable {
         self.grain = min(max(grain, 0), 1)
     }
 
-    /// A subtle theme from a space's plain colour (spaces without a theme yet).
+    /// An Arc-like theme from a space's plain colour (spaces without a theme yet):
+    /// two tones of the hue — lighter at one end, deeper at the other — for a vivid
+    /// diagonal gradient, not a flat near-grey wash.
     init(seedHex: String) {
         let hsb = (RGBAColor(hex: seedHex) ?? .white).hsb
-        let dot = hsb.saturation < 0.08 ? Dot(x: 0.6, y: 0.05) : Dot(x: hsb.hue, y: 0.55)
-        self.init(dots: [dot], intensity: 0.35)
+        if hsb.saturation < 0.08 {
+            self.init(dots: [Dot(x: 0.6, y: 0.05)], intensity: 0.35)
+        } else {
+            self.init(dots: [Dot(x: hsb.hue, y: 0.4), Dot(x: hsb.hue, y: 0.72)], intensity: 0.55)
+        }
     }
 
     // MARK: JSON
