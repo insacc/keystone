@@ -47,6 +47,21 @@ private struct SampleFeature: KeystoneFeature {
     #expect(!identifiers.contains(.sidebarTrackingSeparator))
 }
 
+/// One card in every state: with a page, a crash notice, or nothing at all.
+@MainActor
+@Test func pageCardStaysTheSameInEveryState() {
+    let page = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    page.layoutSubtreeIfNeeded()
+    let expected = page.pageFrame
+    for (view, crashed) in [(nil, false), (NSView(), false), (NSView(), true)] as [(NSView?, Bool)] {
+        page.show(view, crashed: crashed)
+        page.layoutSubtreeIfNeeded()
+        #expect(page.isCardVisible)
+        #expect(page.clip.frame == expected)
+        #expect(page.clip.layer?.cornerRadius == PageContainerView.cornerRadius)
+    }
+}
+
 /// Sidebar and page frame share one themed surface: no line between them.
 @MainActor
 @Test func sidebarAndPageShareOneSurface() {

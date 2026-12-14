@@ -103,9 +103,12 @@ final class PageContainerView: NSView {
             }
         }
         crashView.isHidden = !crashed
-        shadowView.isHidden = view == nil
-        clip.isHidden = view == nil
+        // The card stays when nothing is shown (an empty space), like Arc: same inset,
+        // corners and shadow in every state.
     }
+
+    /// Whether the card (shadow and rounded page) is on screen.
+    var isCardVisible: Bool { !clip.isHidden && !shadowView.isHidden }
 
     var isShowingCrash: Bool { !crashView.isHidden }
     var currentPageView: NSView? { pageView }
