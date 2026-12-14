@@ -7,10 +7,17 @@ struct SidebarHeader: View {
     let tabs: TabManager
     let address: AddressBarModel
     var accessories = URLBarAccessoryRegistry()
+    var onToggleSidebar: () -> Void = {}
+
+    /// Room for the window's close/minimise/zoom buttons, which share this row.
+    static let windowButtonsWidth: CGFloat = 68
 
     var body: some View {
         VStack(spacing: 8) {
+            // One row with the window buttons, like Arc: toggle at the left, navigation at the right.
             HStack(spacing: 2) {
+                Spacer().frame(width: Self.windowButtonsWidth)
+                navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
                 Spacer()
                 navButton("chevron.left", "Back", enabled: tabs.activeTab?.state.canGoBack == true) {
                     tabs.activeTab?.goBack()
