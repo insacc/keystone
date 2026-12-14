@@ -24,6 +24,8 @@ final class PageContainerView: NSView {
         }
     }
     private lazy var edgeStrip = EdgeHoverView { [weak self] in self?.onLeftEdgeHover?() }
+    /// The margin above the card is title bar: drag moves, double-click zooms.
+    let topBar = WindowDragView()
 
     var onReload: (() -> Void)? {
         get { crashView.onReload }
@@ -55,7 +57,7 @@ final class PageContainerView: NSView {
         material.blendingMode = .behindWindow
         material.state = .followsWindowActiveState
         material.autoresizingMask = [.width, .height]
-        for view in [material, ThemedBackgroundView(frame: bounds), shadowView, clip] { addSubview(view) }
+        for view in [material, ThemedBackgroundView(frame: bounds), shadowView, clip, topBar] { addSubview(view) }
         clip.addSubview(crashView)
         updateColors()
     }
@@ -88,6 +90,8 @@ final class PageContainerView: NSView {
         clip.frame = pageFrame
         pageView?.frame = clip.bounds
         crashView.frame = clip.bounds
+        topBar.frame = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - Self.inset,
+                              width: bounds.width, height: Self.inset)
         edgeStrip.frame = NSRect(x: 0, y: 0, width: EdgeHoverView.width, height: bounds.height)
     }
 

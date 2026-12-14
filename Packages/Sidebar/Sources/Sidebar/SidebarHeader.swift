@@ -29,6 +29,8 @@ struct SidebarHeader: View {
                 Spacer()
             }
             .frame(height: 28)
+            // The row is the window's title bar: drag to move, double-click to zoom.
+            .background(WindowDragArea())
             HStack(spacing: 6) {
                 // Leading search glyph, like Arc's address field.
                 Image(systemName: "magnifyingglass")
