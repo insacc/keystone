@@ -208,6 +208,8 @@ NS_SWIFT_UI_ACTOR
 /// CEF browser identifier, 0 while no browser exists.
 @property (nonatomic, readonly) NSInteger browserID;
 @property (nonatomic, readonly) BOOL hasBrowser;
+/// Size of the area showing the page (the view's size minus any docked DevTools pane).
+@property (nonatomic, readonly) NSSize pageSize;
 
 - (void)loadURL:(NSString *)url;
 - (void)goBack;
@@ -220,6 +222,7 @@ NS_SWIFT_UI_ACTOR
 - (void)setZoomLevel:(double)level;
 - (void)setAudioMuted:(BOOL)muted;
 - (void)setBrowserHidden:(BOOL)hidden;
+/// Docks DevTools on the right side of this view; focuses it if already open.
 - (void)showDevTools;
 - (void)printPage;
 /// 0 undo, 1 redo, 2 cut, 3 copy, 4 paste, 5 paste-and-match-style, 6 delete, 7 select all.
