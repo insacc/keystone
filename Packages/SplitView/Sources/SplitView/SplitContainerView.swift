@@ -43,6 +43,15 @@ final class SplitPaneView: NSView {
         setAccessibilityRole(.group)
     }
 
+    /// Layer colours are resolved once; re-resolve them when light/dark changes.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = Palette.contentBackground.cgColor
+            layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.7).cgColor
+        }
+    }
+
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 

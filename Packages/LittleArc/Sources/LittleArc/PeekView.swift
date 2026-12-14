@@ -28,8 +28,6 @@ final class PeekView: NSView {
         card.wantsLayer = true
         card.layer?.cornerRadius = 12
         card.layer?.masksToBounds = true
-        card.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
-        card.layer?.borderColor = NSColor.separatorColor.cgColor
         card.layer?.borderWidth = 1
         domain.font = .systemFont(ofSize: 13, weight: .semibold)
         domain.lineBreakMode = .byTruncatingMiddle
@@ -48,6 +46,7 @@ final class PeekView: NSView {
         addSubview(card)
         setAccessibilityElement(true)
         setAccessibilityRole(.group)
+        updateColors()
         setAccessibilityLabel("Peek")
         tab.setHidden(false)
         show(tab.state)
@@ -60,6 +59,19 @@ final class PeekView: NSView {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     override var isFlipped: Bool { true }
+
+    /// Layer colours are resolved once; re-resolve them when light/dark changes.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    private func updateColors() {
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            card.layer?.backgroundColor = NSColor.windowBackgroundColor.cgColor
+            card.layer?.borderColor = NSColor.separatorColor.cgColor
+        }
+    }
 
     /// The card's frame in a page of `size` (top-left origin).
     nonisolated static func cardFrame(in size: CGSize) -> CGRect {
