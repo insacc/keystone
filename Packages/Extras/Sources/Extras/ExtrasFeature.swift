@@ -2,7 +2,8 @@ import AppKit
 import AppShell
 import BrowserCore
 
-/// Extras: notes in the sidebar (Phase 18A). Sync (18B) is not built yet.
+/// Extras: notes in the sidebar (Phase 18A), and bug reports and feedback as
+/// prefilled GitHub issues. Sync (18B) is not built yet.
 @MainActor
 public struct ExtrasFeature: KeystoneFeature {
     public static let id = "extras"
@@ -12,6 +13,7 @@ public struct ExtrasFeature: KeystoneFeature {
     public func register(in registry: FeatureRegistry) {
         guard let shell = registry.shell else { return }
         NotesComponents(tabs: shell.tabManager).install(in: registry)
+        Feedback.register(in: registry, tabs: shell.tabManager)
     }
 }
 
