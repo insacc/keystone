@@ -132,7 +132,10 @@ public final class TabManager {
                 for try await contents in store.observeContents(of: id) { self?.apply(contents, space: id) }
             } catch {}
         }
-        let remembered = restoringSelection ? windowState.activeItemBySpace[id].flatMap { itemsByID[$0] } : nil
+        // Without a remembered tab, show the space's most recent one (Arc never shows an empty frame
+        // for a space with tabs).
+        let remembered = restoringSelection
+            ? windowState.activeItemBySpace[id].flatMap { itemsByID[$0] } ?? mostRecentItem() : nil
         if let remembered {
             await activate(remembered.id)
         } else {

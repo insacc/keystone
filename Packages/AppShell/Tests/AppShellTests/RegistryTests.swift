@@ -150,9 +150,10 @@ import Testing
     weak var dropped: Components?
     do {
         let components = Components()
+        let other = Components()
         registry.keepAlive(components)
         kept = components
-        dropped = Components()
+        dropped = other
     }
     #expect(kept != nil)
     #expect(dropped == nil)
