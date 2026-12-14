@@ -23,7 +23,9 @@ enum ThemeDerivation {
         // Low intensity: a light wash over the translucent material; high: solid colour.
         let opacity = min(1, 0.3 + intensity * 1.4)
         let tone = dark ? darkTone : RGBAColor.white
-        let fade = dark ? 0.35 + 0.5 * (1 - intensity) : 0.2 + 0.7 * (1 - intensity)
+        // Keep more of the hue in dark mode so a space reads as coloured, like Arc,
+        // instead of near-black. readable() still darkens as far as text contrast needs.
+        let fade = dark ? 0.12 + 0.4 * (1 - intensity) : 0.2 + 0.7 * (1 - intensity)
 
         let selected = RGBAColor.white.withAlpha(dark ? 0.16 : 0.72)
         let colors = theme.dots.isEmpty ? [ColorField.color(x: 0.6, y: 0.05)] : theme.dots.map(\.color)

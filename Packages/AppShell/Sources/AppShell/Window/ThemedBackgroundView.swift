@@ -19,8 +19,10 @@ final class ThemedBackgroundView: NSView {
         wantsLayer = true
         layer?.addSublayer(gradient)
         layer?.addSublayer(grain)
-        gradient.startPoint = CGPoint(x: 0.5, y: 1)  // top to bottom (layer y points up)
-        gradient.endPoint = CGPoint(x: 0.5, y: 0)
+        // Diagonal, like Arc: lighter at the top-right, deeper toward the bottom-left
+        // (layer y points up).
+        gradient.startPoint = CGPoint(x: 1, y: 1)
+        gradient.endPoint = CGPoint(x: 0, y: 0)
         grain.compositingFilter = "overlayBlendMode"
         if let noise = Self.noiseImage {
             grain.backgroundColor = NSColor(patternImage: noise).cgColor
