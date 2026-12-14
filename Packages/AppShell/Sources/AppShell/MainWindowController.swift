@@ -135,6 +135,13 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
     }
 }
 
+/// The split between sidebar and page: no visible line, since both sit on one
+/// themed surface. The divider stays draggable.
+@MainActor
+final class ChromeSplitView: NSSplitView {
+    override var dividerColor: NSColor { .clear }
+}
+
 /// Sidebar | page split.
 @MainActor
 final class RootSplitViewController: NSSplitViewController {
@@ -151,6 +158,10 @@ final class RootSplitViewController: NSSplitViewController {
         expandedWidth = sidebarWidth
         self.sidebarContent = sidebarContent
         super.init(nibName: nil, bundle: nil)
+        let chromeSplit = ChromeSplitView()
+        chromeSplit.isVertical = true  // side by side, like the controller's own default
+        chromeSplit.dividerStyle = .thin
+        splitView = chromeSplit
         sidebarContainer.material = .sidebar
         sidebarContainer.blendingMode = .behindWindow
         sidebarContainer.state = .followsWindowActiveState

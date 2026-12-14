@@ -115,11 +115,17 @@ public struct ImportWriter: Sendable {
         var result: [String: SpaceID] = [:]
         var colors = (try? await store.setting(Self.spaceColorsKey, as: [String: String].self)) ?? [:]
         var existing = try await store.spaces()
+        var colorsChanged = false
         for space in spaces {
             let id: SpaceID
             if let match = existing.first(where: { $0.name.localizedCaseInsensitiveCompare(space.name) == .orderedSame }) {
                 id = match.id
                 summary.spacesMerged += 1
+                // A space made here (the first "Home") has no colour yet: take the import's.
+                if colors[id.rawValue] == nil, let hex = space.colorHex {
+                    colors[id.rawValue] = hex
+                    colorsChanged = true
+                }
             } else {
                 let created = try await store.createSpace(name: space.name, icon: space.icon)
                 existing.append(created)
@@ -131,7 +137,7 @@ public struct ImportWriter: Sendable {
             try await addPinned(space.pinned, to: id, summary: &summary)
             if openTabs { try await addToday(space.today, to: id, summary: &summary) }
         }
-        if summary.spacesCreated > 0 { try await store.setSetting(Self.spaceColorsKey, to: colors) }
+        if summary.spacesCreated > 0 || colorsChanged { try await store.setSetting(Self.spaceColorsKey, to: colors) }
         return result
     }
 
