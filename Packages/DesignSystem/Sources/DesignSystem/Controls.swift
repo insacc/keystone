@@ -141,7 +141,43 @@ public struct ChromeHover: ViewModifier {
     }
 }
 
+/// Arc's tile surface (Favorites): a translucent white card that is always there,
+/// lighter on hover and brightest when active, like the sidebar's active row.
+public enum TileSurface {
+    /// The card's white opacity for a state, in light or dark mode.
+    public static func opacity(hovered: Bool, active: Bool, dark: Bool) -> Double {
+        if active { return dark ? 0.2 : 0.9 }
+        if hovered { return dark ? 0.14 : 0.65 }
+        return dark ? 0.08 : 0.45
+    }
+}
+
+/// The tile surface as a modifier, with the shared timing.
+public struct ChromeTile: ViewModifier {
+    var isActive: Bool
+    var cornerRadius: CGFloat
+    @Environment(\.colorScheme) private var colorScheme
+    @State private var hovered = false
+
+    public func body(content: Content) -> some View {
+        let dark = colorScheme == .dark
+        content
+            .background(RoundedRectangle(cornerRadius: cornerRadius)
+                .fill(Color.white.opacity(TileSurface.opacity(hovered: hovered, active: isActive, dark: dark)))
+                .shadow(color: .black.opacity(isActive && !dark ? 0.12 : 0), radius: 1.5, y: 0.5))
+            .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .animation(Interaction.animation, value: hovered)
+            .animation(Interaction.animation, value: isActive)
+            .onHover { hovered = $0 }
+    }
+}
+
 public extension View {
+    /// Puts the view on the tile surface (see `TileSurface`).
+    func chromeTile(isActive: Bool = false, cornerRadius: CGFloat = Interaction.rowCornerRadius) -> some View {
+        modifier(ChromeTile(isActive: isActive, cornerRadius: cornerRadius))
+    }
+
     /// Adds the chrome's hover wash (and an active wash while `isActive`).
     func chromeHover(isActive: Bool = false, cornerRadius: CGFloat = Interaction.cornerRadius) -> some View {
         modifier(ChromeHover(isActive: isActive, cornerRadius: cornerRadius))

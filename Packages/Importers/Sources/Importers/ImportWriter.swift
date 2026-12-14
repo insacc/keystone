@@ -37,6 +37,25 @@ public struct ImportChoices: Equatable, Sendable {
 
 /// What an import changed.
 public struct ImportSummary: Equatable, Sendable {
+    /// Where one imported space's tabs went, so the summary can say so.
+    public struct SpaceResult: Equatable, Sendable {
+        public var id: SpaceID
+        public var name: String
+        public var isNew: Bool
+        public var pinned = 0
+        public var open = 0
+        public var folders = 0
+
+        public var description: String {
+            var parts: [String] = []
+            if pinned > 0 { parts.append("\(pinned) pinned") }
+            if folders > 0 { parts.append("\(folders) folder\(folders == 1 ? "" : "s")") }
+            if open > 0 { parts.append("\(open) open") }
+            let counts = parts.isEmpty ? "nothing new" : parts.joined(separator: ", ")
+            return "\(name)\(isNew ? " (new space)" : ""): \(counts)"
+        }
+    }
+
     public var spacesCreated = 0
     public var spacesMerged = 0
     public var tabs = 0
@@ -44,8 +63,15 @@ public struct ImportSummary: Equatable, Sendable {
     public var favorites = 0
     public var bookmarks = 0
     public var historyAdded = 0
+    /// Each imported space, in import order.
+    public var spaces: [SpaceResult] = []
 
     public init() {}
+
+    /// The space to show after importing: the first one that received tabs.
+    public var spaceToShow: SpaceID? {
+        spaces.first { $0.pinned + $0.open + $0.folders > 0 }?.id
+    }
 
     public var description: String {
         var parts: [String] = []
@@ -118,8 +144,10 @@ public struct ImportWriter: Sendable {
         var colorsChanged = false
         for space in spaces {
             let id: SpaceID
+            let isNew: Bool
             if let match = existing.first(where: { $0.name.localizedCaseInsensitiveCompare(space.name) == .orderedSame }) {
                 id = match.id
+                isNew = false
                 summary.spacesMerged += 1
                 // A space made here (the first "Home") has no colour yet: take the import's.
                 if colors[id.rawValue] == nil, let hex = space.colorHex {
@@ -130,12 +158,22 @@ public struct ImportWriter: Sendable {
                 let created = try await store.createSpace(name: space.name, icon: space.icon)
                 existing.append(created)
                 id = created.id
+                isNew = true
                 summary.spacesCreated += 1
                 if let hex = space.colorHex { colors[id.rawValue] = hex }
             }
             result[space.id] = id
+            var report = ImportSummary.SpaceResult(id: id, name: space.name, isNew: isNew)
+            let before = (tabs: summary.tabs, folders: summary.folders)
             try await addPinned(space.pinned, to: id, summary: &summary)
-            if openTabs { try await addToday(space.today, to: id, summary: &summary) }
+            report.pinned = summary.tabs - before.tabs
+            report.folders = summary.folders - before.folders
+            if openTabs {
+                let pinnedTotal = summary.tabs
+                try await addToday(space.today, to: id, summary: &summary)
+                report.open = summary.tabs - pinnedTotal
+            }
+            summary.spaces.append(report)
         }
         if summary.spacesCreated > 0 || colorsChanged { try await store.setSetting(Self.spaceColorsKey, to: colors) }
         return result

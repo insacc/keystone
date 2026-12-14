@@ -62,6 +62,17 @@ import Testing
     #expect(Interaction.washOpacity(hovered: true, pressed: false, active: true, enabled: false) == active)
 }
 
+/// Tiles are always visible, and brighten from rest to hover to active.
+@Test func tilesAreVisibleAtRestAndBrightenOnHoverAndActive() {
+    for dark in [false, true] {
+        let rest = TileSurface.opacity(hovered: false, active: false, dark: dark)
+        let hover = TileSurface.opacity(hovered: true, active: false, dark: dark)
+        let active = TileSurface.opacity(hovered: false, active: true, dark: dark)
+        #expect(rest > 0)
+        #expect(rest < hover && hover < active)
+    }
+}
+
 /// The AppKit button follows the same ladder as the SwiftUI style.
 @MainActor
 @Test func appKitChromeButtonSharesTheWash() {

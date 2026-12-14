@@ -49,6 +49,10 @@ struct CommandBarResult: Identifiable, Equatable {
     var completion: String?
     /// Heading for provided results (the provider's title); others use their group's.
     var section: String?
+    /// The web page a result stands for: its row shows the site's favicon instead of `icon`.
+    var pageURL: String?
+    /// The page's stored favicon, if known (else the site's /favicon.ico is tried).
+    var faviconURL: String?
 
     var heading: String? { section ?? group.title }
 }
@@ -65,6 +69,7 @@ struct CandidatePool {
         var lastActive: Date?
         /// In the window's current space: ranks above other spaces' tabs, like Arc.
         var inCurrentSpace = false
+        var faviconURL: String?
     }
 
     struct CommandInfo {
@@ -134,7 +139,7 @@ enum ResultBuilder {
            Ranking.match(query, in: Ranking.typedForm(of: completion)) != nil {
             return CommandBarResult(id: "top", kind: .open(url), group: .top, title: Ranking.typedForm(of: completion),
                                     subtitle: best.title, icon: "arrow.right.circle", score: .infinity,
-                                    completion: completion)
+                                    completion: completion, pageURL: completion, faviconURL: best.faviconURL)
         }
         if let url = AddressInput.url(for: query, searchTemplate: searchTemplate),
            url != AddressInput.searchURL(query, template: searchTemplate) {
@@ -155,7 +160,8 @@ enum ResultBuilder {
             .prefix(6)
             .map { tab in
                 CommandBarResult(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), group: .tabs, title: tab.title,
-                                 subtitle: subtitle(tab), icon: "square.on.square", score: 0, completion: tab.url)
+                                 subtitle: subtitle(tab), icon: "square.on.square", score: 0, completion: tab.url,
+                                 pageURL: tab.url, faviconURL: tab.faviconURL)
             }
     }
 
@@ -168,7 +174,8 @@ enum ResultBuilder {
             let open = tab.isOpen || !tab.isPinned
             return CommandBarResult(id: "tab:\(tab.id)", kind: open ? .switchToTab(tab.id) : .pinned(tab.id),
                                     group: open ? .tabs : .pinned, title: tab.title, subtitle: subtitle(tab),
-                                    icon: open ? "square.on.square" : "pin", score: score, completion: tab.url)
+                                    icon: open ? "square.on.square" : "pin", score: score, completion: tab.url,
+                                    pageURL: tab.url, faviconURL: tab.faviconURL)
         }
     }
 
@@ -179,7 +186,7 @@ enum ResultBuilder {
             return CommandBarResult(id: "fav:\(favorite.id)", kind: .favorite(url), group: .pinned,
                                     title: favorite.title, subtitle: Ranking.typedForm(of: favorite.url), icon: "star",
                                     score: Ranking.score(match.quality, onURL: match.onURL) + 150,
-                                    completion: favorite.url)
+                                    completion: favorite.url, pageURL: favorite.url, faviconURL: favorite.faviconURL)
         }
     }
 
@@ -193,7 +200,7 @@ enum ResultBuilder {
                                     subtitle: Ranking.typedForm(of: entry.url), icon: "clock",
                                     score: Ranking.score(match.quality, onURL: match.onURL, visitCount: entry.visitCount,
                                                          lastVisit: entry.visitedAt, now: now),
-                                    completion: entry.url)
+                                    completion: entry.url, pageURL: entry.url)
         }
     }
 
@@ -207,7 +214,7 @@ enum ResultBuilder {
                                         subtitle: item.subtitle.isEmpty ? Ranking.typedForm(of: item.url ?? "") : item.subtitle,
                                         icon: item.icon,
                                         score: Ranking.score(match.quality, onURL: match.onURL, lastVisit: item.date, now: now),
-                                        section: provider.title)
+                                        section: provider.title, pageURL: item.url)
             }
             .sorted { $0.score > $1.score }
             .prefix(provider.limit)

@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 import UniformTypeIdentifiers
 

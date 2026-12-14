@@ -106,6 +106,27 @@ private var pool: CandidatePool {
     #expect(history.first?.subtitle == "news.ycombinator.com")
 }
 
+/// Page results carry their page (and favicon when known) so rows show the site's
+/// icon; searches, suggestions, commands and a typed address keep their symbols.
+@Test func pageResultsCarryTheirSiteForItsFavicon() {
+    var pool = pool
+    pool.tabs[0].faviconURL = "https://forums.swift.org/icon.png"
+    pool.favorites[0].faviconURL = "https://github.com/favicon.svg"
+    let tab = ResultBuilder.results(for: "swift", pool: pool, now: now).first { $0.group == .tabs }
+    #expect(tab?.pageURL == "https://forums.swift.org/")
+    #expect(tab?.faviconURL == "https://forums.swift.org/icon.png")
+    let favorite = ResultBuilder.results(for: "git", pool: pool, now: now).first { $0.group == .pinned }
+    #expect(favorite?.faviconURL == "https://github.com/favicon.svg")
+    let news = ResultBuilder.results(for: "news", pool: pool, now: now)
+    #expect(news.first?.pageURL == "https://news.ycombinator.com/", "the autocompleted top row shows its site")
+    #expect(news.filter { $0.group == .history }.allSatisfy { $0.pageURL != nil })
+    #expect(ResultBuilder.results(for: "toggle", pool: pool, now: now).filter { $0.group == .commands }
+        .allSatisfy { $0.pageURL == nil })
+    let typed = ResultBuilder.results(for: "unknown-site.dev", pool: pool, now: now).first
+    #expect(typed?.title == "Go to unknown-site.dev")
+    #expect(typed?.pageURL == nil, "no favicon fetches for half-typed hosts")
+}
+
 @Test func openTabsOfferSwitchToTabAcrossSpaces() {
     let results = ResultBuilder.results(for: "swift", pool: pool, now: now)
     #expect(results.contains { $0.kind == .switchToTab(SidebarItemID("t1")) && $0.group == .tabs })

@@ -89,7 +89,7 @@ struct FavoriteTile: View {
     let state: State
 
     var body: some View {
-        // Arc shows the bare icon; the shared wash appears only when active or hovered.
+        // Arc's Favorites sit on visible cards: always there, lighter on hover, brightest when active.
         Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay(icon)
@@ -98,7 +98,7 @@ struct FavoriteTile: View {
                     Circle().fill(Color.primary.opacity(0.6)).frame(width: 4, height: 4).padding(.bottom, 4)
                 }
             }
-            .chromeHover(isActive: state == .active, cornerRadius: Interaction.rowCornerRadius)
+            .chromeTile(isActive: state == .active)
             .help(favorite.title)
             .accessibilityLabel(favorite.title)
             .accessibilityAddTraits(.isButton)

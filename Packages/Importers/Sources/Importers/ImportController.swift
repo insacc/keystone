@@ -66,6 +66,8 @@ final class ImportController {
         do {
             let summary = try await ImportWriter(store: tabs.store).write(plan, choices: choices)
             phase = .done(summary)
+            // Show what came across: imported tabs often land in a new space.
+            if let space = summary.spaceToShow, space != tabs.activeSpaceID { await tabs.switchToSpace(space) }
         } catch {
             phase = .failed("The import stopped: \(error)")
         }

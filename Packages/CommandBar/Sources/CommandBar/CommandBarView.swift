@@ -104,9 +104,7 @@ private struct ResultRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(systemName: result.icon)
-                .frame(width: 18)
-                .foregroundStyle(isSelected ? .primary : .secondary)
+            icon.frame(width: 18)
             VStack(alignment: .leading, spacing: 1) {
                 Text(result.title).lineLimit(1)
                 if !result.subtitle.isEmpty, result.group != .commands {
@@ -131,6 +129,21 @@ private struct ResultRow: View {
         .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
+    }
+
+    /// Pages show their site's favicon (like the sidebar); everything else its symbol.
+    @ViewBuilder private var icon: some View {
+        if let page = result.pageURL, let image = FaviconCache.shared.image(for: result.faviconURL, page: page) {
+            Image(nsImage: image)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: 16, height: 16)
+                .clipShape(RoundedRectangle(cornerRadius: 3))
+        } else {
+            Image(systemName: result.icon)
+                .foregroundStyle(isSelected ? .primary : .secondary)
+        }
     }
 }
 
