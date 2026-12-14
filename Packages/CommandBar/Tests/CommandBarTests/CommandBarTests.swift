@@ -63,6 +63,21 @@ private func entry(_ url: String, _ title: String, daysAgo: Double, visits: Int 
                  visitCount: visits)
 }
 
+/// Like Arc, the current space's tabs come before other spaces' tabs, typed or not.
+@Test func currentSpaceTabsRankFirst() {
+    var pool = CandidatePool()
+    pool.tabs = [
+        .init(id: SidebarItemID("other"), title: "Docs — Work", url: "https://docs.example/work", spaceName: "Work",
+              isPinned: false, isOpen: true, lastActive: now),
+        .init(id: SidebarItemID("here"), title: "Docs — Home", url: "https://docs.example/home", spaceName: "Home",
+              isPinned: false, isOpen: true, lastActive: now.addingTimeInterval(-5 * 86400), inCurrentSpace: true),
+    ]
+    let typed = ResultBuilder.results(for: "docs", pool: pool, now: now).filter { $0.group == .tabs }
+    #expect(typed.map(\.id) == ["tab:here", "tab:other"])
+    let recent = ResultBuilder.results(for: "", pool: pool, now: now)
+    #expect(recent.map(\.id) == ["tab:here", "tab:other"])
+}
+
 private var pool: CandidatePool {
     var pool = CandidatePool()
     pool.history = [

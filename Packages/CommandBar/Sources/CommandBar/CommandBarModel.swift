@@ -69,7 +69,8 @@ final class CommandBarModel {
                     ?? item.displayTitle
                 guard let url = state?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL else { continue }
                 pool.tabs.append(.init(id: item.id, title: title, url: url, spaceName: space.name,
-                                       isPinned: item.section == .pinned, isOpen: live, lastActive: item.lastActiveAt))
+                                       isPinned: item.section == .pinned, isOpen: live, lastActive: item.lastActiveAt,
+                                       inCurrentSpace: space.id == tabs.activeSpaceID))
             }
         }
         pool.favorites = (try? await tabs.store.favorites()) ?? []

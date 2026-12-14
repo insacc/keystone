@@ -58,6 +58,10 @@ enum Ranking {
         }
     }
 
+    /// Added to a current-space tab's score: more than URL-vs-title or recency, less than a
+    /// step in match quality (and it never lifts a fuzzy match to the 2000 autocomplete bar).
+    static let currentSpaceBonus: Double = 400
+
     /// Score for ranking within a group: match quality first, then visits and recency.
     static func score(_ quality: MatchQuality, onURL: Bool, visitCount: Int = 0, lastVisit: Date? = nil,
                       now: Date = Date()) -> Double {

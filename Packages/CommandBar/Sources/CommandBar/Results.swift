@@ -63,6 +63,8 @@ struct CandidatePool {
         var isPinned: Bool
         var isOpen: Bool
         var lastActive: Date?
+        /// In the window's current space: ranks above other spaces' tabs, like Arc.
+        var inCurrentSpace = false
     }
 
     struct CommandInfo {
@@ -146,7 +148,10 @@ enum ResultBuilder {
 
     private static func recentTabs(_ pool: CandidatePool) -> [CommandBarResult] {
         pool.tabs.filter { !$0.isPinned }
-            .sorted { ($0.lastActive ?? .distantPast) > ($1.lastActive ?? .distantPast) }
+            .sorted {
+                if $0.inCurrentSpace != $1.inCurrentSpace { return $0.inCurrentSpace }
+                return ($0.lastActive ?? .distantPast) > ($1.lastActive ?? .distantPast)
+            }
             .prefix(6)
             .map { tab in
                 CommandBarResult(id: "tab:\(tab.id)", kind: .switchToTab(tab.id), group: .tabs, title: tab.title,
@@ -157,7 +162,9 @@ enum ResultBuilder {
     private static func tabRows(_ query: String, _ pool: CandidatePool, now: Date) -> [CommandBarResult] {
         pool.tabs.compactMap { tab in
             guard let match = Ranking.pageMatch(query, url: tab.url, title: tab.title) else { return nil }
+            // The current space's tabs outrank other spaces' unless the match is clearly worse.
             let score = Ranking.score(match.quality, onURL: match.onURL, lastVisit: tab.lastActive, now: now)
+                + (tab.inCurrentSpace ? Ranking.currentSpaceBonus : 0)
             let open = tab.isOpen || !tab.isPinned
             return CommandBarResult(id: "tab:\(tab.id)", kind: open ? .switchToTab(tab.id) : .pinned(tab.id),
                                     group: open ? .tabs : .pinned, title: tab.title, subtitle: subtitle(tab),
