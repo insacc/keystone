@@ -47,16 +47,30 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate {
     }
 }
 
-/// Settings window: a sidebar of registered panes.
+/// Settings window, like Arc's: one toolbar tab (icon and title) per registered pane,
+/// the pane below. No sidebar, so no sidebar toggle in the title bar.
 @MainActor
 final class SettingsWindowController: NSWindowController {
+    static let size = NSSize(width: 640, height: 460)
+    let tabs = NSTabViewController()
+
     init(registry: SettingsPaneRegistry) {
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 720, height: 480),
-                              styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
-                              backing: .buffered, defer: false)
-        window.title = "Settings"
+        tabs.tabStyle = .toolbar
+        for pane in registry.panes {
+            let content = NSHostingController(rootView: SettingsPaneView(pane: pane))
+            content.sizingOptions = []
+            content.view.frame = NSRect(origin: .zero, size: Self.size)
+            let item = NSTabViewItem(viewController: content)
+            item.label = pane.title
+            item.image = NSImage(systemSymbolName: pane.icon, accessibilityDescription: pane.title)
+            item.identifier = pane.id
+            tabs.addTabViewItem(item)
+        }
+        let window = NSWindow(contentViewController: tabs)
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.toolbarStyle = .preference
         window.isReleasedWhenClosed = false
-        window.contentView = NSHostingView(rootView: SettingsView(panes: registry.panes))
+        window.setContentSize(Self.size)
         window.center()
         super.init(window: window)
     }
@@ -65,25 +79,16 @@ final class SettingsWindowController: NSWindowController {
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 }
 
-struct SettingsView: View {
-    let panes: [SettingsPane]
-    @State private var selection: String?
+/// One pane, top-left aligned with even margins.
+struct SettingsPaneView: View {
+    let pane: SettingsPane
 
     var body: some View {
-        NavigationSplitView {
-            List(panes, selection: $selection) { pane in
-                Label(pane.title, systemImage: pane.icon).tag(pane.id)
-            }
-            .navigationSplitViewColumnWidth(180)
-        } detail: {
-            if let pane = panes.first(where: { $0.id == selection }) ?? panes.first {
-                pane.makeView()
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                    .padding(20)
-                    .navigationTitle(pane.title)
-            }
-        }
-        .onAppear { selection = selection ?? panes.first?.id }
+        // Panes are Forms or stacks that scroll themselves where they need to.
+        pane.makeView()
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .padding(24)
+            .frame(width: SettingsWindowController.size.width, height: SettingsWindowController.size.height)
     }
 }
 

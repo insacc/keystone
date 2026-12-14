@@ -1,6 +1,7 @@
 import AppKit
 @testable import AppShell
 import DesignSystem
+import SwiftUI
 import Testing
 
 @MainActor
@@ -28,6 +29,22 @@ private struct SampleFeature: KeystoneFeature {
     #expect(window.styleMask.contains(.fullSizeContentView))
     #expect(window.titleVisibility == .hidden)
     #expect(window.titlebarAppearsTransparent)
+}
+
+/// Settings: one toolbar tab per pane, no sidebar (and so no sidebar toggle).
+@MainActor
+@Test func settingsShowOneToolbarTabPerPane() throws {
+    let registry = SettingsPaneRegistry()
+    registry.register(SettingsPane(id: "general", title: "General", icon: "gearshape", order: 0) { Text("General") })
+    registry.register(SettingsPane(id: "links", title: "Links", icon: "link", order: 10) { Text("Links") })
+    let controller = SettingsWindowController(registry: registry)
+    let window = try #require(controller.window)
+    #expect(controller.tabs.tabStyle == .toolbar)
+    #expect(controller.tabs.tabViewItems.map(\.label) == ["General", "Links"])
+    #expect(window.toolbarStyle == .preference)
+    let identifiers = window.toolbar?.items.map(\.itemIdentifier) ?? []
+    #expect(!identifiers.contains(.toggleSidebar))
+    #expect(!identifiers.contains(.sidebarTrackingSeparator))
 }
 
 /// Sidebar and page frame share one themed surface: no line between them.
