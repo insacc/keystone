@@ -89,8 +89,9 @@ struct FavoriteTile: View {
     @SwiftUI.State private var hovered = false
 
     var body: some View {
+        // Arc shows the bare icon; a soft tile appears only when active or hovered.
         RoundedRectangle(cornerRadius: 9)
-            .fill(Color.primary.opacity(state == .active ? 0.16 : (hovered ? 0.1 : 0.06)))
+            .fill(Color.primary.opacity(state == .active ? 0.14 : (hovered ? 0.09 : 0)))
             .aspectRatio(1, contentMode: .fit)
             .overlay(icon)
             .overlay(alignment: .bottom) {
