@@ -31,6 +31,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
         // Profiles must be direct children of CEF's root_cache_path (main.swift),
         // or CEF refuses them and falls back to its default profile.
+        let tourFolder = UITour.folder
         let shell = Shell(store: store, engine: engine,
                           engineStorageRoot: dataDirectory.appendingPathComponent("Engine"))
         self.shell = shell
@@ -44,6 +45,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             .compactMap(URL.init(string:))
             .filter { ["http", "https", "file"].contains($0.scheme ?? "") }
         Task {
+            if let tourFolder {
+                // Visual review: made-up data, never take focus from the person at the Mac.
+                try? await UITour.seed(store)
+                await shell.showWindow()
+                await UITour(folder: tourFolder, shell: shell).run()
+                return
+            }
             await shell.showWindow()
             for url in launchURLs { await shell.tabManager.openTab(url) }
             NSApp.activate()

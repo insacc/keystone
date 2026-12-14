@@ -168,13 +168,16 @@ public final class OverlayHost {
 }
 
 /// Borderless panel that can still take keyboard focus and closes on Escape.
+///
+/// Not `.nonactivatingPanel`: a non-activating panel becomes key while Keystone is
+/// in the background and then receives the keystrokes meant for the app in front.
 final class OverlayPanel: NSPanel {
     private let takesFocus: Bool
     var onCancel: (() -> Void)?
 
     init(takesFocus: Bool) {
         self.takesFocus = takesFocus
-        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        super.init(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
         isFloatingPanel = false
         backgroundColor = .clear
         isOpaque = false
