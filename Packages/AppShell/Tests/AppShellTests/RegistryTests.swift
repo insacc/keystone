@@ -160,6 +160,8 @@ import Testing
     let expected = window.convertToScreen(content.convert(
         NSRect(x: 300, y: content.bounds.height - 150, width: 400, height: 50), to: nil))
     #expect(panel.frame == expected)
+    // A non-activating panel would take keystrokes meant for the app in front.
+    #expect(!panel.styleMask.contains(.nonactivatingPanel))
 
     let page = try #require(host.screenFrame(for: .pageTopTrailing(size: CGSize(width: 100, height: 40), inset: 10)))
     let pageExpected = window.convertToScreen(content.convert(NSRect(x: 880, y: 640, width: 100, height: 40), to: nil))
