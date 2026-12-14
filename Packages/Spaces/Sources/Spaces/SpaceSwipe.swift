@@ -140,7 +140,7 @@ final class SpaceSwipe {
             Task { @MainActor in
                 await self.controller.switchTo(target)
                 view.frame.origin.x = step > 0 ? width : -width
-                self.slide(view, to: 0, duration: 0.18) { [weak self] in self?.animating = false }
+                self.slide(view, to: 0, duration: 0.18) { [weak self = self] in self?.animating = false }
             }
         }
     }

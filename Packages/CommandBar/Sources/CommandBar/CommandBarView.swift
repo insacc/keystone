@@ -26,6 +26,9 @@ struct CommandBarView: View {
                 resultList
             }
         }
+        // Arc's bar is a near-solid system surface (white in light, dark grey in dark),
+        // not a grey blur of the page behind it.
+        .background(Color(nsColor: .textBackgroundColor).opacity(0.82))
         .background(VisualEffectBackground())
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
