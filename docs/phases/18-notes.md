@@ -1,7 +1,7 @@
 # Phase 18A: Notes
 
 Phase 18 is built one item per session. This session built **A, Notes**.
-**B, Sync** is not started.
+**B, Sync** is dropped for now.
 
 ## What was built
 
@@ -58,7 +58,8 @@ Manual (agreed acceptance):
 
 ## What is left
 
-- 18B, Sync between Macs: not started. It needs its own session and
-  acceptance checks.
+- 18B, Sync between Macs: dropped for now (decided 2026-12-13). Re-importing
+  from another browser (Phase 15) covers moving a setup across in the
+  meantime. If it comes back, it needs its own session and acceptance checks.
 - Images and attachments are not supported (`importsGraphics` is off),
   and there are no checklists.
