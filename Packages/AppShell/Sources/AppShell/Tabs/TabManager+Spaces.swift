@@ -2,6 +2,18 @@ import BrowserCore
 import EngineKit
 import Foundation
 
+extension TabManager {
+    /// The active space's tab used last; without any history, its first Today tab, else its first pinned one.
+    func mostRecentItem() -> SidebarItem? {
+        let all = contents.flattened.filter { $0.kind == .tab }
+        let today = all.filter { $0.section == .today }
+        let pinned = all.filter { $0.section == .pinned }
+        let used = (today + pinned).filter { $0.lastActiveAt != nil }
+        return used.max { ($0.lastActiveAt ?? .distantPast) < ($1.lastActiveAt ?? .distantPast) }
+            ?? today.first ?? pinned.first
+    }
+}
+
 // Moving tabs between spaces, deleting spaces and profiles.
 public extension TabManager {
     /// Every profile, by name.

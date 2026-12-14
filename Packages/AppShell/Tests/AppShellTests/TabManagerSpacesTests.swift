@@ -35,6 +35,32 @@ private func waitFor(_ condition: () -> Bool) async {
     #expect(providers.providers.count == 1)
 }
 
+/// A space without a remembered tab opens its most recent one, never an empty frame.
+@MainActor
+@Test func switchingToASpaceWithoutARememberedTabShowsItsMostRecentTab() async throws {
+    let store = try BrowserStore.inMemory()
+    let tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-recent"))
+    await tabs.start()
+    let work = try await store.createSpace(name: "Work")
+    let pinned = try await store.createTab(in: work.id, url: "https://pinned.example/", section: .pinned)
+    let newer = try await store.createTab(in: work.id, url: "https://newer.example/")
+    let older = try await store.createTab(in: work.id, url: "https://older.example/")
+    store.markActive(pinned.id, at: Date(timeIntervalSince1970: 1))
+    store.markActive(older.id, at: Date(timeIntervalSince1970: 2))
+    store.markActive(newer.id, at: Date(timeIntervalSince1970: 3))
+    await store.flush()
+
+    await tabs.switchToSpace(work.id)
+    #expect(tabs.activeItemID == newer.id)
+
+    // A space with only a pinned tab opens that.
+    let reading = try await store.createSpace(name: "Reading")
+    let onlyPinned = try await store.createTab(in: reading.id, url: "https://only.example/", section: .pinned)
+    await tabs.switchToSpace(reading.id)
+    #expect(tabs.activeItemID == onlyPinned.id)
+    tabs.stop()
+}
+
 @MainActor
 @Test func pageGroupsKeepSplitPanesVisibleAndLive() async throws {
     let store = try BrowserStore.inMemory()
