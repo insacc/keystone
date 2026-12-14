@@ -14,11 +14,11 @@ struct SidebarHeader: View {
 
     var body: some View {
         VStack(spacing: 8) {
-            // One row with the window buttons, like Arc: toggle at the left, navigation at the right.
+            // One row with the window buttons, like Arc: toggle and the nav arrows
+            // clustered at the left, next to the traffic lights.
             HStack(spacing: 2) {
                 Spacer().frame(width: Self.windowButtonsWidth)
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
-                Spacer()
                 navButton("chevron.left", "Back", enabled: tabs.activeTab?.state.canGoBack == true) {
                     tabs.activeTab?.goBack()
                 }
@@ -26,14 +26,19 @@ struct SidebarHeader: View {
                     tabs.activeTab?.goForward()
                 }
                 navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
+                Spacer()
             }
             .frame(height: 28)
-            HStack(spacing: 2) {
+            HStack(spacing: 6) {
+                // Leading search glyph, like Arc's address field.
+                Image(systemName: "magnifyingglass")
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(.secondary)
                 ForEach(accessories.accessories(in: .leading)) { $0.makeView() }
                 URLBar(tabs: tabs, address: address)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
-            .padding(.horizontal, 4)
+            .padding(.horizontal, 8)
             .frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
         }
@@ -99,7 +104,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
         lineBreakMode = .byTruncatingTail
         cell?.isScrollable = true
         cell?.wraps = false
-        placeholderString = "Search or enter address"
+        placeholderString = "Search or Enter URL\u{2026}"
         delegate = self
         // The rounded background is drawn by SidebarHeader around the field and its accessories.
         setAccessibilityIdentifier("url-bar")
@@ -119,7 +124,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
 
     private func showDomain() {
         stringValue = Self.displayText(for: currentURL)
-        alignment = .center
+        alignment = .left  // Arc keeps the address left-aligned next to the search glyph
         textColor = .secondaryLabelColor
     }
 
