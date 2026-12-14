@@ -1,4 +1,5 @@
 import BrowserCore
+import DesignSystem
 import EngineKit
 import SwiftUI
 
@@ -65,10 +66,10 @@ struct SidebarView: View {
                     address.focus(newTab: true)
                 } label: {
                     Label("New Tab", systemImage: "plus").frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.vertical, 5)
+                        .padding(.horizontal, 6)
                 }
-                .buttonStyle(.plain)
-                .padding(.vertical, 5)
-                .padding(.horizontal, 6)
+                .buttonStyle(ChromeButtonStyle(cornerRadius: Interaction.rowCornerRadius))
                 ForEach(tabs.contents.today) { node in row(node.item, depth: 0) }
             }
         }
@@ -87,15 +88,14 @@ struct SidebarView: View {
             Button {
                 Task { await tabs.close(item.id) }
             } label: {
-                Image(systemName: "xmark").font(.caption2)
+                Image(systemName: "xmark").font(.caption2).frame(width: 18, height: 18)
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.chrome)
             .opacity(isActive ? 1 : 0.4)
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 6)
-        .background(RoundedRectangle(cornerRadius: 6).fill(isActive ? Color.primary.opacity(0.12) : .clear))
-        .contentShape(Rectangle())
+        .chromeHover(isActive: isActive, cornerRadius: Interaction.rowCornerRadius)
         .onTapGesture { Task { await tabs.activate(item.id) } }
         .accessibilityIdentifier("tab-row")
     }
@@ -118,12 +118,9 @@ struct SidebarView: View {
 
     private func iconButton(_ symbol: String, _ label: String, enabled: Bool,
                             action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).frame(width: 22, height: 22)
-        }
-        .buttonStyle(.borderless)
-        .disabled(!enabled)
-        .help(label)
+        ChromeIconButton(symbol, label: label, action: action)
+            .foregroundStyle(enabled ? .primary : .tertiary)
+            .disabled(!enabled)
     }
 
     private func syncAddress() {

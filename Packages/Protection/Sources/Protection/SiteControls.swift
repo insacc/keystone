@@ -1,4 +1,5 @@
 import AppShell
+import DesignSystem
 import EngineKit
 import SwiftUI
 
@@ -26,9 +27,8 @@ struct SiteControlsButton: View {
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(secure || url == nil ? Color.secondary : Color.orange)
                 .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.chrome)
         .disabled(tabs.activeTab == nil)
         .help("Site controls")
         .accessibilityLabel("Site controls")
@@ -61,9 +61,8 @@ struct ShieldBadge: View {
                 .foregroundStyle(active ? Color.accentColor : Color.secondary)
                 .padding(.horizontal, 4)
                 .frame(height: 22)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.chrome)
             .help(active ? "\(count) ads and trackers blocked on this page" : "Ad blocking is off for this site")
             .accessibilityLabel(active ? "\(count) blocked" : "Ad blocking off")
             .popover(isPresented: $showing, arrowEdge: .bottom) {

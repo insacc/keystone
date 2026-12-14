@@ -1,5 +1,6 @@
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 import SwiftUI
 
@@ -141,8 +142,10 @@ struct DevToolbarView: View {
                 Label("\(errors)", systemImage: "exclamationmark.octagon.fill")
                     .font(.system(size: 11, weight: .semibold).monospacedDigit())
                     .foregroundStyle(errors > 0 ? Color.red : Color.secondary)
+                    .padding(.horizontal, 4)
+                    .frame(height: 22)
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(.chrome)
             .help(errors > 0 ? (tab.flatMap { model.lastError[$0.id] } ?? "") : "No console errors")
             .accessibilityLabel("\(errors) console errors")
         }
@@ -152,9 +155,6 @@ struct DevToolbarView: View {
     }
 
     private func button(_ symbol: String, _ help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol).font(.system(size: 11, weight: .medium)) }
-            .buttonStyle(.borderless)
-            .help(help)
-            .accessibilityLabel(help)
+        ChromeIconButton(symbol, label: help, size: CGSize(width: 22, height: 22), pointSize: 11, action: action)
     }
 }

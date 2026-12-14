@@ -1,5 +1,6 @@
 import AppKit
 import AppShell
+import DesignSystem
 import SwiftUI
 
 /// Traffic-light row with back/forward/reload, then the URL bar.
@@ -48,17 +49,9 @@ struct SidebarHeader: View {
 
     private func navButton(_ symbol: String, _ label: String, enabled: Bool,
                            action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 13, weight: .medium))
-                .frame(width: 26, height: 24)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .foregroundStyle(enabled ? .primary : .tertiary)
-        .disabled(!enabled)
-        .help(label)
-        .accessibilityLabel(label)
+        ChromeIconButton(symbol, label: label, action: action)
+            .foregroundStyle(enabled ? .primary : .tertiary)
+            .disabled(!enabled)
     }
 }
 

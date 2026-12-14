@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import SwiftUI
 
 /// The small card at the bottom of the sidebar while any tab, in any space, has media.
@@ -52,12 +53,7 @@ struct MediaCard: View {
     }
 
     private func control(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol).font(.system(size: 11)).frame(width: 20, height: 20).contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .help(label)
-        .accessibilityLabel(label)
+        ChromeIconButton(symbol, label: label, size: CGSize(width: 20, height: 20), pointSize: 11, action: action)
     }
 }
 

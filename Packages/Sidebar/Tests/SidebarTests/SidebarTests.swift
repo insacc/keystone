@@ -1,9 +1,24 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 @testable import Sidebar
 import Testing
+
+/// Rows use DesignSystem's hover wash; the active row shows its card instead.
+@MainActor
+@Test func sidebarRowsShareTheHoverWash() {
+    let row = SidebarRowView()
+    #expect(row.washOpacity == 0)
+    row.setHovered(true)
+    #expect(row.washOpacity == Interaction.hoverOpacity)
+    row.isActive = true
+    #expect(row.washOpacity == 0)
+    let cell = ItemCellView()
+    #expect(cell.close.toolTip == "Close tab")
+    #expect(cell.close.intrinsicContentSize == NSSize(width: 20, height: 20))
+}
 
 @MainActor
 @Test func installsIntoRegistry() {

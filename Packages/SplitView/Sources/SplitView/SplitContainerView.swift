@@ -10,7 +10,7 @@ final class SplitPaneView: NSView {
     static let headerHeight: CGFloat = 22
     let id: SidebarItemID
     private let header = NSTextField(labelWithString: "")
-    private let close = NSButton()
+    private let close = ChromeButton(symbol: "xmark", label: "Close Pane")
     private let content = NSView()
     private var tracking: NSTrackingArea?
     var onClose: (() -> Void)?
@@ -30,13 +30,9 @@ final class SplitPaneView: NSView {
         header.font = .systemFont(ofSize: 11, weight: .medium)
         header.textColor = .secondaryLabelColor
         header.lineBreakMode = .byTruncatingTail
-        close.image = NSImage(systemSymbolName: "xmark", accessibilityDescription: "Close Pane")
-        close.bezelStyle = .accessoryBarAction
-        close.isBordered = false
         close.target = self
         close.action = #selector(closeClicked)
         close.alphaValue = 0
-        close.toolTip = "Close Pane"
         content.wantsLayer = true
         for view in [header, close, content] { addSubview(view) }
         setAccessibilityElement(true)
@@ -61,7 +57,7 @@ final class SplitPaneView: NSView {
         super.layout()
         let height = Self.headerHeight
         header.frame = NSRect(x: 10, y: 4, width: bounds.width - 40, height: height - 6)
-        close.frame = NSRect(x: bounds.width - 26, y: 2, width: 20, height: height - 4)
+        close.frame = NSRect(x: bounds.width - 26, y: (height - 20) / 2, width: 20, height: 20)
         content.frame = NSRect(x: 0, y: height, width: bounds.width, height: max(bounds.height - height, 0))
         content.subviews.first?.frame = content.bounds
     }
@@ -87,8 +83,8 @@ final class SplitPaneView: NSView {
         tracking = area
     }
 
-    override func mouseEntered(with event: NSEvent) { close.animator().alphaValue = 1 }
-    override func mouseExited(with event: NSEvent) { close.animator().alphaValue = 0 }
+    override func mouseEntered(with event: NSEvent) { Interaction.animate { close.animator().alphaValue = 1 } }
+    override func mouseExited(with event: NSEvent) { Interaction.animate { close.animator().alphaValue = 0 } }
 
     @objc private func closeClicked() { onClose?() }
 }

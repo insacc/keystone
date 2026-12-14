@@ -1,4 +1,5 @@
 import AppShell
+import DesignSystem
 import SwiftUI
 
 /// Library button, the space switcher slot (modules add bottom-bar sections), and the "+" menu.
@@ -10,14 +11,9 @@ struct SidebarBottomBar: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Button {
+            ChromeIconButton("books.vertical", label: "Library") {
                 registry.commands.perform("library.show")
-            } label: {
-                Image(systemName: "books.vertical").frame(width: 26, height: 24).contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
-            .help("Library")
-            .accessibilityLabel("Library")
             .disabled(registry.commands.command("library.show") == nil)
 
             Spacer(minLength: 0)
@@ -40,6 +36,8 @@ struct SidebarBottomBar: View {
             .menuStyle(.borderlessButton)
             .menuIndicator(.hidden)
             .fixedSize()
+            .frame(width: ChromeIconButton.defaultSize.width, height: ChromeIconButton.defaultSize.height)
+            .chromeHover()
             .help("New")
             .accessibilityLabel("New")
         }
