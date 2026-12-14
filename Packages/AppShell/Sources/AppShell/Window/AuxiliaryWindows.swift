@@ -51,7 +51,8 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate {
 /// the pane below. No sidebar, so no sidebar toggle in the title bar.
 @MainActor
 final class SettingsWindowController: NSWindowController {
-    static let size = NSSize(width: 640, height: 460)
+    /// Wide enough for every pane's toolbar tab (about a dozen) without an overflow menu.
+    static let size = NSSize(width: 980, height: 520)
     let tabs = NSTabViewController()
 
     init(registry: SettingsPaneRegistry) {
@@ -60,6 +61,7 @@ final class SettingsWindowController: NSWindowController {
             let content = NSHostingController(rootView: SettingsPaneView(pane: pane))
             content.sizingOptions = []
             content.view.frame = NSRect(origin: .zero, size: Self.size)
+            content.title = pane.title  // the window shows the selected pane's title
             let item = NSTabViewItem(viewController: content)
             item.label = pane.title
             item.image = NSImage(systemSymbolName: pane.icon, accessibilityDescription: pane.title)
