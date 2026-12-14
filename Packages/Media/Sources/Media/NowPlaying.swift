@@ -34,10 +34,17 @@ final class SystemNowPlaying: NowPlayingPublisher {
             MPNowPlayingInfoPropertyPlaybackRate: info.isPlaying ? 1.0 : 0.0,
         ]
         if let artwork {
-            values[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
+            values[MPMediaItemPropertyArtwork] = Self.artworkItem(artwork, size: artwork.size)
         }
         center.nowPlayingInfo = values
         center.playbackState = info.isPlaying ? .playing : .paused
+    }
+
+    /// MediaPlayer calls the artwork handler on its own background queue
+    /// (`MPNowPlayingInfoCenter`'s accessQueue). The closure must not inherit
+    /// `@MainActor` isolation, or Swift 6's runtime isolation check traps.
+    nonisolated private static func artworkItem(_ image: NSImage, size: CGSize) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: size) { @Sendable _ in image }
     }
 
     func setHandlers(play: @escaping () -> Bool, pause: @escaping () -> Bool, toggle: @escaping () -> Bool) {
