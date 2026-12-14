@@ -23,7 +23,8 @@ struct SpaceIcon: View {
     }
 }
 
-/// One icon per space in the sidebar's bottom bar; the active one highlighted.
+/// One icon per space in the sidebar's bottom bar. Like Arc, the active one is drawn
+/// in its colour at full strength; the others are dimmed. No box around it.
 struct SpaceSwitcher: View {
     let controller: SpacesController
     let edit: (Space) -> Void
@@ -46,10 +47,10 @@ struct SpaceSwitcher: View {
                 Button {
                     Task { await controller.switchTo(space.id) }
                 } label: {
-                    SpaceIcon(icon: space.icon, color: active ? color : .secondary)
+                    SpaceIcon(icon: space.icon, color: active ? color : .secondary, size: active ? 14 : 13)
                         .foregroundStyle(active ? color : .secondary)
+                        .opacity(active ? 1 : 0.55)
                         .frame(width: 24, height: 22)
-                        .background(RoundedRectangle(cornerRadius: 6).fill(active ? color.opacity(0.18) : .clear))
                         .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
