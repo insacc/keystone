@@ -26,7 +26,10 @@ public final class SidebarContainerView: NSView {
         outline.menuRegistry = shell.registry.sidebarItemMenu
 
         let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address,
-                                                           accessories: shell.registry.urlBarAccessories))
+                                                           accessories: shell.registry.urlBarAccessories,
+                                                           onToggleSidebar: { commands.perform("sidebar.toggle") }))
+        // The header's first row sits in the title bar beside the window buttons.
+        header.safeAreaRegions = []
         let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions))
         let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
                                                               actions: actions, onNewTab: newTab))
@@ -44,7 +47,7 @@ public final class SidebarContainerView: NSView {
         stack.orientation = .vertical
         stack.alignment = .width
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 6, left: 10, bottom: 8, right: 10)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 8, right: 10)
         stack.translatesAutoresizingMaskIntoConstraints = false
         for view in [header, grid, top, lower, bottom] {
             view.setContentHuggingPriority(.required, for: .vertical)
