@@ -48,3 +48,33 @@ import Testing
     #expect(Metrics.defaultWindowSize.width >= Metrics.minimumWindowSize.width)
     #expect(Metrics.defaultWindowSize.height >= Metrics.minimumWindowSize.height)
 }
+
+/// One wash ladder for every control: none < hover < active < pressed.
+@Test func washDeepensFromHoverToPress() {
+    let none = Interaction.washOpacity(hovered: false, pressed: false)
+    let hover = Interaction.washOpacity(hovered: true, pressed: false)
+    let active = Interaction.washOpacity(hovered: false, pressed: false, active: true)
+    let pressed = Interaction.washOpacity(hovered: true, pressed: true)
+    #expect(none == 0)
+    #expect(none < hover && hover < active && active < pressed)
+    // Disabled controls ignore the pointer but keep an active wash.
+    #expect(Interaction.washOpacity(hovered: true, pressed: true, enabled: false) == 0)
+    #expect(Interaction.washOpacity(hovered: true, pressed: false, active: true, enabled: false) == active)
+}
+
+/// The AppKit button follows the same ladder as the SwiftUI style.
+@MainActor
+@Test func appKitChromeButtonSharesTheWash() {
+    let button = ChromeButton(symbol: "xmark", label: "Close")
+    #expect(button.toolTip == "Close")
+    #expect(button.accessibilityLabel() == "Close")
+    #expect(button.image != nil)
+    #expect(button.washOpacity == 0)
+    button.setHovered(true)
+    #expect(button.washOpacity == Interaction.hoverOpacity)
+    button.isActive = true
+    #expect(button.washOpacity == Interaction.activeOpacity)
+    button.isEnabled = false
+    button.isActive = false
+    #expect(button.washOpacity == 0)
+}

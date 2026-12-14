@@ -1,14 +1,48 @@
 import AppKit
 import BrowserCore
+import DesignSystem
 import EngineKit
 import Observation
 
 /// Row background: rounded highlight for the active tab, a lighter one on hover.
 @MainActor
 final class SidebarRowView: NSTableRowView {
-    var isActive = false { didSet { if isActive != oldValue { needsDisplay = true } } }
+    var isActive = false {
+        didSet {
+            guard isActive != oldValue else { return }
+            needsDisplay = true
+            wash.set(opacity: washOpacity, appearance: effectiveAppearance, animated: false)
+        }
+    }
     var onHoverChange: ((Bool) -> Void)?
     private(set) var isHovered = false
+    /// The hover wash fades like every other control's (DesignSystem).
+    private let wash = InteractionWash(cornerRadius: Interaction.rowCornerRadius)
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        wantsLayer = true
+        layer?.insertSublayer(wash.layer, at: 0)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// The wash's current opacity (tests).
+    var washOpacity: Double { isActive ? 0 : Interaction.washOpacity(hovered: isHovered, pressed: false) }
+
+    override func layout() {
+        super.layout()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        wash.layer.frame = bounds.insetBy(dx: 0, dy: 1)
+        CATransaction.commit()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        wash.set(opacity: washOpacity, appearance: effectiveAppearance, animated: false)
+    }
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -23,34 +57,31 @@ final class SidebarRowView: NSTableRowView {
     func setHovered(_ hovered: Bool) {
         guard hovered != isHovered else { return }
         isHovered = hovered
-        needsDisplay = true
+        wash.set(opacity: washOpacity, appearance: effectiveAppearance)
         onHoverChange?(hovered)
     }
 
     override func drawSelection(in dirtyRect: NSRect) {}
 
-    /// Arc's active tab is a soft light card (white over the tinted sidebar); hover is a faint wash.
+    /// Arc's active tab is a soft light card (white over the tinted sidebar). Hover
+    /// is the shared wash layer, not drawn here.
     override func drawBackground(in dirtyRect: NSRect) {
-        guard isActive || isHovered else { return }
+        guard isActive else { return }
         let rect = bounds.insetBy(dx: 0, dy: 1)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
+        let radius = Interaction.rowCornerRadius
+        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
-        if isActive {
-            NSGraphicsContext.saveGraphicsState()
-            if !isDark {
-                let shadow = NSShadow()
-                shadow.shadowColor = NSColor.black.withAlphaComponent(0.12)
-                shadow.shadowOffset = NSSize(width: 0, height: -0.5)
-                shadow.shadowBlurRadius = 1.5
-                shadow.set()
-            }
-            (isDark ? NSColor.white.withAlphaComponent(0.14) : NSColor.white.withAlphaComponent(0.9)).setFill()
-            path.fill()
-            NSGraphicsContext.restoreGraphicsState()
-        } else {
-            NSColor.labelColor.withAlphaComponent(isDark ? 0.07 : 0.05).setFill()
-            path.fill()
+        NSGraphicsContext.saveGraphicsState()
+        if !isDark {
+            let shadow = NSShadow()
+            shadow.shadowColor = NSColor.black.withAlphaComponent(0.12)
+            shadow.shadowOffset = NSSize(width: 0, height: -0.5)
+            shadow.shadowBlurRadius = 1.5
+            shadow.set()
         }
+        (isDark ? NSColor.white.withAlphaComponent(0.14) : NSColor.white.withAlphaComponent(0.9)).setFill()
+        path.fill()
+        NSGraphicsContext.restoreGraphicsState()
     }
 }
 
@@ -61,9 +92,9 @@ final class ItemCellView: NSTableCellView {
 
     let icon = NSImageView()
     let title = NSTextField(labelWithString: "")
-    let speaker = HoverButton(symbol: "speaker.wave.2.fill", label: "Mute tab")
-    let backToPinned = HoverButton(symbol: "arrow.uturn.backward", label: "Back to pinned URL")
-    let close = HoverButton(symbol: "xmark", label: "Close tab")
+    let speaker = ChromeButton(symbol: "speaker.wave.2.fill", label: "Mute tab")
+    let backToPinned = ChromeButton(symbol: "arrow.uturn.backward", label: "Back to pinned URL")
+    let close = ChromeButton(symbol: "xmark", label: "Close tab")
     var onSpeaker: (() -> Void)?
     var onBackToPinned: (() -> Void)?
     var onClose: (() -> Void)?
@@ -87,6 +118,8 @@ final class ItemCellView: NSTableCellView {
         close.action = #selector(closeClicked)
         let stack = NSStackView(views: [icon, title, speaker, backToPinned, close])
         stack.orientation = .horizontal
+        // The title takes the slack, so the hover buttons sit at the trailing edge (Arc).
+        stack.distribution = .fill
         stack.spacing = 8
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 6)
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -160,7 +193,8 @@ final class ItemCellView: NSTableCellView {
 
     func setHovered(_ hovered: Bool) {
         isHovered = hovered
-        updateAccessories()
+        backToPinned.isHidden = !(showsBackToPinned && hovered)
+        Interaction.animate { close.animator().alphaValue = hovered ? 1 : 0 }
     }
 
     private func updateAccessories() {
@@ -217,9 +251,7 @@ final class DividerCellView: NSTableCellView {
     func setHovered(_ hovered: Bool) {
         lineToEdge.isActive = !hovered
         lineToClear.isActive = hovered
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            context.allowsImplicitAnimation = true
+        Interaction.animate {
             clear.animator().alphaValue = hovered ? 1 : 0
             layoutSubtreeIfNeeded()
         }
@@ -250,30 +282,6 @@ final class NewTabCellView: NSTableCellView {
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
             icon.widthAnchor.constraint(equalToConstant: 16),
         ])
-    }
-
-    @available(*, unavailable)
-    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
-}
-
-/// Small borderless symbol button.
-@MainActor
-final class HoverButton: NSButton {
-    var symbol: String {
-        didSet { image = NSImage(systemSymbolName: symbol, accessibilityDescription: toolTip) }
-    }
-
-    init(symbol: String, label: String) {
-        self.symbol = symbol
-        super.init(frame: .zero)
-        image = NSImage(systemSymbolName: symbol, accessibilityDescription: label)
-        imagePosition = .imageOnly
-        isBordered = false
-        toolTip = label
-        contentTintColor = .secondaryLabelColor
-        setButtonType(.momentaryChange)
-        widthAnchor.constraint(equalToConstant: 16).isActive = true
-        heightAnchor.constraint(equalToConstant: 16).isActive = true
     }
 
     @available(*, unavailable)

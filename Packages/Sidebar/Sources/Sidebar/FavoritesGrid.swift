@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -86,12 +87,10 @@ struct FavoriteTile: View {
 
     let favorite: Favorite
     let state: State
-    @SwiftUI.State private var hovered = false
 
     var body: some View {
-        // Arc shows the bare icon; a soft tile appears only when active or hovered.
-        RoundedRectangle(cornerRadius: 9)
-            .fill(Color.primary.opacity(state == .active ? 0.14 : (hovered ? 0.09 : 0)))
+        // Arc shows the bare icon; the shared wash appears only when active or hovered.
+        Color.clear
             .aspectRatio(1, contentMode: .fit)
             .overlay(icon)
             .overlay(alignment: .bottom) {
@@ -99,7 +98,7 @@ struct FavoriteTile: View {
                     Circle().fill(Color.primary.opacity(0.6)).frame(width: 4, height: 4).padding(.bottom, 4)
                 }
             }
-            .onHover { hovered = $0 }
+            .chromeHover(isActive: state == .active, cornerRadius: Interaction.rowCornerRadius)
             .help(favorite.title)
             .accessibilityLabel(favorite.title)
             .accessibilityAddTraits(.isButton)

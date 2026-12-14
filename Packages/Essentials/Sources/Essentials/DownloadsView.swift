@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import SwiftUI
 
 /// The sidebar's bottom-bar downloads button: a progress ring while downloads
@@ -24,9 +25,8 @@ struct DownloadsButton: View {
                 }
                 .frame(width: 18, height: 18)
                 .frame(width: 28, height: 28)
-                .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(.chrome)
             .help("Downloads")
             .accessibilityLabel("Downloads")
             .popover(isPresented: $showing, arrowEdge: .top) { DownloadsList(model: model) }
@@ -107,18 +107,17 @@ private struct DownloadRow: View {
     @ViewBuilder private var actions: some View {
         switch record.status {
         case .inProgress, .paused:
-            Button { model.cancel(record) } label: { Image(systemName: "xmark.circle.fill") }
-                .buttonStyle(.borderless)
-                .help("Cancel")
+            rowAction("xmark.circle.fill", "Cancel") { model.cancel(record) }
         case .canceled, .interrupted:
-            Button { model.retry(record) } label: { Image(systemName: "arrow.clockwise.circle.fill") }
-                .buttonStyle(.borderless)
-                .help("Retry")
+            rowAction("arrow.clockwise.circle.fill", "Retry") { model.retry(record) }
         case .complete:
-            Button { model.showInFinder(record) } label: { Image(systemName: "magnifyingglass.circle.fill") }
-                .buttonStyle(.borderless)
-                .help("Show in Finder")
+            rowAction("magnifyingglass.circle.fill", "Show in Finder") { model.showInFinder(record) }
         }
+    }
+
+    private func rowAction(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        ChromeIconButton(symbol, label: label, size: CGSize(width: 22, height: 22), pointSize: 13, action: action)
+            .foregroundStyle(.secondary)
     }
 
     private var icon: NSImage {

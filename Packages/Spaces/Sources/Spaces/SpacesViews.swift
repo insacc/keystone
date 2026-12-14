@@ -51,9 +51,8 @@ struct SpaceSwitcher: View {
                         .foregroundStyle(active ? color : .secondary)
                         .opacity(active ? 1 : 0.55)
                         .frame(width: 24, height: 22)
-                        .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.chrome)
                 .help(space.name)
                 .accessibilityLabel(space.name)
                 .accessibilityAddTraits(active ? .isSelected : [])
@@ -114,10 +113,8 @@ struct SpaceSheet: View {
                 ForEach(Self.suggestedIcons, id: \.self) { symbol in
                     Button { draft.icon = symbol } label: {
                         Image(systemName: symbol).frame(width: 22, height: 22)
-                            .background(RoundedRectangle(cornerRadius: 5)
-                                .fill(draft.icon == symbol ? Color.accentColor.opacity(0.25) : .clear))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.chrome(active: draft.icon == symbol))
                     .accessibilityLabel(symbol)
                 }
             }

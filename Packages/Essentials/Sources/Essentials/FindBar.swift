@@ -1,4 +1,5 @@
 import AppShell
+import DesignSystem
 import EngineKit
 import SwiftUI
 
@@ -61,6 +62,7 @@ final class FindModel {
 
 struct FindBarView: View {
     static let size = CGSize(width: 360, height: 40)
+    static let buttonSize = CGSize(width: 22, height: 22)
 
     @Bindable var model: FindModel
     @FocusState private var focused: Bool
@@ -86,15 +88,13 @@ struct FindBarView: View {
                 .toggleStyle(.button)
                 .controlSize(.small)
                 .help("Match Case")
-            Button { Task { await model.previous() } } label: { Image(systemName: "chevron.up") }
-                .buttonStyle(.borderless)
-                .help("Previous (⇧↩)")
-            Button { Task { await model.next() } } label: { Image(systemName: "chevron.down") }
-                .buttonStyle(.borderless)
-                .help("Next (↩)")
-            Button { model.close() } label: { Image(systemName: "xmark") }
-                .buttonStyle(.borderless)
-                .help("Close (Esc)")
+            ChromeIconButton("chevron.up", label: "Previous (⇧↩)", size: Self.buttonSize, pointSize: 11) {
+                Task { await model.previous() }
+            }
+            ChromeIconButton("chevron.down", label: "Next (↩)", size: Self.buttonSize, pointSize: 11) {
+                Task { await model.next() }
+            }
+            ChromeIconButton("xmark", label: "Close (Esc)", size: Self.buttonSize, pointSize: 11) { model.close() }
         }
         .padding(.horizontal, 10)
         .frame(width: Self.size.width, height: Self.size.height)

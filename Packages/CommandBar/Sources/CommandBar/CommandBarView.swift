@@ -123,8 +123,11 @@ private struct ResultRow: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 6)
-        // The active space's theme accent (system accent without a theme).
-        .background(RoundedRectangle(cornerRadius: 8).fill(isSelected ? Color(nsColor: Palette.accent).opacity(0.22) : .clear))
+        // The selection follows the pointer, so it is the row's hover: the active
+        // space's accent, with the shared row radius and timing.
+        .background(RoundedRectangle(cornerRadius: Interaction.rowCornerRadius)
+            .fill(isSelected ? Color(nsColor: Palette.accent).opacity(0.22) : .clear))
+        .animation(Interaction.animation, value: isSelected)
         .padding(.horizontal, 6)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
