@@ -42,17 +42,19 @@ final class SpacesComponents {
         registry.keepAlive(self)
         self.registry = registry
         let controller = controller
+        // Handlers hold the feature weakly; the view builders capture only them.
+        let edit: (Space) -> Void = { [weak self] space in self?.showSheet(editing: space) }
+        let delete: (Space) -> Void = { [weak self] space in self?.confirmDelete(space) }
+        let deleteProfile: (Profile) -> Bool = { [weak self] profile in
+            self?.confirm("Delete the profile \u{201C}\(profile.name)\u{201D}?",
+                          "Its cookies, logins, history storage and site data are removed. This cannot be undone.",
+                          "Delete") ?? false
+        }
         registry.sidebarSections.register(SidebarSection(id: "spaces.switcher", placement: .bottomBar, order: 50) {
-            SpaceSwitcher(controller: controller,
-                          edit: { [weak self] space in self?.showSheet(editing: space) },
-                          delete: { [weak self] space in self?.confirmDelete(space) })
+            SpaceSwitcher(controller: controller, edit: edit, delete: delete)
         })
         registry.settingsPanes.register(SettingsPane(id: "profiles", title: "Profiles", icon: "person.2", order: 30) {
-            ProfilesSettingsView(controller: controller) { [weak self] profile in
-                self?.confirm("Delete the profile \u{201C}\(profile.name)\u{201D}?",
-                              "Its cookies, logins, history storage and site data are removed. This cannot be undone.",
-                              "Delete") ?? false
-            }
+            ProfilesSettingsView(controller: controller, confirmDelete: deleteProfile)
         })
         registerCommands(in: registry)
         refreshSpaceCommands()
