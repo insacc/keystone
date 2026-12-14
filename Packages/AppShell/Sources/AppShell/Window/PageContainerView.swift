@@ -55,6 +55,14 @@ final class PageContainerView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    /// Layer colours are resolved once; re-resolve them when light/dark changes.
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            shadowView.layer?.backgroundColor = Palette.contentBackground.cgColor
+        }
+    }
+
     /// The page's frame inside this view.
     var pageFrame: NSRect { bounds.insetBy(dx: Self.inset, dy: Self.inset) }
 
@@ -179,6 +187,13 @@ final class CrashedPageView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = Palette.contentBackground.cgColor
+        }
+    }
 
     @objc private func reload() { onReload?() }
 }

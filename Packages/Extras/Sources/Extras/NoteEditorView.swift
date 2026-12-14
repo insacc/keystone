@@ -57,6 +57,15 @@ final class NoteEditorView: NSView, NSTextViewDelegate {
         scroll.frame = bounds
     }
 
+    /// Layer colours are resolved once; re-resolve them when light/dark changes,
+    /// or the old colour shows around the text (the scroller's gutter).
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        effectiveAppearance.performAsCurrentDrawingAppearance {
+            layer?.backgroundColor = NSColor.textBackgroundColor.cgColor
+        }
+    }
+
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
         if window == nil {
