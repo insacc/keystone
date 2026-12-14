@@ -98,9 +98,21 @@ struct UITour {
         ]
     }
 
+    /// `KEYSTONE_UI_TOUR_STEPS=sidebar,note` runs only those steps.
+    private var selectedSteps: [(Int, Step)] {
+        let only = ProcessInfo.processInfo.environment["KEYSTONE_UI_TOUR_STEPS"]?
+            .split(separator: ",").map(String.init)
+        return steps.enumerated().filter { only?.contains($0.element.name) ?? true }.map { ($0.offset, $0.element) }
+    }
+
     func run() async {
         let main = shell.windowController?.window
-        for (index, step) in steps.enumerated() {
+        // `KEYSTONE_UI_TOUR_OPEN=<url>` opens a tab first (e.g. to set up a relaunch).
+        if let open = ProcessInfo.processInfo.environment["KEYSTONE_UI_TOUR_OPEN"], let url = URL(string: open) {
+            await shell.tabManager.openTab(url)
+            try? await Task.sleep(for: .seconds(4))
+        }
+        for (index, step) in selectedSteps {
             let name = String(format: "%02d-%@", index + 1, step.name)
             await step.enter(shell)
             try? await Task.sleep(for: .seconds(step.settle))

@@ -5,6 +5,10 @@
 #
 #   scripts/ui-tour.sh [output-folder]     # default: build/ui-tour
 #
+#   KEYSTONE_UI_TOUR_STEPS=sidebar,note    only these steps (names in UITour.swift)
+#   KEYSTONE_UI_TOUR_DATA=<folder>         keep the profile there between runs
+#                                          (a second run starts as a relaunch)
+#
 # Build first (`make build`). Keystone never activates itself during the tour,
 # so keyboard focus stays where it is; its window does appear on screen.
 set -euo pipefail
@@ -12,7 +16,9 @@ cd "$(dirname "$0")/.."
 
 APP=build/DerivedData/Build/Products/Debug/Keystone.app
 OUT=${1:-build/ui-tour}
-DATA=$(mktemp -d -t keystone-ui-tour)
+KEEP_DATA=${KEYSTONE_UI_TOUR_DATA:-}
+DATA=${KEEP_DATA:-$(mktemp -d -t keystone-ui-tour)}
+mkdir -p "$DATA"
 rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
@@ -40,7 +46,8 @@ if [[ -f "$OUT/finished" ]]; then
 else
     kill $PID 2>/dev/null || true
     echo "tour did not finish (see $OUT/app.log)" >&2
-    rm -rf "$DATA"
+    [[ -z "$KEEP_DATA" ]] && rm -rf "$DATA"
     exit 1
 fi
-rm -rf "$DATA"
+[[ -z "$KEEP_DATA" ]] && rm -rf "$DATA"
+exit 0
