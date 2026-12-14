@@ -58,6 +58,7 @@ public final class SidebarContainerView: NSView {
             stack.topAnchor.constraint(equalTo: topAnchor),
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
+        Self.stretchSections(of: stack)
         setAccessibilityIdentifier("sidebar-content")
         favorites.start(shell.tabManager.store)
         startObserving()
@@ -65,6 +66,25 @@ public final class SidebarContainerView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Every section spans the sidebar. Without this a SwiftUI section keeps its
+    /// ideal width and hugs the trailing edge (Favorites collapse to letters).
+    private static func stretchSections(of stack: NSStackView) {
+        let horizontalInsets = stack.edgeInsets.left + stack.edgeInsets.right
+        for view in stack.arrangedSubviews {
+            // NSHostingView's default also adds required min/max size constraints;
+            // a SwiftUI max width would then cap the whole sidebar.
+            (view as? NSHostingView<SidebarHeader>)?.sizingOptions = [.intrinsicContentSize]
+            (view as? NSHostingView<FavoritesGrid>)?.sizingOptions = [.intrinsicContentSize]
+            (view as? NSHostingView<SidebarBottomBar>)?.sizingOptions = [.intrinsicContentSize]
+            (view as? NSHostingView<SectionsView>)?.sizingOptions = [.intrinsicContentSize]
+            view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -horizontalInsets).isActive = true
+            // Their own ideal widths must stay weaker than the split view's holding
+            // priority (260), or they pull the sidebar to their size.
+            view.setContentHuggingPriority(.init(200), for: .horizontal)
+            view.setContentCompressionResistancePriority(.init(200), for: .horizontal)
+        }
+    }
 
     /// Keeps the outline in step with TabManager (contents, selection, tab states).
     private func startObserving() {

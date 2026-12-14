@@ -23,6 +23,25 @@ import Testing
     #expect(URLField.displayText(for: nil) == "")
 }
 
+/// The window must not focus the URL field on its own: it would stay in editing
+/// mode and show the full URL (or nothing) instead of the domain.
+@MainActor
+@Test func urlFieldTakesFocusOnlyWhenAsked() {
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled],
+                          backing: .buffered, defer: false)
+    let field = URLField()
+    window.contentView?.addSubview(field)
+    #expect(!field.acceptsFirstResponder)
+    window.makeFirstResponder(field)
+    #expect(!field.isEditing)
+    #expect(window.firstResponder !== field && window.firstResponder !== field.currentEditor())
+    field.currentURL = URL(string: "https://news.ycombinator.com/item?id=1")
+    #expect(field.stringValue == "news.ycombinator.com")
+    field.beginEditing(newTab: false)
+    #expect(field.isEditing)
+    #expect(field.stringValue == "https://news.ycombinator.com/item?id=1")
+}
+
 @Test func favoritesMatchTabsBySite() {
     let favorite = Favorite(url: "https://www.github.com/", title: "GitHub", sortKey: "a")
     #expect(FavoriteMatching.matches(favorite, url: URL(string: "https://github.com/insacc")))

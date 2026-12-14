@@ -116,15 +116,28 @@ final class URLField: NSTextField, NSTextFieldDelegate {
         textColor = .secondaryLabelColor
     }
 
+    /// Focus only on request (a click, ⌘L): otherwise the window makes this field
+    /// its first responder when it opens, and it shows the full URL instead of the domain.
+    private var focusRequested = false
+
+    override var acceptsFirstResponder: Bool { focusRequested }
+
+    override func mouseDown(with event: NSEvent) {
+        focusRequested = true
+        super.mouseDown(with: event)
+    }
+
     /// Takes focus with the full URL selected (or empty for a new tab).
     func beginEditing(newTab: Bool) {
         opensNewTab = newTab
+        focusRequested = true
         window?.makeFirstResponder(self)
         stringValue = newTab ? "" : (currentURL?.absoluteString ?? "")
         currentEditor()?.selectAll(nil)
     }
 
     override func becomeFirstResponder() -> Bool {
+        guard focusRequested else { return false }
         let accepted = super.becomeFirstResponder()
         if accepted {
             isEditing = true
@@ -158,6 +171,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
 
     private func finishEditing() {
         isEditing = false
+        focusRequested = false
         opensNewTab = false
         address?.opensNewTab = false
         window?.makeFirstResponder(nil)
