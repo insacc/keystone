@@ -30,6 +30,15 @@ private struct SampleFeature: KeystoneFeature {
     #expect(window.titlebarAppearsTransparent)
 }
 
+/// Sidebar and page frame share one themed surface: no line between them.
+@MainActor
+@Test func sidebarAndPageShareOneSurface() {
+    let controller = MainWindowController()
+    #expect(controller.root.splitView is ChromeSplitView)
+    #expect(controller.root.splitView.dividerColor == .clear)
+    #expect(controller.root.page.subviews.first is NSVisualEffectView)
+}
+
 @MainActor
 @Test func mainWindowOpensAtDefaultSizeAndDoesNotCollapse() throws {
     let controller = MainWindowController()

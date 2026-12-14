@@ -48,8 +48,14 @@ final class PageContainerView: NSView {
         clip.layer?.borderWidth = 1
         clip.setAccessibilityIdentifier("page")
         crashView.isHidden = true
-        // The window around the page follows the space's theme (Phase 13).
-        for view in [ThemedBackgroundView(frame: bounds), shadowView, clip] { addSubview(view) }
+        // The frame around the page is the sidebar's surface: the same translucent
+        // material under the space's theme, so sidebar and frame read as one (Arc).
+        let material = NSVisualEffectView(frame: bounds)
+        material.material = .sidebar
+        material.blendingMode = .behindWindow
+        material.state = .followsWindowActiveState
+        material.autoresizingMask = [.width, .height]
+        for view in [material, ThemedBackgroundView(frame: bounds), shadowView, clip] { addSubview(view) }
         clip.addSubview(crashView)
         updateColors()
     }

@@ -176,6 +176,26 @@ import Testing
     #expect(try await store.spaces().count == spaces.count)
 }
 
+/// A space that already exists without a colour (the first "Home") takes the
+/// imported space's colour; one that has a colour keeps it.
+@MainActor
+@Test func mergedSpacesWithoutAColourTakeTheImportedOne() async throws {
+    let store = try BrowserStore.inMemory()
+    // The store starts with a "Home" space, as on first run.
+    let home = try #require(try await store.spaces().first { $0.name == "Home" })
+    let work = try await store.createSpace(name: "Work", icon: nil)
+    try await store.setSetting(ImportWriter.spaceColorsKey, to: [work.id.rawValue: "#111111"])
+    let plan = BrowserImport(kind: .arc, spaces: [
+        ImportedSpace(id: "a", name: "home", colorHex: "#8B5CF6"),
+        ImportedSpace(id: "b", name: "Work", colorHex: "#2563EB"),
+    ])
+    let summary = try await ImportWriter(store: store).write(plan, choices: ImportChoices.all(plan))
+    #expect(summary.spacesMerged == 2)
+    let colors = try await store.setting(ImportWriter.spaceColorsKey, as: [String: String].self)
+    #expect(colors?[home.id.rawValue] == "#8B5CF6")
+    #expect(colors?[work.id.rawValue] == "#111111")
+}
+
 @MainActor
 @Test func choicesLeaveOutWhatIsUnchecked() async throws {
     let store = try BrowserStore.inMemory()
