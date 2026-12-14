@@ -43,13 +43,16 @@ public final class SidebarContainerView: NSView {
         scroll.autohidesScrollers = true
         scroll.automaticallyAdjustsContentInsets = false
 
-        let stack = NSStackView(views: [header, grid, top, scroll, lower, bottom])
+        let spaceTitle = NSHostingView(rootView: SpaceTitle(tabs: shell.tabManager))
+
+        let stack = NSStackView(views: [header, grid, top, spaceTitle, scroll, lower, bottom])
         stack.orientation = .vertical
         stack.alignment = .width
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 8, right: 10)
         stack.translatesAutoresizingMaskIntoConstraints = false
-        for view in [header, grid, top, lower, bottom] {
+        stack.setCustomSpacing(2, after: spaceTitle)
+        for view in [header, grid, top, spaceTitle, lower, bottom] {
             view.setContentHuggingPriority(.required, for: .vertical)
             view.setContentCompressionResistancePriority(.required, for: .vertical)
         }
@@ -81,6 +84,7 @@ public final class SidebarContainerView: NSView {
             (view as? NSHostingView<FavoritesGrid>)?.sizingOptions = [.intrinsicContentSize]
             (view as? NSHostingView<SidebarBottomBar>)?.sizingOptions = [.intrinsicContentSize]
             (view as? NSHostingView<SectionsView>)?.sizingOptions = [.intrinsicContentSize]
+            (view as? NSHostingView<SpaceTitle>)?.sizingOptions = [.intrinsicContentSize]
             view.widthAnchor.constraint(equalTo: stack.widthAnchor, constant: -horizontalInsets).isActive = true
             // Their own ideal widths must stay weaker than the split view's holding
             // priority (260), or they pull the sidebar to their size.
