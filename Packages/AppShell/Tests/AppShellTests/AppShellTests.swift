@@ -63,6 +63,28 @@ private struct SampleFeature: KeystoneFeature {
     }
 }
 
+/// Double-clicking the top bar follows the system setting; unset means Zoom.
+@Test func titleBarDoubleClickFollowsSystemSetting() {
+    #expect(TitleBarDoubleClickAction.from(preference: nil, legacyMinimize: false) == .zoom)
+    #expect(TitleBarDoubleClickAction.from(preference: "Maximize", legacyMinimize: false) == .zoom)
+    #expect(TitleBarDoubleClickAction.from(preference: "Fill", legacyMinimize: false) == .zoom)
+    #expect(TitleBarDoubleClickAction.from(preference: "Minimize", legacyMinimize: false) == .minimize)
+    #expect(TitleBarDoubleClickAction.from(preference: "None", legacyMinimize: true) == .none)
+    #expect(TitleBarDoubleClickAction.from(preference: nil, legacyMinimize: true) == .minimize)
+}
+
+/// The margin above the page card is a title-bar strip, above everything else.
+@MainActor
+@Test func pageTopMarginIsATitleBarStrip() {
+    let page = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    page.layoutSubtreeIfNeeded()
+    #expect(page.topBar.mouseDownCanMoveWindow)
+    #expect(page.topBar.frame == NSRect(x: 0, y: 600 - PageContainerView.inset,
+                                        width: 800, height: PageContainerView.inset))
+    #expect(!page.topBar.frame.intersects(page.pageFrame))
+    #expect(page.hitTest(NSPoint(x: 400, y: 596)) === page.topBar)
+}
+
 /// Sidebar and page frame share one themed surface: no line between them.
 @MainActor
 @Test func sidebarAndPageShareOneSurface() {
