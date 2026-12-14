@@ -112,6 +112,9 @@ struct UITour {
             await shell.tabManager.openTab(url)
             try? await Task.sleep(for: .seconds(4))
         }
+        // An empty start opens the command bar; the steps start from a clear window.
+        try? await Task.sleep(for: .seconds(1))
+        await Self.closePanels(shell)
         for (index, step) in selectedSteps {
             let name = String(format: "%02d-%@", index + 1, step.name)
             await step.enter(shell)

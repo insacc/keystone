@@ -18,7 +18,7 @@ final class NoteEditorView: NSView, NSTextViewDelegate {
     init(noteID: SidebarItemID, content: NoteContent, save: @escaping (NoteContent) -> Void) {
         self.noteID = noteID
         self.save = save
-        let textView = NSTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
+        let textView = NoteTextView(frame: NSRect(x: 0, y: 0, width: 600, height: 400))
         self.textView = textView
         super.init(frame: .zero)
         wantsLayer = true
@@ -32,14 +32,15 @@ final class NoteEditorView: NSView, NSTextViewDelegate {
         textView.isAutomaticQuoteSubstitutionEnabled = true
         textView.importsGraphics = false
         textView.allowsImageEditing = false
-        textView.font = .systemFont(ofSize: 15)
-        textView.textContainerInset = NSSize(width: 48, height: 36)
+        textView.font = NoteTextView.bodyFont
+        textView.textContainerInset = NoteTextView.inset
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
         textView.textContainer?.widthTracksTextView = true
-        textView.typingAttributes[.font] = NSFont.systemFont(ofSize: 15)
         textView.textStorage?.setAttributedString(content.attributed)
+        // A new note starts with its title line, like Arc's notes.
+        textView.typingAttributes[.font] = textView.string.isEmpty ? NoteTextView.titleFont : NoteTextView.bodyFont
         textView.delegate = self
         textView.setAccessibilityLabel("Note")
         scroll.documentView = textView
@@ -75,6 +76,16 @@ final class NoteEditorView: NSView, NSTextViewDelegate {
         }
     }
 
+    /// Return at the end of the title line continues in body text.
+    func textView(_ textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.insertNewline(_:)),
+              let font = textView.typingAttributes[.font] as? NSFont,
+              font.pointSize == NoteTextView.titleFont.pointSize else { return false }
+        textView.insertNewline(nil)
+        textView.typingAttributes[.font] = NoteTextView.bodyFont
+        return true
+    }
+
     func textDidChange(_ notification: Notification) {
         isDirty = true
         pending?.cancel()
@@ -105,7 +116,7 @@ final class NoteEditorView: NSView, NSTextViewDelegate {
         // The selection's first character decides whether the trait goes on or off.
         let selectedFont = range.length > 0 ? textView.textStorage?.attribute(.font, at: range.location, effectiveRange: nil)
             as? NSFont : nil
-        let current = selectedFont ?? textView.typingAttributes[.font] as? NSFont ?? .systemFont(ofSize: 15)
+        let current = selectedFont ?? textView.typingAttributes[.font] as? NSFont ?? NoteTextView.bodyFont
         let hasTrait = manager.traits(of: current).contains(trait)
         func convert(_ font: NSFont) -> NSFont {
             hasTrait ? manager.convert(font, toNotHaveTrait: trait) : manager.convert(font, toHaveTrait: trait)
@@ -123,5 +134,35 @@ final class NoteEditorView: NSView, NSTextViewDelegate {
 
     func toggleUnderline() {
         textView.underline(nil)
+    }
+}
+
+/// The note's text view: a large title line, then body text; an empty note shows
+/// a placeholder title and hint instead of a bare caret.
+@MainActor
+final class NoteTextView: NSTextView {
+    static let titleFont = NSFont.systemFont(ofSize: 28, weight: .bold)
+    static let bodyFont = NSFont.systemFont(ofSize: 15)
+    static let inset = NSSize(width: 56, height: 44)
+
+    override func draw(_ dirtyRect: NSRect) {
+        super.draw(dirtyRect)
+        guard string.isEmpty else { return }
+        let origin = NSPoint(x: textContainerInset.width + (textContainer?.lineFragmentPadding ?? 0),
+                             y: textContainerInset.height)
+        let title = NSAttributedString(string: "Untitled", attributes: [
+            .font: Self.titleFont, .foregroundColor: NSColor.placeholderTextColor,
+        ])
+        title.draw(at: origin)
+        let hint = NSAttributedString(string: "Write anything. Notes save as you type.", attributes: [
+            .font: Self.bodyFont, .foregroundColor: NSColor.placeholderTextColor,
+        ])
+        hint.draw(at: NSPoint(x: origin.x, y: origin.y + title.size().height + 10))
+    }
+
+    override func didChangeText() {
+        super.didChangeText()
+        // The placeholder comes and goes with the first character.
+        if string.count <= 1 { needsDisplay = true }
     }
 }
