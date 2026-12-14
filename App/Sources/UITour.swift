@@ -71,12 +71,18 @@ struct UITour {
             Step(name: "command-bar", enter: { $0.registry.commands.perform("tab.new") }, leave: Self.closePanels),
             Step(name: "sidebar-hidden", enter: { $0.registry.commands.perform("sidebar.toggle") },
                  leave: { $0.registry.commands.perform("sidebar.toggle") }),
-            Step(name: "split-view", settle: 4, enter: { $0.registry.commands.perform("split.withRecent") },
-                 leave: { $0.registry.commands.perform("split.separate") }),
+            Step(name: "split-view", settle: 5, enter: { shell in
+                // Split view pairs the active tab with the previous one: visit a Today tab first.
+                let pinned = shell.tabManager.activeItemID
+                if let today = shell.tabManager.contents.today.first(where: { $0.item.kind == .tab }) {
+                    await shell.tabManager.activate(today.id)
+                    try? await Task.sleep(for: .seconds(2))
+                }
+                if let pinned { await shell.tabManager.activate(pinned) }
+                shell.registry.commands.perform("split.withRecent")
+            }, leave: { $0.registry.commands.perform("split.separate") }),
             Step(name: "find", enter: { $0.registry.commands.perform("find.show") }, leave: Self.closePanels),
             Step(name: "space-work", settle: 5) { $0.registry.commands.perform("space.next") },
-            Step(name: "space-switcher", enter: { $0.registry.commands.perform("spaces.switcher") },
-                 leave: Self.closePanels),
             Step(name: "space-home", settle: 3) { $0.registry.commands.perform("space.previous") },
             Step(name: "note", settle: 2) { $0.registry.commands.perform("note.new") },
             Step(name: "library", enter: { $0.registry.commands.perform("library.show") }, leave: Self.closeOtherWindows),
@@ -102,6 +108,10 @@ struct UITour {
             // The main window first, then whatever the step opened.
             let ordered = windows.filter { $0 === main } + windows.filter { $0 !== main }
             let numbers = ordered.map { String($0.windowNumber) }.joined(separator: " ")
+            for window in NSApp.windows {
+                print("tour \(name): \(type(of: window)) '\(window.title)' #\(window.windowNumber)",
+                      "visible=\(window.isVisible) frame=\(window.frame)")
+            }
             write(numbers, to: "\(name).ready")
             await waitForFile("\(name).done")
             await step.leave(shell)
