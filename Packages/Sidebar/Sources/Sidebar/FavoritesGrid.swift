@@ -2,6 +2,7 @@ import AppKit
 import AppShell
 import BrowserCore
 import DesignSystem
+import EngineKit
 import Observation
 import SwiftUI
 import UniformTypeIdentifiers
@@ -46,7 +47,8 @@ struct FavoritesGrid: View {
             } else {
                 LazyVGrid(columns: columns, spacing: 6) {
                     ForEach(model.favorites, id: \.id) { favorite in
-                        FavoriteTile(favorite: favorite, state: tileState(favorite))
+                        FavoriteTile(favorite: favorite, state: tileState(favorite),
+                                     liveIcon: liveTabState(favorite)?.favicon)
                             .onTapGesture { Task { await actions.openFavorite(favorite) } }
                             .contextMenu {
                                 Button("Remove from Favorites") {
@@ -63,6 +65,9 @@ struct FavoritesGrid: View {
         .animation(.spring(duration: 0.15), value: model.favorites.map(\.id))
         .animation(.spring(duration: 0.15), value: isTargeted)
         .onDrop(of: [.url], isTargeted: $isTargeted) { providers in accept(providers, before: nil) }
+        .onChange(of: liveFaviconURLs, initial: true) { _, icons in
+            Task { await actions.rememberFavicons(icons, of: model.favorites) }
+        }
         .accessibilityIdentifier("favorites")
     }
 
@@ -70,6 +75,24 @@ struct FavoritesGrid: View {
         if FavoriteMatching.matches(favorite, url: tabs.activeTab?.state.url) { return .active }
         let loaded = tabs.tabStates.values.contains { !$0.isUnloaded && FavoriteMatching.matches(favorite, url: $0.url) }
         return loaded ? .loaded : .idle
+    }
+
+    /// The favicon of a tab showing this favorite's site: the active tab first, else any tab.
+    private func liveTabState(_ favorite: Favorite) -> TabState? {
+        if let active = tabs.activeTab?.state, FavoriteMatching.matches(favorite, url: active.url),
+           active.faviconData != nil { return active }
+        return tabs.tabStates.values.first { $0.faviconData != nil && FavoriteMatching.matches(favorite, url: $0.url) }
+    }
+
+    /// Web favicon URLs that open tabs report for each favorite, to save onto the favorite.
+    private var liveFaviconURLs: [FavoriteID: String] {
+        var icons: [FavoriteID: String] = [:]
+        for favorite in model.favorites {
+            guard let icon = liveTabState(favorite)?.faviconURL,
+                  ["http", "https"].contains(icon.scheme?.lowercased() ?? "") else { continue }
+            icons[favorite.id] = icon.absoluteString
+        }
+        return icons
     }
 
     private func accept(_ providers: [NSItemProvider], before: FavoriteID?) -> Bool {
@@ -87,6 +110,8 @@ struct FavoriteTile: View {
 
     let favorite: Favorite
     let state: State
+    /// The favicon of an open tab on this site, when it has one.
+    let liveIcon: NSImage?
 
     var body: some View {
         // Arc's Favorites sit on visible cards: always there, lighter on hover, brightest when active.
@@ -105,12 +130,34 @@ struct FavoriteTile: View {
     }
 
     @ViewBuilder private var icon: some View {
-        if let image = FaviconCache.shared.image(for: favorite.faviconURL, page: favorite.url) {
+        if let image = liveIcon ?? FaviconCache.shared.image(for: favorite.faviconURL, page: favorite.url) {
             Image(nsImage: image).resizable().frame(width: 20, height: 20)
+        } else if let monogram = Self.monogram(title: favorite.title, url: favorite.url) {
+            Text(monogram)
+                .font(.system(size: 15, weight: .semibold))
+                .foregroundStyle(.secondary)
         } else {
-            Text(String(favorite.title.prefix(1)).uppercased())
+            Image(systemName: "globe")
                 .font(.system(size: 15, weight: .semibold))
                 .foregroundStyle(.secondary)
         }
+    }
+
+    /// The first letter or digit of the title, past an unread-count badge such as `(8) ` and never
+    /// punctuation, else the first letter of the site's host, uppercased; nil when there is neither.
+    nonisolated static func monogram(title: String, url: String) -> String? {
+        let alphanumerics = CharacterSet.letters.union(.decimalDigits)
+        func isAlphanumeric(_ character: Character) -> Bool {
+            character.unicodeScalars.allSatisfy { alphanumerics.contains($0) }
+        }
+        let unbadged = title.replacingOccurrences(of: #"^\s*[(\[]\d+\+?[)\]]\s*"#, with: "",
+                                                  options: .regularExpression)
+        if let character = unbadged.first(where: isAlphanumeric) ?? title.first(where: isAlphanumeric) {
+            return String(character).uppercased()
+        }
+        let hostLetter = FavoriteMatching.host(url)?.first { character in
+            character.unicodeScalars.allSatisfy { CharacterSet.letters.contains($0) }
+        }
+        return hostLetter.map { String($0).uppercased() }
     }
 }
