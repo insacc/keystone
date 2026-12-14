@@ -45,11 +45,13 @@ final class PageContainerView: NSView {
         clip.wantsLayer = true
         clip.layer?.cornerRadius = Self.cornerRadius
         clip.layer?.masksToBounds = true
+        clip.layer?.borderWidth = 1
         clip.setAccessibilityIdentifier("page")
         crashView.isHidden = true
         // The window around the page follows the space's theme (Phase 13).
         for view in [ThemedBackgroundView(frame: bounds), shadowView, clip] { addSubview(view) }
         clip.addSubview(crashView)
+        updateColors()
     }
 
     @available(*, unavailable)
@@ -58,8 +60,16 @@ final class PageContainerView: NSView {
     /// Layer colours are resolved once; re-resolve them when light/dark changes.
     override func viewDidChangeEffectiveAppearance() {
         super.viewDidChangeEffectiveAppearance()
+        updateColors()
+    }
+
+    /// A hairline edge keeps the card visible when the page is as dark as the frame.
+    private func updateColors() {
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         effectiveAppearance.performAsCurrentDrawingAppearance {
             shadowView.layer?.backgroundColor = Palette.contentBackground.cgColor
+            clip.layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.1)
+                                              : NSColor.black.withAlphaComponent(0.08)).cgColor
         }
     }
 

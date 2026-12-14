@@ -50,6 +50,23 @@ private struct Harness {
     #expect(NoteContent.decode(nil) == .empty)
 }
 
+/// A new note starts on a large title line; Return continues in body text.
+@MainActor
+@Test func newNoteStartsWithATitleLine() {
+    let editor = NoteEditorView(noteID: SidebarItemID(), content: .empty) { _ in }
+    let text = editor.textView
+    #expect(text is NoteTextView)
+    #expect((text.typingAttributes[.font] as? NSFont)?.pointSize == NoteTextView.titleFont.pointSize)
+    text.insertText("Groceries", replacementRange: text.selectedRange())
+    #expect(editor.textView(text, doCommandBy: #selector(NSResponder.insertNewline(_:))))
+    #expect((text.typingAttributes[.font] as? NSFont)?.pointSize == NoteTextView.bodyFont.pointSize)
+    text.insertText("milk", replacementRange: text.selectedRange())
+    #expect(NoteContent(text.textStorage ?? NSTextStorage()).title == "Groceries")
+    // A note that already has text opens in body text.
+    let existing = NoteEditorView(noteID: SidebarItemID(), content: NoteContent(NSAttributedString(string: "x"))) { _ in }
+    #expect((existing.textView.typingAttributes[.font] as? NSFont)?.pointSize == NoteTextView.bodyFont.pointSize)
+}
+
 /// Acceptance: create a note, type formatted text, restart, still there;
 /// find it from the command bar; pin it and put it in a folder.
 @MainActor
@@ -65,9 +82,11 @@ private struct Harness {
     let editor = try #require(harness.registry.pageContent?(id) as? NoteEditorView)
     #expect(harness.registry.pageContent?(id) === editor, "the same editor comes back")
 
-    // Type, then make the first word bold.
-    editor.textView.insertText("Launch plan\nShip Phase 18 notes", replacementRange: NSRange(location: 0, length: 0))
-    editor.textView.setSelectedRange(NSRange(location: 0, length: 6))
+    // Type, then make a body word bold (the title line already is).
+    editor.textView.insertText("Launch plan", replacementRange: NSRange(location: 0, length: 0))
+    _ = editor.textView(editor.textView, doCommandBy: #selector(NSResponder.insertNewline(_:)))
+    editor.textView.insertText("Ship Phase 18 notes", replacementRange: editor.textView.selectedRange())
+    editor.textView.setSelectedRange(NSRange(location: 12, length: 4))
     editor.toggleTrait(.boldFontMask)
     editor.flush()
     await waitFor { harness.tabs.item(id)?.title == "Launch plan" }
@@ -80,7 +99,7 @@ private struct Harness {
     await harness.tabs.activate(id)
     let reopened = try #require(harness.registry.pageContent?(id) as? NoteEditorView)
     #expect(reopened.textView.string == "Launch plan\nShip Phase 18 notes")
-    let font = reopened.textView.textStorage?.attribute(.font, at: 1, effectiveRange: nil) as? NSFont
+    let font = reopened.textView.textStorage?.attribute(.font, at: 13, effectiveRange: nil) as? NSFont
     #expect(font.map { NSFontManager.shared.traits(of: $0).contains(.boldFontMask) } == true)
 
     // The command bar finds it by its text.
