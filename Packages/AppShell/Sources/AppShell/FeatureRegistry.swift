@@ -73,4 +73,14 @@ public final class FeatureRegistry {
     public func isInstalled(_ id: String) -> Bool {
         installedFeatureIDs.contains(id)
     }
+
+    /// Objects features own for the registry's lifetime (their components).
+    private var owned: [AnyObject] = []
+
+    /// Keeps `object` alive as long as the registry. Features call this with the
+    /// object their commands and views reach through `[weak self]`; without it
+    /// that object is freed when `register(in:)` returns and its commands do nothing.
+    public func keepAlive(_ object: AnyObject) {
+        owned.append(object)
+    }
 }

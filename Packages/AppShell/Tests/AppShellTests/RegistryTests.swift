@@ -143,6 +143,22 @@ import Testing
 }
 
 @MainActor
+@Test func registryKeepsFeatureComponentsAlive() {
+    final class Components {}
+    let registry = FeatureRegistry()
+    weak var kept: Components?
+    weak var dropped: Components?
+    do {
+        let components = Components()
+        registry.keepAlive(components)
+        kept = components
+        dropped = Components()
+    }
+    #expect(kept != nil)
+    #expect(dropped == nil)
+}
+
+@MainActor
 @Test func overlaysSitAboveTheWindowAtTheirAnchor() throws {
     let controller = MainWindowController()
     let window = try #require(controller.window)

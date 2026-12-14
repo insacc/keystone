@@ -30,6 +30,7 @@ final class NotesComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         // Chain with other page-content providers (Split View): notes first, then theirs.
         let previous = registry.pageContent
         registry.pageContent = { [self] id in editor(for: id) ?? previous?(id) }

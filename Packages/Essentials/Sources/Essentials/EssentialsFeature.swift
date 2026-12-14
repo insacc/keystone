@@ -48,6 +48,7 @@ final class Essentials {
     }
 
     func install() {
+        registry.keepAlive(self)
         installHooks()
         registerCommands()
         registerViews()

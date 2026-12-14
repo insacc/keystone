@@ -37,6 +37,7 @@ final class SplitViewComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         let controller = controller
         tabs.pageGroup = { [weak controller] id in controller?.pageGroup(id) ?? [id] }
         registry.pageContent = { [weak self] id in self?.pageView(for: id) }
