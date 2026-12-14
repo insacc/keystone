@@ -31,6 +31,7 @@ final class ArchiveComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         registry.commands.register(Command(id: "archive.show", title: "Show Archive", keywords: ["archived", "closed", "library"],
                                            menu: .history, menuGroup: 2,
                                            action: { [weak self] in self?.showWindow() }))

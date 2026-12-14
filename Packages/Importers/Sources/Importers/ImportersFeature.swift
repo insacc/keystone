@@ -27,6 +27,7 @@ final class ImportComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         registry.settingsPanes.register(SettingsPane(id: "import", title: "Import", icon: "square.and.arrow.down",
                                                      order: 8) { [self] in
             ImportView(controller: controller)

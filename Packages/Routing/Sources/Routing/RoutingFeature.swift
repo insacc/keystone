@@ -29,6 +29,7 @@ final class RoutingComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         self.registry = registry
         controller.install(router: registry.externalLinks)
         let controller = controller

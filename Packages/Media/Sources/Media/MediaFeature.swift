@@ -36,6 +36,7 @@ final class MediaComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         let hooks = tabs.eventHooks
         hooks.mediaSessionChanged = { [center] tab, session in center.sessionChanged(tab, session) }
         hooks.consoleMessage = { [devToolbar] tab, message in devToolbar.consoleMessage(tab, message) }

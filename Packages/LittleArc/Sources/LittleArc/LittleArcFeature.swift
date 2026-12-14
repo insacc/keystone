@@ -40,6 +40,7 @@ final class LittleArcComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         registry.externalLinks.register("little-arc", order: 1000) { [weak self] _ in self?.target.destination }
         registry.externalLinks.presentLittleArc = { [weak self] link in self?.open(link.url) }
         tabs.eventHooks.shouldNavigate = { [weak self] tab, request in self?.decide(tab, request) }

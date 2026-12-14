@@ -39,6 +39,7 @@ final class SpacesComponents {
     }
 
     func install(in registry: FeatureRegistry) {
+        registry.keepAlive(self)
         self.registry = registry
         let controller = controller
         registry.sidebarSections.register(SidebarSection(id: "spaces.switcher", placement: .bottomBar, order: 50) {
