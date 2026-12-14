@@ -29,12 +29,28 @@ final class SidebarRowView: NSTableRowView {
 
     override func drawSelection(in dirtyRect: NSRect) {}
 
+    /// Arc's active tab is a soft light card (white over the tinted sidebar); hover is a faint wash.
     override func drawBackground(in dirtyRect: NSRect) {
         guard isActive || isHovered else { return }
-        let rect = bounds.insetBy(dx: 2, dy: 1)
-        let color = isActive ? NSColor.labelColor.withAlphaComponent(0.12) : NSColor.labelColor.withAlphaComponent(0.06)
-        color.setFill()
-        NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7).fill()
+        let rect = bounds.insetBy(dx: 0, dy: 1)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 8, yRadius: 8)
+        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        if isActive {
+            NSGraphicsContext.saveGraphicsState()
+            if !isDark {
+                let shadow = NSShadow()
+                shadow.shadowColor = NSColor.black.withAlphaComponent(0.12)
+                shadow.shadowOffset = NSSize(width: 0, height: -0.5)
+                shadow.shadowBlurRadius = 1.5
+                shadow.set()
+            }
+            (isDark ? NSColor.white.withAlphaComponent(0.14) : NSColor.white.withAlphaComponent(0.9)).setFill()
+            path.fill()
+            NSGraphicsContext.restoreGraphicsState()
+        } else {
+            NSColor.labelColor.withAlphaComponent(isDark ? 0.07 : 0.05).setFill()
+            path.fill()
+        }
     }
 }
 
@@ -71,8 +87,8 @@ final class ItemCellView: NSTableCellView {
         close.action = #selector(closeClicked)
         let stack = NSStackView(views: [icon, title, speaker, backToPinned, close])
         stack.orientation = .horizontal
-        stack.spacing = 6
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 6, bottom: 0, right: 4)
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 0, right: 6)
         stack.translatesAutoresizingMaskIntoConstraints = false
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         title.setContentHuggingPriority(.defaultLow, for: .horizontal)
@@ -180,9 +196,12 @@ final class DividerCellView: NSTableCellView {
             view.translatesAutoresizingMaskIntoConstraints = false
             addSubview(view)
         }
+        // The line spans the list; on hover it makes room for "Clear" at its end.
+        lineToEdge = line.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4)
+        lineToClear = line.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -6)
         NSLayoutConstraint.activate([
-            line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 6),
-            line.trailingAnchor.constraint(equalTo: clear.leadingAnchor, constant: -6),
+            line.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 4),
+            lineToEdge,
             line.centerYAnchor.constraint(equalTo: centerYAnchor),
             clear.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
             clear.centerYAnchor.constraint(equalTo: centerYAnchor),
@@ -192,10 +211,17 @@ final class DividerCellView: NSTableCellView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    private var lineToEdge = NSLayoutConstraint()
+    private var lineToClear = NSLayoutConstraint()
+
     func setHovered(_ hovered: Bool) {
+        lineToEdge.isActive = !hovered
+        lineToClear.isActive = hovered
         NSAnimationContext.runAnimationGroup { context in
             context.duration = 0.15
+            context.allowsImplicitAnimation = true
             clear.animator().alphaValue = hovered ? 1 : 0
+            layoutSubtreeIfNeeded()
         }
     }
 

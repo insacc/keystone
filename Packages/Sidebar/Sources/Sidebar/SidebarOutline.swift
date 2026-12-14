@@ -22,6 +22,8 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     /// Context-menu entries from other features.
     var menuRegistry: SidebarItemMenuRegistry?
     private var isApplyingExpansion = false
+    /// Arc's tab row height.
+    static let rowHeight: CGFloat = 32
 
     init(actions: SidebarActions) {
         self.actions = actions
@@ -31,7 +33,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         outlineView.addTableColumn(column)
         outlineView.outlineTableColumn = column
         outlineView.headerView = nil
-        outlineView.rowHeight = 30
+        outlineView.rowHeight = Self.rowHeight
         outlineView.indentationPerLevel = 14
         outlineView.backgroundColor = .clear
         outlineView.style = .plain
@@ -133,7 +135,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     }
 
     func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-        (item as? SidebarEntry)?.key == .divider ? 18 : 30
+        (item as? SidebarEntry)?.key == .divider ? 18 : Self.rowHeight
     }
 
     func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
@@ -256,6 +258,17 @@ final class SidebarOutlineView: NSOutlineView {
     override func frameOfOutlineCell(atRow row: Int) -> NSRect {
         // Folders toggle on click; hide the disclosure triangle like Arc.
         .zero
+    }
+
+    /// Cells start at the row's edge plus their indentation: without the hidden
+    /// triangle's gutter, icons line up with the Favorites and the address field.
+    override func frameOfCell(atColumn column: Int, row: Int) -> NSRect {
+        var frame = super.frameOfCell(atColumn: column, row: row)
+        guard column == 0, row >= 0 else { return frame }
+        let start = CGFloat(level(forRow: row)) * indentationPerLevel
+        frame.size.width += frame.minX - start
+        frame.origin.x = start
+        return frame
     }
 
     override func validateProposedFirstResponder(_ responder: NSResponder, for event: NSEvent?) -> Bool {

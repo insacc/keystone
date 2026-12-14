@@ -42,6 +42,39 @@ import Testing
     #expect(field.stringValue == "https://news.ycombinator.com/item?id=1")
 }
 
+/// Without the hidden disclosure triangle's gutter, top-level cells start at the row's
+/// edge and children one indentation step in.
+@MainActor
+@Test func outlineCellsStartAtTheRowEdge() {
+    let outline = SidebarOutlineView(frame: NSRect(x: 0, y: 0, width: 240, height: 400))
+    let column = NSTableColumn(identifier: NSUserInterfaceItemIdentifier("main"))
+    outline.addTableColumn(column)
+    outline.outlineTableColumn = column
+    outline.indentationPerLevel = 14
+    let source = TwoLevelSource()
+    outline.dataSource = source
+    outline.reloadData()
+    outline.expandItem("parent")
+    #expect(outline.numberOfRows == 2)
+    #expect(outline.frameOfCell(atColumn: 0, row: 0).minX == 0)
+    #expect(outline.frameOfCell(atColumn: 0, row: 1).minX == 14)
+}
+
+@MainActor
+private final class TwoLevelSource: NSObject, NSOutlineViewDataSource {
+    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
+        item == nil || (item as? String) == "parent" ? 1 : 0
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
+        item == nil ? "parent" : "child"
+    }
+
+    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
+        (item as? String) == "parent"
+    }
+}
+
 @Test func unloadedPagesFallBackToTheSiteIcon() {
     #expect(FaviconCache.fallbackURL(forPage: "https://news.ycombinator.com/item?id=1")
             == "https://news.ycombinator.com/favicon.ico")
