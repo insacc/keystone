@@ -32,9 +32,11 @@ struct CommandBarView: View {
         .background(VisualEffectBackground())
         .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
-        .shadow(color: .black.opacity(0.25), radius: 18, y: 8)
+        // The blur must fade out inside the panel's 24 pt margin, or the panel edge cuts it
+        // into a visible rectangle.
+        .shadow(color: .black.opacity(0.22), radius: 9, y: 5)
         .padding(.horizontal, 24)
-        .padding(.top, 6)
+        .padding(.top, 12)
     }
 
     private var field: some View {

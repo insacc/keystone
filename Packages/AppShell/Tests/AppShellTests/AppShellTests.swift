@@ -42,6 +42,7 @@ private struct SampleFeature: KeystoneFeature {
     #expect(controller.tabs.tabStyle == .toolbar)
     #expect(controller.tabs.tabViewItems.map(\.label) == ["General", "Links"])
     #expect(window.toolbarStyle == .preference)
+    #expect(window.title == "General")
     let identifiers = window.toolbar?.items.map(\.itemIdentifier) ?? []
     #expect(!identifiers.contains(.toggleSidebar))
     #expect(!identifiers.contains(.sidebarTrackingSeparator))
