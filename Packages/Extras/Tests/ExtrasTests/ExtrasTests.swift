@@ -27,6 +27,37 @@ private struct Harness {
     }
 }
 
+/// Reports go to a prefilled GitHub issue carrying only the app and OS versions.
+@Test func feedbackOpensAPrefilledGitHubIssue() throws {
+    let environment = Feedback.Environment(appVersion: "1.2 (34)", macOSVersion: "15.2.0", architecture: "Apple silicon")
+    let url = Feedback.issueURL(.bug, environment: environment)
+    let components = try #require(URLComponents(url: url, resolvingAgainstBaseURL: false))
+    #expect(components.scheme == "https")
+    #expect(components.host == "github.com")
+    #expect(components.path == "/insacc/keystone/issues/new")
+    let query = Dictionary(uniqueKeysWithValues: (components.queryItems ?? []).map { ($0.name, $0.value ?? "") })
+    #expect(query["title"] == "Bug: ")
+    #expect(query["labels"] == "bug")
+    let body = try #require(query["body"])
+    #expect(body.contains("**Steps to reproduce**"))
+    #expect(body.hasSuffix("Keystone 1.2 (34) · macOS 15.2.0 · Apple silicon\n"))
+    #expect(Feedback.issueURL(.feedback, environment: environment).absoluteString.contains("labels=feedback"))
+}
+
+@MainActor
+@Test func feedbackCommandsOpenTheIssueInANewTab() async throws {
+    let harness = try await Harness()
+    Feedback.register(in: harness.registry, tabs: harness.tabs)
+    let bug = try #require(harness.registry.commands.command("feedback.bug"))
+    #expect(bug.title == "Report a Bug\u{2026}")
+    #expect(bug.menu == .help)
+    #expect(harness.registry.commands.command("feedback.feedback")?.title == "Send Feedback\u{2026}")
+    #expect(harness.registry.commands.perform("feedback.bug"))
+    let opened = { harness.tabs.contents.today.last?.item.currentURL ?? "" }
+    await waitFor { opened().contains("github.com/insacc/keystone/issues/new") }
+    #expect(opened().contains("github.com/insacc/keystone/issues/new"))
+}
+
 @MainActor
 @Test func installsIntoRegistry() {
     let registry = FeatureRegistry()
