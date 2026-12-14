@@ -163,7 +163,8 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
 
     private func favicon(_ item: SidebarItem) -> NSImage? {
         let state = tabs.tabStates[item.id]
-        return state?.favicon ?? FaviconCache.shared.image(for: state?.faviconURL?.absoluteString ?? item.faviconURL)
+        return state?.favicon ?? FaviconCache.shared.image(for: state?.faviconURL?.absoluteString ?? item.faviconURL,
+                                                           page: state?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL)
     }
 
     private func configure(_ cell: ItemCellView, _ entry: SidebarEntry) {
