@@ -150,9 +150,18 @@ import Testing
     #expect(first.favorites == 2)
     #expect(first.bookmarks == 3)
     #expect(first.historyAdded == 1)
+    // The summary says where each space's tabs went, and which space to show.
+    let workResult = try #require(first.spaces.first { $0.name == "Work" })
+    #expect(workResult.isNew)
+    #expect(workResult.open == 2)
+    #expect(workResult.pinned == 5)
+    #expect(workResult.description.hasPrefix("Work (new space): "))
+    #expect(workResult.description.hasSuffix(", 2 open"))
+    #expect(first.spaceToShow == first.spaces.first?.id)
 
     let spaces = try await store.spaces()
     let work = try #require(spaces.first { $0.name == "Work" })
+    #expect(workResult.id == work.id)
     #expect(work.icon == "💼")
     #expect(try await store.setting(ImportWriter.spaceColorsKey, as: [String: String].self)?[work.id.rawValue] == "#3366FF")
     let contents = try await store.contents(of: work.id)
@@ -173,6 +182,8 @@ import Testing
     #expect(second.favorites == 0)
     #expect(second.bookmarks == 0)
     #expect(second.historyAdded == 0)
+    #expect(second.spaces.map(\.isNew) == [false, false])
+    #expect(second.spaceToShow == work.id, "only Work got something new")
     #expect(try await store.spaces().count == spaces.count)
 }
 

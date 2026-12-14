@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import Observation
 
 /// State and behaviour of the command bar; the view only renders it.
@@ -68,9 +69,12 @@ final class CommandBarModel {
                 let title = item.titleOverride ?? state.map { $0.title.isEmpty ? item.displayTitle : $0.title }
                     ?? item.displayTitle
                 guard let url = state?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL else { continue }
+                let favicon = state?.faviconURL?.absoluteString ?? item.faviconURL
+                // A live tab's icon is already in memory: share it, so its row needs no fetch.
+                if let image = state?.favicon, let favicon { FaviconCache.shared.store(image, for: favicon) }
                 pool.tabs.append(.init(id: item.id, title: title, url: url, spaceName: space.name,
                                        isPinned: item.section == .pinned, isOpen: live, lastActive: item.lastActiveAt,
-                                       inCurrentSpace: space.id == tabs.activeSpaceID))
+                                       inCurrentSpace: space.id == tabs.activeSpaceID, faviconURL: favicon))
             }
         }
         pool.favorites = (try? await tabs.store.favorites()) ?? []

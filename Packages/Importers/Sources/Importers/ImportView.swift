@@ -50,6 +50,16 @@ struct ImportView: View {
         case let .done(summary):
             Label("Imported \(summary.description).", systemImage: "checkmark.circle.fill")
                 .foregroundStyle(.green)
+            // Say where the tabs went: a new space is easy to miss in the switcher.
+            ForEach(summary.spaces, id: \.id) { space in
+                Label(space.description, systemImage: "square.stack")
+                    .font(.callout)
+            }
+            if summary.spaceToShow != nil {
+                Text("Keystone switched to the imported space. Switch spaces in the sidebar's bottom bar or with ⌃1–9.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Text("Import again any time: only what is new comes across.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
