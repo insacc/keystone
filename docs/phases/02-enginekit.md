@@ -67,7 +67,7 @@ by hand: Keystone.app and EngineKitDemo launch and quit cleanly (exit 0), and
 renderer helpers run with `--seatbelt-client` (sandboxed).
 
 Manual (needs a person): right-click menu, camera/mic prompt, HTTP auth, file
-upload panel, fullscreen video, DevTools window, printing.
+upload panel, fullscreen video, docked DevTools pane, printing.
 
 ## Known limits
 
