@@ -8,6 +8,8 @@ import SwiftUI
 /// hover-reveal panel while the sidebar is hidden.
 @MainActor
 public final class SidebarContainerView: NSView {
+    /// Leading and trailing inset of every section; also the tab list's scroller gutter.
+    private static let sideInset: CGFloat = 10
     let outline: SidebarOutline
     let favorites = FavoritesModel()
     private weak var shell: Shell?
@@ -37,27 +39,28 @@ public final class SidebarContainerView: NSView {
         let top = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .top))
         let lower = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .bottom))
 
-        let scroll = NSScrollView()
+        let scroll = SidebarScrollView(trailingGutter: Self.sideInset)
         scroll.documentView = outline.outlineView
-        scroll.drawsBackground = false
-        scroll.hasVerticalScroller = true
-        scroll.autohidesScrollers = true
-        scroll.automaticallyAdjustsContentInsets = false
+        scroll.translatesAutoresizingMaskIntoConstraints = false
+        // Holds the tab list's place in the stack; the scroll view itself reaches
+        // the sidebar's trailing edge so its scroller sits in the gutter.
+        let tabsSlot = NSView()
 
         let spaceTitle = NSHostingView(rootView: SpaceTitle(tabs: shell.tabManager))
 
-        let stack = NSStackView(views: [header, grid, top, spaceTitle, scroll, lower, bottom])
+        let stack = NSStackView(views: [header, grid, top, spaceTitle, tabsSlot, lower, bottom])
         stack.orientation = .vertical
         stack.alignment = .width
         stack.spacing = 10
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 10, bottom: 8, right: 10)
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 8, right: Self.sideInset)
         stack.translatesAutoresizingMaskIntoConstraints = false
         stack.setCustomSpacing(2, after: spaceTitle)
         for view in [header, grid, top, spaceTitle, lower, bottom] {
             view.setContentHuggingPriority(.required, for: .vertical)
             view.setContentCompressionResistancePriority(.required, for: .vertical)
         }
-        scroll.setContentHuggingPriority(.defaultLow, for: .vertical)
+        tabsSlot.setContentHuggingPriority(.defaultLow, for: .vertical)
+        tabsSlot.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -66,6 +69,7 @@ public final class SidebarContainerView: NSView {
             stack.bottomAnchor.constraint(equalTo: bottomAnchor),
         ])
         Self.stretchSections(of: stack)
+        installTabList(scroll, in: tabsSlot)
         setAccessibilityIdentifier("sidebar-content")
         favorites.start(shell.tabManager.store)
         startObserving()
@@ -80,6 +84,18 @@ public final class SidebarContainerView: NSView {
         // End inline editing first, or the URL bar keeps the typed text after navigating.
         if let window, window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
         if !shell.registry.commands.perform("address.focus") { shell.addressBar.focus(newTab: false) }
+    }
+
+    /// Lays the tab list over its slot in the stack, but out to the sidebar's
+    /// trailing edge, so the scroller sits in the gutter beside the rows.
+    private func installTabList(_ scroll: SidebarScrollView, in slot: NSView) {
+        addSubview(scroll)
+        NSLayoutConstraint.activate([
+            scroll.topAnchor.constraint(equalTo: slot.topAnchor),
+            scroll.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
+            scroll.leadingAnchor.constraint(equalTo: slot.leadingAnchor),
+            scroll.trailingAnchor.constraint(equalTo: trailingAnchor),
+        ])
     }
 
     /// Every section spans the sidebar. Without this a SwiftUI section keeps its

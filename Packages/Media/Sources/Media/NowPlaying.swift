@@ -40,10 +40,12 @@ final class SystemNowPlaying: NowPlayingPublisher {
         center.playbackState = info.isPlaying ? .playing : .paused
     }
 
-    /// MediaPlayer asks for the image on its own queue. A closure made in a main-actor
-    /// method would be main-actor code and trap there, so it is made outside the actor.
+    /// MediaPlayer calls the artwork handler on its own background queue
+    /// (`MPNowPlayingInfoCenter`'s accessQueue). A closure made in a main-actor method
+    /// would inherit `@MainActor` isolation and trap there (Swift 6's runtime isolation
+    /// check), so it is made outside the actor.
     nonisolated static func mediaArtwork(_ image: NSImage) -> MPMediaItemArtwork {
-        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+        MPMediaItemArtwork(boundsSize: image.size) { @Sendable _ in image }
     }
 
     func setHandlers(play: @escaping () -> Bool, pause: @escaping () -> Bool, toggle: @escaping () -> Bool) {

@@ -115,7 +115,7 @@ enum Feedback {
         }
         for kind in Kind.allCases {
             registry.commands.register(Command(id: "feedback.\(kind.label)", title: kind.commandTitle,
-                                               keywords: ["feedback", "bug", "report", "issue", "help"],
+                                               keywords: ["feedback", "bug", "report", "issue", "github", "help"],
                                                menu: .help, menuGroup: 1) {
                 if let window {
                     window.show(kind)
