@@ -72,11 +72,13 @@ enum ArchivePolicy {
 }
 
 /// Archives idle Today tabs at launch and every ten minutes (every 30 seconds
-/// with the hidden debug interval set).
+/// with a debug interval set).
 @MainActor
 final class AutoArchiver {
-    /// Hidden: archive after this many minutes instead of the spaces' settings.
+    /// Older builds saved the debug interval here, where it silently beat the spaces' settings.
     static let debugMinutesKey = "archive.debugMinutes"
+    /// Archive after this many minutes instead of the spaces' settings, for this run only.
+    static let debugMinutesVariable = "KEYSTONE_ARCHIVE_DEBUG_MINUTES"
 
     let tabs: TabManager
     var now: () -> Date = Date.init
@@ -88,16 +90,14 @@ final class AutoArchiver {
     }
 
     func load() async {
-        debugMinutes = try? await tabs.store.setting(Self.debugMinutesKey, as: Int.self)
+        debugMinutes = ProcessInfo.processInfo.environment[Self.debugMinutesVariable]
+            .flatMap { Int($0) }
+            .flatMap { $0 > 0 ? $0 : nil }
+        try? await tabs.store.removeSetting(Self.debugMinutesKey)
     }
 
-    func setDebugMinutes(_ minutes: Int?) async {
+    func setDebugMinutes(_ minutes: Int?) {
         debugMinutes = minutes
-        if let minutes {
-            try? await tabs.store.setSetting(Self.debugMinutesKey, to: minutes)
-        } else {
-            try? await tabs.store.removeSetting(Self.debugMinutesKey)
-        }
     }
 
     /// Takes over the schedule from TabManager's housekeeping.
@@ -136,6 +136,13 @@ final class AutoArchiver {
         await tabs.store.flush()
         var candidates: [ArchivePolicy.Candidate] = []
         var protected = protected
+        // The launch sweep can run before TabManager has restored the selection.
+        if tabs.activeItemID == nil {
+            guard let state = try? await tabs.store.windowState() else { return [] }
+            if let space = state.activeSpaceID, let remembered = state.activeItemBySpace[space] {
+                protected.insert(remembered)
+            }
+        }
         let spaces = (try? await tabs.store.spaces()) ?? tabs.spaces
         for space in spaces {
             let limit = debugMinutes.map { TimeInterval($0) * 60 } ?? space.archiveAfterHours.map { TimeInterval($0) * 3600 }
@@ -153,5 +160,10 @@ final class AutoArchiver {
 
     func setInterval(_ interval: ArchiveInterval, for space: SpaceID) async {
         try? await tabs.store.updateSpace(space) { $0.archiveAfterHours = interval.hours }
+    }
+
+    func setIntervalForAllSpaces(_ interval: ArchiveInterval) async {
+        let spaces = (try? await tabs.store.spaces()) ?? tabs.spaces
+        for space in spaces { await setInterval(interval, for: space.id) }
     }
 }
