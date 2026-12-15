@@ -22,7 +22,7 @@
 - Command "Play / Pause Media".
 
 **Developer mode** (`DevToolbarModel`)
-- Tabs on localhost, *.localhost, 127.0.0.1, ::1, 0.0.0.0 or *.local get a slim native toolbar over the page's top-left corner. It is an OverlayHost panel, so it doesn't steal focus.
+- When the toolbar is turned on, tabs on localhost, *.localhost, 127.0.0.1, ::1, 0.0.0.0 or *.local get a slim native toolbar over the page's top-left corner. It is an OverlayHost panel, so it doesn't steal focus.
 - The toolbar shows:
   - The host and port.
   - Hard reload (no cache).
@@ -30,7 +30,7 @@
   - A DevTools button.
   - The console error count since the last navigation. Hovering shows the last error, and clicking opens DevTools.
 - Console messages come through the new `TabEventHooks.consoleMessage` hook.
-- It can be turned off in Settings › Media.
+- It is off by default. Turn it on in Settings › Media › Developer.
 
 ## How to test
 
@@ -50,7 +50,7 @@ The tests cover:
 Manual acceptance (real window):
 1. Play a YouTube video and switch to another tab: the video pops out. Switch back: it returns.
 2. Play Spotify Web: the sidebar card appears and Control Center shows the track. Play/pause media keys pause and resume it.
-3. Open a local dev server (for example `python3 -m http.server 8000`, then http://localhost:8000): the toolbar shows `localhost:8000`. Errors logged in the console bump the count.
+3. Turn the developer toolbar on in Settings › Media › Developer, then open a local dev server (for example `python3 -m http.server 8000`, then http://localhost:8000): the toolbar shows `localhost:8000`. Errors logged in the console bump the count.
 
 ## Left for later / requests
 
