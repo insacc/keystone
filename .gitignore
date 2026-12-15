@@ -11,8 +11,9 @@ DerivedData/
 Packages/*/Package.resolved
 *.xcresult
 
-# CEF binary distribution (fetch with scripts/fetch-cef.sh)
-Vendor/cef/
+# CEF binary distribution (fetch with scripts/fetch-cef.sh). No trailing slash:
+# a task checkout links it from the main checkout, and a link is not a folder.
+Vendor/cef
 
 # Local Claude Code state
 .claude/*.local.md
