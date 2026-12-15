@@ -37,7 +37,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let shell = Shell(store: store, engine: engine,
                           engineStorageRoot: dataDirectory.appendingPathComponent("Engine"))
         self.shell = shell
-        installFeatures(into: shell.registry)
+        installFeatures(into: shell.registry, dataDirectory: dataDirectory)
         updates = Updates.start(in: shell.registry)
         shell.rebuildMenu()
         installTerminationHandler()

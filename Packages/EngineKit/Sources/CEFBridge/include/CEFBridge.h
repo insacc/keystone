@@ -27,6 +27,8 @@ typedef BOOL (^KSRequestFilterBlock)(NSString *url, NSInteger resourceType, NSSt
 @property (nonatomic) NSInteger remoteDebuggingPort;
 @property (nonatomic) BOOL useMockKeychain;
 @property (nonatomic) BOOL sandboxed;
+/// Folders of unpacked extensions, loaded into every profile. No path may contain a comma.
+@property (nonatomic, copy) NSArray<NSString *> *extensionPaths;
 @end
 
 NS_SWIFT_UI_ACTOR

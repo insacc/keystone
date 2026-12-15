@@ -4,6 +4,8 @@
 #include <memory>
 #include <mutex>
 #include <set>
+#include <string>
+#include <utility>
 
 #include "include/cef_app.h"
 #include "include/cef_application_mac.h"
@@ -101,7 +103,9 @@ namespace {
 
 class KSApp : public CefApp, public CefBrowserProcessHandler {
  public:
-    explicit KSApp(bool mock_keychain) : mock_keychain_(mock_keychain) {}
+    /// `extension_paths`: comma-separated folders, empty for none.
+    KSApp(bool mock_keychain, std::string extension_paths)
+        : mock_keychain_(mock_keychain), extension_paths_(std::move(extension_paths)) {}
 
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
@@ -109,10 +113,14 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
                                        CefRefPtr<CefCommandLine> command_line) override {
         if (!process_type.empty()) return;
         if (mock_keychain_) command_line->AppendSwitch("use-mock-keychain");
+        if (!extension_paths_.empty()) {
+            command_line->AppendSwitchWithValue("load-extension", extension_paths_);
+        }
     }
 
  private:
     bool mock_keychain_;
+    std::string extension_paths_;
     IMPLEMENT_REFCOUNTING(KSApp);
 };
 
@@ -125,6 +133,7 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
     if ((self = [super init])) {
         _rootCachePath = @"";
         _sandboxed = YES;
+        _extensionPaths = @[];
     }
     return self;
 }
@@ -164,7 +173,8 @@ static void (^g_will_quit_handler)(void) = nil;
     cef.log_severity = LOGSEVERITY_WARNING;
     cef.persist_session_cookies = true;
 
-    CefRefPtr<KSApp> app(new KSApp(settings.useMockKeychain));
+    CefRefPtr<KSApp> app(new KSApp(settings.useMockKeychain,
+                                   ks::Std([settings.extensionPaths componentsJoinedByString:@","])));
     if (!CefInitialize(main_args, cef, app.get(), nullptr)) {
         int code = CefGetExitCode();
         return code == 0 ? -1 : code;

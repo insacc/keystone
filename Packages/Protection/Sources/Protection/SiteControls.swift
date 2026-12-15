@@ -222,15 +222,6 @@ struct ProtectionSettingsView: View {
                     }
                 }
             }
-            Section("Extensions") {
-                Text("""
-                Chrome extensions can't run in Keystone's embedded engine (CEF has no extension support \
-                for embedded views). Ad and tracker blocking is built in instead. For passwords, use your \
-                password manager's desktop app autofill (1Password, Bitwarden, or the macOS Passwords app).
-                """)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            }
         }
         .formStyle(.grouped)
     }

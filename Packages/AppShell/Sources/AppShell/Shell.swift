@@ -99,8 +99,10 @@ public final class Shell {
         (NSApp as NSApplication?)?.activate()
     }
 
-    public func showSettings() {
+    /// Opens Settings, on the pane with this id when given (else wherever it was).
+    public func showSettings(pane: String? = nil) {
         if settingsController == nil { settingsController = SettingsWindowController(registry: registry.settingsPanes) }
+        if let pane { settingsController?.select(pane: pane) }
         settingsController?.showWindow(nil)
         settingsController?.window?.makeKeyAndOrderFront(nil)
     }

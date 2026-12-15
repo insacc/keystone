@@ -46,6 +46,11 @@ private struct SampleFeature: KeystoneFeature {
     let identifiers = window.toolbar?.items.map(\.itemIdentifier) ?? []
     #expect(!identifiers.contains(.toggleSidebar))
     #expect(!identifiers.contains(.sidebarTrackingSeparator))
+
+    controller.select(pane: "links")
+    #expect(controller.tabs.selectedTabViewItemIndex == 1)
+    controller.select(pane: "unknown")
+    #expect(controller.tabs.selectedTabViewItemIndex == 1)
 }
 
 /// One card in every state: with a page, a crash notice, or nothing at all.
