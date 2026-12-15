@@ -14,7 +14,9 @@ The sidebar, top to bottom:
    - The search icon at its left opens the command bar for the current tab, like ⌘L (`address.focus`).
 3. **Favorites** (`FavoritesGrid`):
    - Square tiles, 4 per row, shared across spaces (BrowserCore `favorites`).
-   - The active one is highlighted, and a dot means a tab on that site is loaded.
+   - Clicking one opens its own page, outside the tab list: no row is added to Pinned or Today, and an open tab on the same site is left alone. Spaces that share a profile share the page.
+   - The one on screen is highlighted, and a dot means its page is loaded.
+   - ⌘W ends the page; the next click opens the saved URL. A page that closes itself (`window.close()`) also clears its tile's highlight and dot.
    - Drop a tab or a link to add it; dropping on a tile inserts before that tile.
    - Right-click (`FavoriteMenu`), in Arc's order and wording:
      - Copy Link: the saved URL.
@@ -23,11 +25,11 @@ The sidebar, top to bottom:
      - Edit Pinned Page ▸ Replace Pinned URL with Current: saves the active tab's URL, whatever its site. On another site the favorite also takes that page's title and icon. Disabled when no web page is active or it is already the saved URL.
      - Edit Pinned Page ▸ Edit…: asks for a web address. Anything else is ignored.
      - Back to Pinned URL: only when the favorite's loaded tab is on another page.
-     - Open in Split View: Split View's own entry, only when the favorite's tab is loaded and another tab is active.
+     - Open in Split View: Split View's own entry, only when the favorite's tab is a loaded sidebar tab and another tab is active. A favorite's own page cannot join a split yet.
      - Duplicate: opens the saved URL in a new Today tab.
      - Remove Favorite.
      - Close Tab: only when the favorite's tab is loaded. The favorite stays.
-   - "The favorite's tab" is the active tab if it is on the favorite's site, otherwise the first loaded one in the space.
+   - "The favorite's tab" is its own page when that is loaded. Otherwise it is the active tab if that is on the favorite's site, or else the first loaded one in the space.
 4. **Pinned**: tabs and nested folders that collapse. A folder's collapsed state is stored in its payload as `{"collapsed": true}`.
    - A collapsed folder keeps its open tabs visible, indented under it. Clicking the folder again shows everything.
    - Left and Right arrow and VoiceOver's collapse and expand do the same as clicks. Such a folder counts as collapsed for them (`SidebarOutlineView.isItemExpanded`), though the outline item is natively expanded. Option-Right also expands the folders inside.
@@ -103,13 +105,12 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
 
 ## Left for later
 
-- Favorites do not own engine tabs yet. A favorite activates the space's tab on the same site, or opens one in Today. Arc-style favorite tabs that live outside the sidebar need a TabManager concept; that belongs in a later AppShell change.
 - The Favorites menu was checked against Arc's in December 2026, on favorites whose tabs were closed. Arc's entries for a loaded favorite were not seen, so Back to Pinned URL, Unmute and Close Tab are unconfirmed: the first two use labels found in Arc's app, Close Tab's wording is ours, and so is the position of Back to Pinned URL and Close Tab. Arc also has these, which Keystone lacks:
   - Share (the system share submenu);
   - Change Icon…: favorites have no custom icon in BrowserCore;
   - Move to (another profile): Keystone's favorites are shared by every space;
   - Show Unread Badge and Show Time to Next Meeting, on some sites only;
-  - Open in Split View for a favorite whose tab is closed: Split View's entry needs an existing tab.
+  - Open in Split View for a favorite whose tab is closed, or for its own page: Split View's entry needs a tab stored in the sidebar.
 - Favorites cannot be reordered by dragging yet; insert-before on drop works.
 - Moving a tab to another space keeps its engine tab in the old profile until it is reloaded (Phase 7 wires spaces).
 - Rows animate on drop. A reload caused by changes from elsewhere (another window, sync) does not animate. Neither do moves into or out of a folder showing only its open tabs, nor folder clicks that change several folders.

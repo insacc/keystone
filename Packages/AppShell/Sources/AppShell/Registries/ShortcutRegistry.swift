@@ -6,7 +6,8 @@ import AppKit
 public final class ShortcutRegistry {
     private let commands: CommandRegistry
     private let target = CommandMenuTarget()
-    /// Order of the top-level menus.
+    /// Order of the top-level menus. Menus not listed here (custom ones) follow
+    /// these, and Help always comes last.
     public var menuOrder: [MenuLocation] = [.app, .file, .edit, .view, .history, .tabs, .window, .help]
 
     public init(commands: CommandRegistry) {
@@ -34,6 +35,9 @@ public final class ShortcutRegistry {
         let grouped = Dictionary(grouping: commands.commands.filter { $0.menu != nil }) { $0.menu! }
         var order = menuOrder
         for location in grouped.keys where !order.contains(location) { order.append(location) }
+        // Help is always the last menu, after the custom ones (Spaces, Format).
+        order.removeAll { $0 == .help }
+        order.append(.help)
         for location in order {
             let menu = NSMenu(title: location == .app ? appName : location.title)
             standardItems(before: location, appName: appName).forEach(menu.addItem)

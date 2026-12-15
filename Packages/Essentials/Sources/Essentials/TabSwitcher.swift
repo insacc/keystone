@@ -7,7 +7,7 @@ import Foundation
 @MainActor
 final class TabSwitcher {
     enum Target: Equatable {
-        case favorite(URL)
+        case favorite(Favorite)
         case item(SidebarItemID)
     }
 
@@ -58,7 +58,7 @@ final class TabSwitcher {
     func numberedTargets() async -> [Target] {
         let favorites = (try? await tabs.store.favorites()) ?? []
         let pinned = tabs.contents.flattened.filter { $0.section == .pinned && $0.kind == .tab }
-        return favorites.compactMap { URL(string: $0.url).map(Target.favorite) } + pinned.map { .item($0.id) }
+        return favorites.map(Target.favorite) + pinned.map { .item($0.id) }
     }
 
     /// ⌘1…⌘8.
@@ -78,18 +78,8 @@ final class TabSwitcher {
         switch target {
         case .item(let id):
             await tabs.activate(id)
-        case .favorite(let url):
-            // A favorite already open in this space is switched to, not opened twice.
-            let host = url.host()
-            let open = tabs.contents.flattened.first { item in
-                guard item.kind == .tab, let current = item.currentURL ?? item.pinnedURL else { return false }
-                return URL(string: current)?.host() == host
-            }
-            if let open {
-                await tabs.activate(open.id)
-            } else {
-                await tabs.openTab(url)
-            }
+        case .favorite(let favorite):
+            await tabs.openFavorite(favorite)
         }
     }
 

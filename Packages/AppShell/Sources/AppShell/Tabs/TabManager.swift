@@ -59,6 +59,9 @@ public final class TabManager {
     @ObservationIgnored var itemsByID: [SidebarItemID: SidebarItem] = [:]
     /// Items this manager archived (ids are never reused; restores get new ids).
     @ObservationIgnored var closedItems: Set<SidebarItemID> = []
+    /// Favorites' pages: items that live only in memory, never in the sidebar.
+    @ObservationIgnored var favoriteSessions: [SidebarItemID: FavoriteID] = [:]
+    @ObservationIgnored var knownFavorites: Set<FavoriteID> = []
     @ObservationIgnored var windowState = WindowState()
     @ObservationIgnored var tasks: [String: Task<Void, Never>] = [:]
     @ObservationIgnored let tabDelegate = TabEventHandler()
@@ -95,6 +98,7 @@ public final class TabManager {
                 }
             } catch {}
         }
+        observeFavorites()
         let space = windowState.activeSpaceID.flatMap { id in spaces.first { $0.id == id } } ?? spaces.first
         guard let space else { return }
         let startup = (try? await store.setting(SettingKeys.startup, as: String.self)) ?? StartupBehaviour.restore
@@ -134,8 +138,8 @@ public final class TabManager {
         }
         // Without a remembered tab, show the space's most recent one (Arc never shows an empty frame
         // for a space with tabs).
-        let remembered = restoringSelection
-            ? windowState.activeItemBySpace[id].flatMap { itemsByID[$0] } ?? mostRecentItem() : nil
+        let remembered = await itemToShow(in: id, restoringSelection: restoringSelection)
+        guard activeSpaceID == id else { return }  // another switch happened meanwhile
         if let remembered {
             await activate(remembered.id)
         } else {
@@ -159,7 +163,8 @@ public final class TabManager {
 
     /// Puts an item's page on screen, creating or restoring its engine tab.
     public func activate(_ id: SidebarItemID) async {
-        guard let item = await resolveItem(id) else { return }
+        guard let resolved = await resolveItem(id) else { return }
+        let item = showInActiveSpace(resolved)
         // A split shows its panes; focus the one focused last, else the first.
         if item.kind == .split {
             let panes = await children(of: item)
@@ -184,7 +189,7 @@ public final class TabManager {
         show(id)
         if let parent = item.parentID, itemsByID[parent]?.kind == .split { focusedPane[parent] = id }
         lastActivated[id] = now()
-        store.markActive(id, at: now())
+        if !isFavoriteSession(id) { store.markActive(id, at: now()) }
         windowState.activeItemBySpace[item.spaceID] = id
         persistWindowState()
     }
@@ -310,16 +315,6 @@ public final class TabManager {
     /// Closes the active tab.
     public func closeActive() async {
         if let id = activeItemID { await close(id) }
-    }
-
-    /// The item to select after `id` closes: the next tab below it, else above, else the first pinned.
-    func neighbour(of id: SidebarItemID) -> SidebarItemID? {
-        // `contents` can lag behind closes that the observation has not delivered yet.
-        let tabs = contents.flattened.filter { $0.kind == .tab && !closedItems.contains($0.id) }
-        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return tabs.first?.id }
-        if index + 1 < tabs.count { return tabs[index + 1].id }
-        if index > 0 { return tabs[index - 1].id }
-        return nil
     }
 
     /// Closes and forgets an item's engine tab (the item itself stays).

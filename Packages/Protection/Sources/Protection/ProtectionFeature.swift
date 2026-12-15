@@ -5,24 +5,31 @@ import SwiftUI
 /// Ad and tracker blocking (adblock-rust with EasyList and EasyPrivacy), the
 /// URL bar's site controls and shield, and the Content Blocking settings pane.
 ///
-/// Chrome extensions are not supported: CEF has no extension API for embedded
-/// (Alloy) browsers. See docs/ENGINE_SPIKE.md and docs/phases/14-protection.md.
+/// Also Chrome extensions: the Extensions settings pane installs them from the
+/// Chrome Web Store, and `ExtensionLibrary` hands them to Chromium at the next
+/// launch. Toolbar buttons and popups are not supported. See
+/// docs/ENGINE_SPIKE.md and docs/phases/14-protection.md.
 @MainActor
 public struct ProtectionFeature: KeystoneFeature {
     public static let id = "protection"
 
     private let listsDirectory: URL?
     private let fetch: (@Sendable (URL) async throws -> Data)?
+    private let dataDirectory: URL?
 
-    public init() {
+    /// `dataDirectory` is where extensions are kept; without it there is no
+    /// Extensions command or settings pane.
+    public init(dataDirectory: URL? = nil) {
         listsDirectory = nil
         fetch = nil
+        self.dataDirectory = dataDirectory
     }
 
     /// For tests: where lists are cached and how they are downloaded.
     init(listsDirectory: URL, fetch: @escaping @Sendable (URL) async throws -> Data) {
         self.listsDirectory = listsDirectory
         self.fetch = fetch
+        dataDirectory = nil
     }
 
     public func register(in registry: FeatureRegistry) {
@@ -30,6 +37,28 @@ public struct ProtectionFeature: KeystoneFeature {
         let lists = FilterLists(directory: listsDirectory ?? FilterLists.defaultDirectory, fetch: fetch)
         let controller = ProtectionController(tabs: shell.tabManager, lists: lists)
         Self.install(controller, shell: shell)
+        if let dataDirectory {
+            let library = ExtensionLibrary(dataDirectory: dataDirectory)
+            let package = ExtensionPackage(library: library, engineDescription: shell.engine.versionDescription)
+            Self.installExtensions(ExtensionsController(library: library, package: package), shell: shell)
+        }
+    }
+
+    static func installExtensions(_ extensions: ExtensionsController, shell: Shell) {
+        let registry = shell.registry
+        registry.commands.register(Command(id: "extensions.show", title: "Extensions…",
+                                           keywords: ["chrome", "add-ons", "plugins", "web store"],
+                                           menu: .app) { [weak shell] in
+            shell?.showSettings(pane: "extensions")
+        })
+        registry.settingsPanes.register(SettingsPane(id: "extensions", title: "Extensions",
+                                                     icon: "puzzlepiece.extension", order: 26) { [weak shell] in
+            ExtensionsSettingsView(controller: extensions) {
+                guard let shell else { return }
+                Task { await shell.tabManager.openTab(ExtensionPackage.webStoreURL) }
+                shell.windowController?.window?.makeKeyAndOrderFront(nil)
+            }
+        })
     }
 
     @discardableResult
