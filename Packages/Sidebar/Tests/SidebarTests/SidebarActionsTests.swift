@@ -244,3 +244,92 @@ private struct Harness {
     #expect(try await harness.store.favorites().first?.faviconURL == icon)
     harness.tabs.stop()
 }
+
+/// A two-tab split's row in an outline inside a window.
+@MainActor
+private struct SplitRowFixture {
+    let outline: SidebarOutline
+    let window: NSWindow
+    let entry: SidebarEntry
+    let cell: ItemCellView
+    let split: SidebarItemID
+    var panes: [SidebarItemID] = []
+
+    init(_ harness: Harness) async throws {
+        split = try await harness.store.insertItem(
+            SidebarItem(spaceID: harness.space, kind: .split, section: .today, sortKey: "", createdAt: .now),
+            placement: .top).id
+        for name in ["left", "right"] {
+            let tab = try await harness.store.createTab(in: harness.space, url: "https://\(name).example", title: name)
+            try await harness.store.moveItem(tab.id, to: harness.space, section: .today, parent: split, placement: .bottom)
+            panes.append(tab.id)
+        }
+        outline = SidebarOutline(actions: harness.actions)
+        window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 260, height: 400), styleMask: [.borderless],
+                          backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        outline.outlineView.frame = NSRect(x: 0, y: 0, width: 260, height: 400)
+        window.contentView?.addSubview(outline.outlineView)
+        outline.apply(try await harness.contents())
+        entry = try #require(outline.rows.entry(for: split))
+        let row = outline.outlineView.row(forItem: entry)
+        cell = try #require(outline.outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? ItemCellView)
+        window.contentView?.layoutSubtreeIfNeeded()
+    }
+}
+
+/// A click on a split's row focuses the tab whose tile is under it, and ending a
+/// rename without a change brings the tiles back.
+@MainActor
+@Test func splitTilesTakeClicksAndSurviveRenaming() async throws {
+    let harness = try await Harness()
+    let fixture = try await SplitRowFixture(harness)
+    let (outline, cell) = (fixture.outline, fixture.cell)
+    let row = outline.outlineView.row(forItem: fixture.entry)
+
+    let application = NSApplication.shared
+    for (tile, pane) in zip(cell.tiles.tiles, fixture.panes) {
+        let point = tile.convert(NSPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: nil)
+        let click = try #require(NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0,
+                                                    windowNumber: fixture.window.windowNumber, context: nil,
+                                                    eventNumber: 0, clickCount: 1, pressure: 0))
+        application.postEvent(click, atStart: true)
+        _ = application.nextEvent(matching: .leftMouseUp, until: .now + 1, inMode: .default, dequeue: true)
+        #expect(outline.clickedPane(inRow: row) == pane)
+    }
+
+    outline.beginRename(fixture.entry)
+    #expect(cell.tiles.isHidden && !cell.title.isHidden)
+    outline.refreshVisibleRows()
+    #expect(!cell.title.isHidden, "a refresh does not end the rename")
+    outline.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification, object: cell.title))
+    #expect(!cell.tiles.isHidden && cell.title.isHidden)
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(try await harness.store.item(fixture.split)?.titleOverride == nil,
+            "the joined titles are not saved as a name")
+}
+
+/// Escape while renaming a split saves nothing and brings the tiles back.
+@MainActor
+@Test func escapeCancelsRenamingASplit() async throws {
+    let harness = try await Harness()
+    let fixture = try await SplitRowFixture(harness)
+    let (outline, cell) = (fixture.outline, fixture.cell)
+
+    // Sent through the field editor, as a key press would be.
+    outline.beginRename(fixture.entry)
+    let editor = try #require(cell.title.currentEditor() as? NSTextView)
+    editor.insertText("Draft", replacementRange: editor.selectedRange())
+    editor.doCommand(by: #selector(NSResponder.cancelOperation(_:)))
+    #expect(!cell.title.isEditable && cell.title.currentEditor() == nil)
+    #expect(!cell.tiles.isHidden && cell.title.isHidden)
+    #expect(cell.title.stringValue == "left | right")
+    try await Task.sleep(for: .milliseconds(50))
+    #expect(try await harness.store.item(fixture.split)?.titleOverride == nil)
+
+    // An edit that ended without any callback: the next refresh repairs the row.
+    outline.beginRename(fixture.entry)
+    cell.title.abortEditing()
+    outline.refreshVisibleRows()
+    #expect(!cell.title.isEditable && !cell.tiles.isHidden && cell.title.isHidden)
+}
