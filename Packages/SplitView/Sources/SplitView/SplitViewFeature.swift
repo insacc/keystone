@@ -173,6 +173,8 @@ final class SplitViewComponents {
                           options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: 10,
                                          hasShadow: false))
         guard let panel = overlays.panel(Self.dropOverlayID) else { return }
+        panel.backgroundColor = .clear
+        panel.isOpaque = false
         // Set explicitly, so the panel takes events whatever its pixels' alpha.
         panel.ignoresMouseEvents = false
         // The revealed sidebar (and any other overlay) stays above the drop zones.

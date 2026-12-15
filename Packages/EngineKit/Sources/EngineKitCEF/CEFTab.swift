@@ -179,7 +179,7 @@ public final class CEFTab: NSObject, EngineTab {
               let base64 = result["data"] as? String,
               let data = Data(base64Encoded: base64),
               let image = NSImage(data: data) else { return nil }
-        image.size = rect?.size ?? browserView.bounds.size
+        image.size = rect?.size ?? browserView.pageSize
         return image
     }
 
