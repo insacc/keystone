@@ -10,6 +10,11 @@ final class DropZoneView: NSView {
         didSet { if hovered != oldValue { needsDisplay = true } }
     }
     var onDrop: ((SidebarItemID, SplitEdge) -> Void)?
+    /// False when the dragged tab cannot split the page: the view still covers it,
+    /// so the page does not load the dragged tab's URL.
+    var acceptsDrops = true {
+        didSet { needsDisplay = true }
+    }
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -25,7 +30,8 @@ final class DropZoneView: NSView {
     override var isFlipped: Bool { true }
 
     private func edge(for info: any NSDraggingInfo) -> SplitEdge? {
-        DropZones.edge(at: convert(info.draggingLocation, from: nil), in: bounds.size)
+        guard acceptsDrops else { return nil }
+        return DropZones.edge(at: convert(info.draggingLocation, from: nil), in: bounds.size)
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
@@ -46,18 +52,16 @@ final class DropZoneView: NSView {
     }
 
     override func draw(_ dirtyRect: NSRect) {
-        // Faint hints for every zone, a stronger fill where the drop would go.
-        for edge in [SplitEdge.left, .right, .bottom] {
-            let rect = DropZones.rect(for: edge, in: bounds.size).insetBy(dx: 6, dy: 6)
-            let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
-            let active = edge == hovered
-            NSColor.controlAccentColor.withAlphaComponent(active ? 0.22 : 0).setFill()
-            path.fill()
-            if active {
-                NSColor.controlAccentColor.withAlphaComponent(0.8).setStroke()
-                path.lineWidth = 2
-                path.stroke()
-            }
-        }
+        // Never fully transparent: macOS passes drags through clear window areas.
+        NSColor.controlAccentColor.withAlphaComponent(acceptsDrops ? 0.08 : 0.02).setFill()
+        bounds.fill()
+        guard let hovered else { return }
+        let rect = DropZones.rect(for: hovered, in: bounds.size).insetBy(dx: 6, dy: 6)
+        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
+        NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
+        path.fill()
+        NSColor.controlAccentColor.withAlphaComponent(0.8).setStroke()
+        path.lineWidth = 2
+        path.stroke()
     }
 }

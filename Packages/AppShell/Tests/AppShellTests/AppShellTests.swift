@@ -149,6 +149,26 @@ private struct SampleFeature: KeystoneFeature {
     #expect(container.currentPageView === other)
 }
 
+/// Split View moves the shown page into a pane before its container is shown:
+/// showing the container must not pull the page out again (a blank pane).
+@MainActor
+@Test func pageMovedIntoAPaneStaysThere() {
+    let container = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    let page = NSView()
+    container.show(page, crashed: false)
+
+    let split = NSView()
+    split.addSubview(page)
+    container.show(split, crashed: false)
+    #expect(page.superview === split)
+    #expect(split.superview === container.clip)
+
+    // Separating the split brings the page back.
+    container.show(page, crashed: false)
+    #expect(page.superview === container.clip)
+    #expect(split.superview == nil)
+}
+
 @MainActor
 @Test func sidebarCollapsesAndKeepsItsWidth() throws {
     let content = NSView()
