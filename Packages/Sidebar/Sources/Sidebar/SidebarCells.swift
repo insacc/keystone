@@ -43,16 +43,7 @@ final class SidebarRowView: NSTableRowView {
         wash.set(opacity: washOpacity, appearance: effectiveAppearance, animated: false)
     }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                       owner: self))
-    }
-
-    override func mouseEntered(with event: NSEvent) { setHovered(true) }
-    override func mouseExited(with event: NSEvent) { setHovered(false) }
-
+    /// Called by `SidebarOutline`, which tracks the pointer for the whole list.
     func setHovered(_ hovered: Bool) {
         guard hovered != isHovered else { return }
         isHovered = hovered
@@ -196,6 +187,13 @@ final class ItemCellView: NSTableCellView {
         Interaction.animate { close.animator().alphaValue = hovered ? 1 : 0 }
     }
 
+    /// Recycled cells start unhovered. Not `setHovered(false)`: that would fade ✕ out on the new row.
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        isHovered = false
+        updateAccessories()
+    }
+
     private func updateAccessories() {
         close.alphaValue = isHovered ? 1 : 0
         backToPinned.isHidden = !(showsBackToPinned && isHovered)
@@ -254,6 +252,14 @@ final class DividerCellView: NSTableCellView {
             clear.animator().alphaValue = hovered ? 1 : 0
             layoutSubtreeIfNeeded()
         }
+    }
+
+    override func prepareForReuse() {
+        super.prepareForReuse()
+        // Deactivate first: both constraints set the line's trailing edge.
+        lineToClear.isActive = false
+        lineToEdge.isActive = true
+        clear.alphaValue = 0
     }
 
     @objc private func clearClicked() { onClear?() }

@@ -55,9 +55,40 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         menuBuilder.outline = self
         outlineView.setAccessibilityIdentifier("sidebar-outline")
         FaviconCache.shared.onLoad = { [weak self] in self?.refreshVisibleRows() }
+        outlineView.onPointerChange = { [weak self] point in self?.updateHover(at: point) }
     }
 
     private let menuBuilder = SidebarMenuBuilder()
+
+    // MARK: Hover
+
+    /// The only row showing hover. Held by view, not index: rows move and reload.
+    private weak var hoveredRowView: SidebarRowView?
+
+    /// Recomputes hover as the list scrolls under a pointer that may not move.
+    func followScrolling(of scrollView: NSScrollView) {
+        scrollView.contentView.postsBoundsChangedNotifications = true
+        NotificationCenter.default.addObserver(self, selector: #selector(listDidScroll(_:)),
+                                               name: NSView.boundsDidChangeNotification,
+                                               object: scrollView.contentView)
+    }
+
+    @objc private func listDidScroll(_ notification: Notification) { outlineView.reportPointer() }
+
+    /// A fast scroll reports its new position before the rows there have views.
+    func outlineView(_ outlineView: NSOutlineView, didAdd rowView: NSTableRowView, forRow row: Int) {
+        self.outlineView.reportPointer()
+    }
+
+    private func updateHover(at point: NSPoint?) {
+        let row = point.map { outlineView.row(at: $0) } ?? -1
+        let rowView = row >= 0
+            ? outlineView.rowView(atRow: row, makeIfNecessary: false) as? SidebarRowView : nil
+        guard rowView !== hoveredRowView else { return }
+        hoveredRowView?.setHovered(false)
+        hoveredRowView = rowView
+        rowView?.setHovered(true)
+    }
 
     // MARK: Updating from TabManager
 
@@ -253,9 +284,53 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     }
 }
 
-/// Outline view that keeps clicks on accessory buttons from starting drags.
+/// Outline view that keeps clicks on accessory buttons from starting drags and
+/// reports the pointer's position for row hover.
 @MainActor
 final class SidebarOutlineView: NSOutlineView {
+    /// The pointer's position in the list, or nil when it is outside the visible rows.
+    var onPointerChange: ((NSPoint?) -> Void)?
+
+    /// One area for the whole list. Per-row areas lose exit events while scrolling.
+    private lazy var hoverArea = NSTrackingArea(
+        rect: .zero, options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect], owner: self)
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if !trackingAreas.contains(hoverArea) { addTrackingArea(hoverArea) }
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        reportPointer()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        reportPointer()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        // Exits from subviews' areas can bubble up here; only the list's own counts.
+        if event.trackingArea === hoverArea { onPointerChange?(nil) }
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        reportPointer()
+    }
+
+    /// Reports where the pointer is now, not where a queued event says it was.
+    func reportPointer() {
+        guard let window else {
+            onPointerChange?(nil)
+            return
+        }
+        let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+        onPointerChange?(visibleRect.contains(point) ? point : nil)
+    }
+
     override func frameOfOutlineCell(atRow row: Int) -> NSRect {
         // Folders toggle on click; hide the disclosure triangle like Arc.
         .zero

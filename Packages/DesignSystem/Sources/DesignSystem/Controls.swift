@@ -272,6 +272,13 @@ public final class ChromeButton: NSButton {
         trackingAreas.forEach(removeTrackingArea)
         addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
                                        owner: self))
+        // A rebuilt area sends no exit if the pointer has already left (scrolling).
+        if isHovered, !containsPointer { setHovered(false) }
+    }
+
+    private var containsPointer: Bool {
+        guard let window else { return false }
+        return visibleRect.contains(convert(window.mouseLocationOutsideOfEventStream, from: nil))
     }
 
     override public func mouseEntered(with event: NSEvent) { setHovered(true) }
