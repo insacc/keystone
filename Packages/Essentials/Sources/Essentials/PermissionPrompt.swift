@@ -1,3 +1,4 @@
+import AppKit
 import AppShell
 import BrowserCore
 import EngineKit
@@ -145,11 +146,13 @@ final class PermissionsController {
                 overlays.hide(overlayID)
                 continuation.resume(returning: answer)
             }
-            // Top-left of the page: next to the sidebar's address field.
-            overlays.show(overlayID, at: .page(CGRect(x: 10, y: 10, width: 340, height: 158)),
-                          options: .init(takesFocus: true, dismissOnOutsideClick: false),
-                          onDismiss: { finish(nil) },
-                          content: { PermissionPromptView(request: request, finish: finish) })
+            let view = NSHostingView(rootView: PermissionPromptView(request: request, finish: finish))
+            // Top-left of the page: next to the sidebar's address field. As tall as its content,
+            // which depends on how many permissions the site asks for.
+            let size = CGSize(width: PermissionPromptView.width, height: view.fittingSize.height)
+            overlays.showView(overlayID, view: view, at: .page(CGRect(origin: CGPoint(x: 10, y: 10), size: size)),
+                              options: .init(takesFocus: true, dismissOnOutsideClick: false),
+                              onDismiss: { finish(nil) })
         }
     }
 
@@ -186,6 +189,8 @@ final class PermissionsController {
 }
 
 private struct PermissionPromptView: View {
+    static let width: CGFloat = 360
+
     let request: PermissionRequest
     let finish: (PermissionsController.Answer?) -> Void
     @State private var remember = true
@@ -193,12 +198,13 @@ private struct PermissionPromptView: View {
     private var kinds: [PermissionKind] { request.kinds.sorted { $0.rawValue < $1.rawValue } }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("\(host) wants to").font(.headline).lineLimit(1)
+        VStack(alignment: .leading, spacing: 10) {
+            Text("\(host) wants to").font(.title3.weight(.semibold)).lineLimit(2)
             ForEach(kinds, id: \.self) { kind in
                 Label(PermissionsController.title(for: kind), systemImage: PermissionsController.icon(for: kind))
+                    .font(.system(size: 14))
             }
-            Toggle("Remember for this site", isOn: $remember).controlSize(.small)
+            Toggle("Remember for this site", isOn: $remember)
             HStack {
                 Spacer()
                 Button("Block") { finish(.init(decision: .deny, remember: remember)) }
@@ -207,7 +213,10 @@ private struct PermissionPromptView: View {
                     .keyboardShortcut(.defaultAction)
             }
         }
-        .padding(14)
+        .padding(16)
+        .frame(width: Self.width, alignment: .leading)
+        .fixedSize(horizontal: false, vertical: true)
+        // Fills the panel if its frame is rounded up, so no unpainted edge shows.
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .background(.regularMaterial)
     }
