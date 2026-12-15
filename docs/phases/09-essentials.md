@@ -46,7 +46,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
   - Built in to AppShell or CommandBar: ⌘T, ⌘L, ⌘W, ⇧⌘T, ⌘S.
   - Added here:
     - ⇧⌘C.
-    - ⌘1…⌘8: the nth favorite, then pinned tabs. An already-open favorite is switched to.
+    - ⌘1…⌘8: the nth favorite, then pinned tabs. A favorite opens its own page, outside the tab list, like clicking it.
     - ⌘9: the last tab.
     - ⌃Tab / ⌃⇧Tab: recently used order. Quick repeated presses walk further back; after a pause it toggles between the last two.
     - ⌘D: pin / unpin.

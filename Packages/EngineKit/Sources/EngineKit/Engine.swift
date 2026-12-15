@@ -34,7 +34,8 @@ public struct EngineConfig: Sendable, Equatable {
     public var rootStorageURL: URL
     /// Engine log file, or `nil` for the default (inside `rootStorageURL`).
     public var logFileURL: URL?
-    /// Appended to the user agent's product token, e.g. "Keystone/0.1".
+    /// Replaces the `Chrome/<version>` token in the default user agent. Leave `nil`
+    /// for web content: sites use that token to detect Chromium.
     public var userAgentProduct: String?
     /// Chrome DevTools remote-debugging port, `nil` to disable.
     public var remoteDebuggingPort: Int?
