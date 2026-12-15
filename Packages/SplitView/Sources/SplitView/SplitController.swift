@@ -57,7 +57,7 @@ final class SplitController {
                 SidebarItem(spaceID: targetItem.spaceID, parentID: targetItem.parentID, kind: .split,
                             section: targetItem.section, sortKey: "", createdAt: Date(), payload: layout.payload),
                 placement: .before(target))
-            let order = edge == .left ? [dropped, target] : [target, dropped]
+            let order = edge.isLeading ? [dropped, target] : [target, dropped]
             for id in order {
                 try await store.moveItem(id, to: targetItem.spaceID, section: targetItem.section, parent: split.id,
                                          placement: .bottom)
@@ -73,6 +73,14 @@ final class SplitController {
         }
     }
 
+    /// The active tab was dragged onto its own page: it takes `edge`, the most
+    /// recent other tab takes the rest, and the dragged tab keeps focus.
+    func dropActive(_ active: SidebarItemID, edge: SplitEdge) async {
+        guard let recent = mostRecentTab(besides: active),
+              await drop(recent.id, on: active, edge: edge.opposite) != nil else { return }
+        await tabs.activate(active)
+    }
+
     /// Adds a tab to a split (at most four panes). Ratios reset to equal shares.
     @discardableResult
     func addPane(_ id: SidebarItemID, to split: SidebarItem, edge: SplitEdge) async -> Bool {
@@ -81,7 +89,7 @@ final class SplitController {
         guard current.count < SplitLayout.maxPanes, !current.contains(where: { $0.id == id }),
               let item = try? await store.item(id), item.kind == .tab else { return false }
         let leftSplit = await splitParent(of: item)
-        let placement: Placement<SidebarItemID> = edge == .left ? current.first.map { .before($0.id) } ?? .bottom : .bottom
+        let placement: Placement<SidebarItemID> = edge.isLeading ? current.first.map { .before($0.id) } ?? .bottom : .bottom
         do {
             try await store.moveItem(id, to: split.spaceID, section: split.section, parent: split.id, placement: placement)
             var layout = layout(of: split)
@@ -98,13 +106,35 @@ final class SplitController {
         return true
     }
 
-    /// Closes a pane (its tab goes to the archive); one tab left becomes a normal tab.
+    /// Closes a pane: a Today tab goes to the archive, a pinned one moves out below
+    /// the split and unloads. One tab left becomes a normal tab. Focus stays in the split.
     func closePane(_ id: SidebarItemID) async {
+        await store.flush()
         guard let item = try? await store.item(id), let split = await splitParent(of: item) else {
             await tabs.close(id)
             return
         }
-        await tabs.archive(id, reason: .closed)
+        let current = panes(of: split.id).map(\.id)
+        let remaining = current.filter { $0 != id }
+        // Focus a sibling first, so TabManager does not pick a tab outside the split.
+        if tabs.activeItemID == id, !remaining.isEmpty, let position = current.firstIndex(of: id) {
+            await tabs.activate(remaining[min(position, remaining.count - 1)])
+        }
+        if split.section == .pinned {
+            do {
+                try await store.moveItem(id, to: split.spaceID, section: .pinned, parent: split.parentID,
+                                         placement: .after(split.id))
+            } catch {
+                NSLog("SplitView: cannot close pane: \(error)")
+                return
+            }
+            // Unload only once the pane has left the split, or the split loads it again.
+            await settle(split.id, count: remaining.count)
+            await tabs.close(id)
+        } else {
+            await tabs.archive(id, reason: .closed)
+            await settle(split.id, count: remaining.count)
+        }
         await unwrapIfNeeded(split)
         tabs.refreshPageGroup()
     }
@@ -150,14 +180,17 @@ final class SplitController {
     /// ⇧⌘D: the active tab with the most recently used other tab (joining the
     /// active split if there is one).
     func splitWithRecent() async {
-        guard let active = tabs.activeItemID else { return }
+        guard let active = tabs.activeItemID, let recent = mostRecentTab(besides: active) else { return }
+        await drop(recent.id, on: active, edge: .right)
+    }
+
+    /// The most recently used tab of the space that is not `id` and not in a split.
+    func mostRecentTab(besides id: SidebarItemID) -> SidebarItem? {
         let inSplit = Set(tabs.contents.flattened.filter { $0.kind == .split }.map(\.id))
         let candidates = tabs.contents.flattened.filter {
-            $0.kind == .tab && $0.id != active && !($0.parentID.map(inSplit.contains) ?? false)
+            $0.kind == .tab && $0.id != id && !($0.parentID.map(inSplit.contains) ?? false)
         }
-        guard let recent = candidates.max(by: { ($0.lastActiveAt ?? $0.createdAt) < ($1.lastActiveAt ?? $1.createdAt) })
-        else { return }
-        await drop(recent.id, on: active, edge: .right)
+        return candidates.max { ($0.lastActiveAt ?? $0.createdAt) < ($1.lastActiveAt ?? $1.createdAt) }
     }
 
     // MARK: Helpers
