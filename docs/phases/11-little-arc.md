@@ -39,11 +39,29 @@ rules with a lower order.
     another feature module.
 
 **Peek.**
-- Uses the new `TabEventHooks.shouldNavigate`.
-- A click (user gesture, not a redirect) in a pinned tab, or in a tab on a
-  Favorite's site, that goes to a different site is cancelled and shown in
-  a Peek. "Different site" means a different registrable domain, so
-  mail.google.com → docs.google.com stays in the tab.
+- Two hooks feed it: `TabEventHooks.shouldNavigate` for same-tab
+  navigations, and `TabEventHooks.peek` for clicks that ask for a new tab
+  (`target=_blank`, ⇧-click). Air Traffic Control's `newTab` hook runs before
+  `peek`, so a matching in-app rule wins.
+- What a click does:
+
+  | Click | Opener | Result |
+  |---|---|---|
+  | Plain click, same-tab or `target=_blank`, to another site | Pinned tab or Favorite's site | Peek |
+  | Plain click to the same site | Any | Opens as usual |
+  | Plain click | Other Today tab | Opens as usual |
+  | ⇧-click, any `http`/`https` link | Any sidebar tab | Peek |
+  | ⌘-click, ⌘⇧-click, middle-click | Any | New tab |
+
+- "Another site" means a different registrable domain, so
+  mail.google.com → docs.google.com is the same site. Redirects and scripted
+  navigations never peek.
+- Gmail sends clicks through `https://www.google.com/url?q=…`. The policy
+  compares the site in `q` (or `url`) instead of google.com; the Peek still
+  loads the original link. Other redirect wrappers are not unwrapped.
+- Favorites are observed, so a new one counts without a relaunch.
+- A new Peek replaces an open one. Switching tab or space closes the Peek;
+  focusing another Split View pane does not.
 - The Peek is an overlay panel covering the page:
   - a dimmed backdrop;
   - a rounded card of 85% × 85%;
@@ -52,7 +70,7 @@ rules with a lower order.
 - Esc (even while the page inside has focus) or a click on the backdrop
   closes it.
 - Settings → Links → "Peek links from pinned tabs and Favorites" turns it
-  off.
+  off, ⇧-click included (it then opens a new tab).
 
 **Settings → Links.** "Open links from other apps in": Little Arc, the
 current space, or a named space.
@@ -62,6 +80,7 @@ AppShell support (Phase 3 commit, on main):
 - `Shell.openExternal`;
 - `TabManager.makeDetachedTab` / `adopt` / `sidebarItemID(for:)`;
 - `TabEventHooks.shouldNavigate`;
+- `TabEventHooks.peek` (added later, see `docs/requests/11-little-arc.md`);
 - the default-browser row.
 
 ## How to test
@@ -83,6 +102,32 @@ Manual (acceptance):
 3. Pin a Gmail tab and click a link in an email to another site: a Peek
    card opens over Gmail. Press Esc, or click "Open as Tab".
 4. ⌥⌘N: an empty Little Arc; type an address and press Return.
+
+Manual (Peek), with a scratch profile:
+
+```sh
+make build
+KEYSTONE_DATA_DIR=/tmp/keystone-peek build/DerivedData/Build/Products/Debug/Keystone.app/Contents/MacOS/Keystone
+```
+
+1. In a pinned tab, click a cross-site `target=_blank` link: a Peek opens and
+   no tab is added to the sidebar.
+2. In a pinned tab, click a cross-site same-tab link: a Peek opens and the
+   pinned page stays where it was.
+3. In a pinned Gmail tab, click an external link in an email: the Peek ends
+   up on the real site.
+4. Add a Favorite, then click a cross-site link on that site: a Peek opens
+   without relaunching.
+5. ⇧-click a link, same-site included, in an ordinary Today tab: a Peek opens.
+6. ⌘-click, ⌘⇧-click, middle-click and "Open Link in New Tab" in a pinned
+   tab: each opens a tab.
+7. Plain-click links in an ordinary Today tab: no Peek.
+8. Esc, the close button and a click on the backdrop each close the Peek.
+   "Open as Tab" moves the page into the space without reloading it.
+9. Switch tab or space with a Peek open: it closes, and the next qualifying
+   click opens a new one.
+10. Turn the toggle in Settings → Links off: no click opens a Peek, and
+    ⇧-click opens a new tab.
 
 ## What is left
 

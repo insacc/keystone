@@ -66,6 +66,26 @@ private func waitFor(_ condition: () -> Bool) async {
     await waitFor { !taken.isEmpty }
     #expect(taken.count == 1)
     #expect(tabs.contents.flattened.isEmpty, "the hook opened it, AppShell did not")
+
+    // Peek hook: only clicks, and only what the new-tab hook left.
+    var peeked: [URL] = []
+    tabs.eventHooks.peek = { url, _, _ in
+        peeked.append(url)
+        return true
+    }
+    let peekURL = try #require(URL(string: "https://peeked.example/"))
+    await tabs.openRequested(peekURL, from: tab, disposition: .foreground, userGesture: true)
+    await tabs.openRequested(try #require(URL(string: "https://routed.example/")), from: tab, disposition: .foreground,
+                             userGesture: true)
+    #expect(peeked == [peekURL])
+    #expect(taken.count == 2)
+    await tabs.openRequested(peekURL, from: tab, disposition: .background)
+    #expect(peeked == [peekURL], "no click, no Peek")
+    await waitFor { tabs.contents.flattened.count == 1 }
+    let opened = try #require(tabs.contents.flattened.first)
+    await tabs.close(opened.id)
+    await waitFor { tabs.contents.flattened.isEmpty }
+    tabs.eventHooks.peek = nil
     tabs.eventHooks.newTab = nil
 
     let id = try #require(await tabs.adopt(tab, into: space))
