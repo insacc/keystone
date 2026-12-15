@@ -195,3 +195,28 @@ import Testing
     host.hideAll()
     #expect(host.visibleIDs.isEmpty)
 }
+
+/// The hover-revealed sidebar closes while the command bar has focus; the window must not take it.
+@MainActor
+@Test func hidingAnOverlayWithoutFocusLeavesFocusAlone() {
+    let window = KeyCountingWindow(contentRect: NSRect(x: 0, y: 0, width: 400, height: 300), styleMask: [.titled],
+                                   backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let host = OverlayHost()
+    host.attach(to: window) { .zero }
+    host.show("sidebar", at: .window(CGRect(x: 0, y: 0, width: 100, height: 300))) { Text("") }
+    host.show("bar", at: .windowCentered(size: CGSize(width: 100, height: 50), top: 10)) { Text("") }
+    host.hide("sidebar")
+    #expect(window.makeKeyCalls == 0)
+    #expect(host.visibleIDs == ["bar"])
+    host.hideAll()
+}
+
+private final class KeyCountingWindow: NSWindow {
+    var makeKeyCalls = 0
+
+    override func makeKey() {
+        makeKeyCalls += 1
+        super.makeKey()
+    }
+}
