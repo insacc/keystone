@@ -33,6 +33,8 @@ rules with a lower order.
   elsewhere, moves the live page into the current space as the top Today
   tab. The page is not reloaded.
 - Closing the window records the page in the archive (reason `closed`).
+- ⌘W, also handled by the window itself, closes the Little Arc window and
+  leaves the main window's tabs alone.
 - ⌥⌘N opens an empty Little Arc with its address field focused.
   - New Folder moved to ⌥⇧⌘N (Phase 5 commit).
   - The address field stands in for the command bar inside Little Arc,

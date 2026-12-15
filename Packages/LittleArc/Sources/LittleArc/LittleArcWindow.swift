@@ -122,16 +122,26 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
     }
 }
 
-/// Handles ⌘O itself, before the main menu's Open File.
+/// Handles ⌘O and ⌘W itself, before the main menu's Open File and Close Tab
+/// (which would close the main window's active tab).
 @MainActor
 final class LittleArcWindow: NSWindow {
     var onMoveToSpace: (() -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "o" {
-            onMoveToSpace?()
-            return true
+        // The menu matches shortcuts with Caps Lock on, so this must too.
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask).subtracting(.capsLock)
+        if flags == .command {
+            switch event.charactersIgnoringModifiers?.lowercased() {
+            case "o":
+                onMoveToSpace?()
+                return true
+            case "w":
+                performClose(nil)
+                return true
+            default:
+                break
+            }
         }
         return super.performKeyEquivalent(with: event)
     }
