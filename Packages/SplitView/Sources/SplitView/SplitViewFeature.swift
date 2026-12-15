@@ -157,14 +157,13 @@ final class SplitViewComponents {
     }
 
     private func showDropZones(dragging: SidebarItemID?) {
-        guard let overlays, let active = tabs.activeItemID, let dragging, dragging != active,
+        guard let overlays, let active = tabs.activeItemID, let dragging,
               tabs.item(dragging)?.kind == .tab else { return }
-        if let split = controller.split(containing: active), controller.panes(of: split.id).count >= SplitLayout.maxPanes {
-            return
-        }
         let size = (activeSplit.flatMap { containers[$0.id] } ?? tabs.activeTab?.view)?.bounds.size ?? .zero
         guard size.width > 0, size.height > 0 else { return }
+        let isFull = activeSplit.map { controller.panes(of: $0.id).count >= SplitLayout.maxPanes } ?? false
         let zones = DropZoneView(frame: NSRect(origin: .zero, size: size))
+        zones.acceptsDrops = dragging != active && !isFull
         let controller = controller
         zones.onDrop = { [weak overlays] id, edge in
             overlays?.hide(Self.dropOverlayID)
@@ -173,7 +172,12 @@ final class SplitViewComponents {
         overlays.showView(Self.dropOverlayID, view: zones, at: .page(CGRect(origin: .zero, size: size)),
                           options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: 10,
                                          hasShadow: false))
-        overlays.panel(Self.dropOverlayID)?.backgroundColor = .clear
-        overlays.panel(Self.dropOverlayID)?.isOpaque = false
+        guard let panel = overlays.panel(Self.dropOverlayID) else { return }
+        // Set explicitly, so the panel takes events whatever its pixels' alpha.
+        panel.ignoresMouseEvents = false
+        // The revealed sidebar (and any other overlay) stays above the drop zones.
+        for id in overlays.visibleIDs where id != Self.dropOverlayID {
+            overlays.panel(id)?.order(.above, relativeTo: panel.windowNumber)
+        }
     }
 }
