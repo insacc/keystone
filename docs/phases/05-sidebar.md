@@ -14,7 +14,9 @@ The sidebar, top to bottom:
    - The search icon at its left opens the command bar for the current tab, like ⌘L (`address.focus`).
 3. **Favorites** (`FavoritesGrid`):
    - Square tiles, 4 per row, shared across spaces (BrowserCore `favorites`).
-   - The active one is highlighted, and a dot means a tab on that site is loaded.
+   - Clicking one opens its own page, outside the tab list: no row is added to Pinned or Today, and an open tab on the same site is left alone. Spaces that share a profile share the page.
+   - The one on screen is highlighted, and a dot means its page is loaded.
+   - ⌘W ends the page; the next click opens the saved URL. A page that closes itself (`window.close()`) also clears its tile's highlight and dot.
    - Drop a tab or a link to add it; dropping on a tile inserts before that tile.
    - Right-click → Remove.
 4. **Pinned**: tabs and nested folders that collapse. A folder's collapsed state is stored in its payload as `{"collapsed": true}`.
@@ -83,7 +85,6 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
 
 ## Left for later
 
-- Favorites do not own engine tabs yet. A favorite activates the space's tab on the same site, or opens one in Today. Arc-style favorite tabs that live outside the sidebar need a TabManager concept; that belongs in a later AppShell change.
 - Favorites cannot be reordered by dragging yet; insert-before on drop works.
 - Moving a tab to another space keeps its engine tab in the old profile until it is reloaded (Phase 7 wires spaces).
 - Rows animate on drop. A reload caused by changes from elsewhere (another window, sync) does not animate.
