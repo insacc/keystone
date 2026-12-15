@@ -26,6 +26,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     var isApplyingExpansion = false
     /// The latest save of folders' collapsed state. The next one waits for it.
     var folderSave: Task<Void, Never>?
+    private var titleBeforeRename: String?
     /// Arc's tab row height.
     static let rowHeight: CGFloat = 32
 
@@ -202,8 +203,9 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         let state = tabs.tabStates[item.id]
         if item.kind == .split {
             cell.configureSplit(item: item, panes: entry.panes.map { pane in
-                (title: tabs.tabStates[pane.id].map { $0.title.isEmpty ? pane.displayTitle : $0.title } ?? pane.displayTitle,
-                 image: favicon(pane))
+                let liveTitle = tabs.tabStates[pane.id]?.title ?? ""
+                return SplitRowTiles.Pane(id: pane.id, title: liveTitle.isEmpty ? pane.displayTitle : liveTitle,
+                                          image: favicon(pane), isActive: pane.id == tabs.activeItemID)
             })
         } else {
             cell.configure(item: item, state: state, image: favicon(item))
@@ -228,9 +230,19 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
             if entry.isFolder {
                 toggleFolder(entry)
             } else {
-                Task { await tabs.activate(id) }
+                let target = clickedPane(inRow: row) ?? id
+                Task { await tabs.activate(target) }
             }
         }
+    }
+
+    /// The split's tab whose tile was clicked. The tiles take no mouse events
+    /// themselves, so the row can still be dragged.
+    func clickedPane(inRow row: Int) -> SidebarItemID? {
+        guard let location = NSApp.currentEvent?.locationInWindow,
+              let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ItemCellView,
+              !cell.tiles.isHidden else { return nil }
+        return cell.tiles.pane(at: cell.tiles.convert(location, from: nil))
     }
 
     @objc private func rowDoubleClicked() {
@@ -245,6 +257,8 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         let row = outlineView.row(forItem: entry)
         guard row >= 0, let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: true) as? ItemCellView
         else { return }
+        cell.showTitleForRenaming()
+        titleBeforeRename = cell.title.stringValue
         cell.title.isEditable = true
         cell.title.isBordered = false
         cell.title.drawsBackground = false
@@ -253,12 +267,30 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         cell.title.currentEditor()?.selectAll(nil)
     }
 
+    /// Escape drops the edit. The table would abort it without `controlTextDidEndEditing`,
+    /// leaving the title editable and a split's row without its tiles.
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        guard selector == #selector(NSResponder.cancelOperation(_:)),
+              let field = control as? NSTextField, field.isEditable else { return false }
+        // First, so that ending the edit cannot save the name.
+        field.isEditable = false
+        field.abortEditing()
+        outlineView.window?.makeFirstResponder(nil)
+        refreshVisibleRows()
+        return true
+    }
+
     func controlTextDidEndEditing(_ notification: Notification) {
         guard let field = notification.object as? NSTextField, field.isEditable,
               let raw = field.identifier?.rawValue, !raw.isEmpty else { return }
         field.isEditable = false
         let title = field.stringValue
-        Task { await actions.rename(SidebarItemID(raw), to: title) }
+        let id = SidebarItemID(raw)
+        // A split's tiles return when its name did not change (it has none of its own).
+        let keepsName = rows.entry(for: id)?.item?.kind == .split && title == titleBeforeRename
+        refreshVisibleRows()
+        guard !keepsName else { return }
+        Task { await actions.rename(id, to: title) }
     }
 
     func clearToday() {
