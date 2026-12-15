@@ -80,7 +80,45 @@ echo "==> Making the DMG"
 mkdir -p dist
 DMG="dist/Keystone-$VERSION-$BUILD.dmg"
 ln -s /Applications "$STAGE/dmg/Applications"
-hdiutil create -quiet -volname Keystone -srcfolder "$STAGE/dmg" -ov -format UDZO "$DMG"
+# The installer window: artwork from scripts/render-artwork.swift, the app on the left and
+# Applications on the right (where the art leaves room), large icons, no toolbar.
+mkdir "$STAGE/dmg/.background"
+tiffutil -cathidpicheck App/Release/dmg-background.png App/Release/dmg-background@2x.png \
+  -out "$STAGE/dmg/.background/background.tiff" 2>/dev/null
+VOLUME="Keystone Installer"  # also the window's title; Finder addresses the disk by it
+[[ ! -e "/Volumes/$VOLUME" ]] || { echo "error: eject the mounted $VOLUME volume first" >&2; exit 1; }
+hdiutil create -quiet -volname "$VOLUME" -srcfolder "$STAGE/dmg" -ov -format UDRW "$STAGE/rw.dmg"
+hdiutil attach -quiet -readwrite -noverify -noautoopen "$STAGE/rw.dmg"
+[[ -d "/Volumes/$VOLUME" ]] || { echo "error: the installer volume did not mount" >&2; exit 1; }
+osascript - "$VOLUME" <<'APPLESCRIPT'
+on run argv
+tell application "Finder"
+  tell disk (item 1 of argv)
+    open
+    set current view of container window to icon view
+    set toolbar visible of container window to false
+    set statusbar visible of container window to false
+    set the bounds of container window to {200, 120, 840, 548}
+    set options to the icon view options of container window
+    set arrangement of options to not arranged
+    set icon size of options to 128
+    set text size of options to 13
+    set background picture of options to file ".background:background.tiff"
+    set position of item "Keystone.app" of container window to {170, 205}
+    set position of item "Applications" of container window to {470, 205}
+    update without registering applications
+    delay 1
+    close
+  end tell
+end tell
+end run
+APPLESCRIPT
+# The volume icon. Added after Finder's layout pass, which removes it.
+cp "$APP/Contents/Resources/AppIcon.icns" "/Volumes/$VOLUME/.VolumeIcon.icns"
+xcrun SetFile -a C "/Volumes/$VOLUME"
+sync
+hdiutil detach -quiet "/Volumes/$VOLUME"
+hdiutil convert -quiet "$STAGE/rw.dmg" -format UDZO -imagekey zlib-level=9 -ov -o "$DMG"
 codesign --force --timestamp --sign "$IDENTITY" "$DMG"
 if [[ "$NOTARIZE" == 1 ]]; then
   echo "==> Notarizing the DMG"
