@@ -27,7 +27,8 @@ public final class SidebarContainerView: NSView {
 
         let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address,
                                                            accessories: shell.registry.urlBarAccessories,
-                                                           onToggleSidebar: { commands.perform("sidebar.toggle") }))
+                                                           onToggleSidebar: { commands.perform("sidebar.toggle") },
+                                                           onSearch: { [weak self] in self?.openLocation() }))
         // The header's first row sits in the title bar beside the window buttons.
         header.safeAreaRegions = []
         let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions))
@@ -72,6 +73,14 @@ public final class SidebarContainerView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// The URL bar's search icon: same as ⌘L (the command bar when installed).
+    private func openLocation() {
+        guard let shell else { return }
+        // End inline editing first, or the URL bar keeps the typed text after navigating.
+        if let window, window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
+        if !shell.registry.commands.perform("address.focus") { shell.addressBar.focus(newTab: false) }
+    }
 
     /// Every section spans the sidebar. Without this a SwiftUI section keeps its
     /// ideal width and hugs the trailing edge (Favorites collapse to letters).
