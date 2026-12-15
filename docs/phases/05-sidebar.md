@@ -10,7 +10,7 @@ The sidebar, top to bottom:
 2. **URL bar** (`URLField`):
    - Shows the domain only, centred.
    - Clicking it runs `address.focus`: the command bar opens with the full URL and lists history and web matches.
-   - Without the command bar, clicking, ⌘T and ⌘L edit the URL in the field itself (through `AddressBarModel`).
+   - Without the command bar, clicking, ⌘T and ⌘L edit the URL in the field itself (through `AddressBarModel`): the full URL is selected, Enter navigates (URL, domain or search, as in Phase 3) and Escape cancels.
 3. **Favorites** (`FavoritesGrid`):
    - Square tiles, 4 per row, shared across spaces (BrowserCore `favorites`).
    - The active one is highlighted, and a dot means a tab on that site is loaded.
