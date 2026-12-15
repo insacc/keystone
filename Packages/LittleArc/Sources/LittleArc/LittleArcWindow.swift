@@ -3,8 +3,9 @@ import AppShell
 import BrowserCore
 import EngineKit
 
-/// A small floating window for one link from another app: a slim bar (domain,
-/// copy URL, "Open in <Space>") over the page. ⌘O moves the page into the
+/// A small window for one link from another app: a slim bar (domain, copy URL,
+/// "Open in <Space>") over the page. It is an ordinary window, not a floating
+/// one, so other apps can come in front of it. ⌘O moves the page into the
 /// current space; closing the window archives it.
 @MainActor
 final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
@@ -28,7 +29,6 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
-        window.level = .floating
         window.minSize = NSSize(width: 420, height: 320)
         window.setAccessibilityIdentifier("little-arc")
         super.init(window: window)

@@ -115,12 +115,14 @@ private func waitFor(_ condition: () -> Bool) async {
     #expect(tabs.moveChangesProfile(second, to: workSpace.id))
 
     // Same profile: the engine tab survives; the active space selects a neighbour.
+    await waitFor { tabs.contents.flattened.count == 2 }  // neighbours come from the observed contents
     await tabs.moveToSpace(second, sameProfile.id)
     #expect(tabs.activeItemID == first)
     #expect(tabs.liveTab(for: second) === tab)
     #expect(try await store.item(second)?.spaceID == sameProfile.id)
 
     // Other profile: the tab is recreated in that profile when shown.
+    await waitFor { tabs.contents.flattened.count == 1 }
     await tabs.moveToSpace(first, workSpace.id)
     #expect(tabs.liveTab(for: first) == nil)
     #expect(tabs.activeItemID == nil)
