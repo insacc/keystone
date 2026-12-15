@@ -46,6 +46,11 @@ private struct SampleFeature: KeystoneFeature {
     let identifiers = window.toolbar?.items.map(\.itemIdentifier) ?? []
     #expect(!identifiers.contains(.toggleSidebar))
     #expect(!identifiers.contains(.sidebarTrackingSeparator))
+
+    controller.select(pane: "links")
+    #expect(controller.tabs.selectedTabViewItemIndex == 1)
+    controller.select(pane: "unknown")
+    #expect(controller.tabs.selectedTabViewItemIndex == 1)
 }
 
 /// One card in every state: with a page, a crash notice, or nothing at all.
@@ -61,6 +66,22 @@ private struct SampleFeature: KeystoneFeature {
         #expect(page.clip.frame == expected)
         #expect(page.clip.layer?.cornerRadius == PageContainerView.cornerRadius)
     }
+}
+
+private final class OwnCardsView: NSView, DrawsOwnPageCards {}
+
+/// Split View's panes are cards themselves; the single card returns after it.
+@MainActor
+@Test func pagesWithTheirOwnCardsReplaceTheSingleCard() {
+    let page = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    page.show(OwnCardsView(), crashed: false)
+    #expect(!page.isCardVisible)
+    #expect(page.clip.layer?.borderWidth == 0)
+    #expect(page.clip.layer?.cornerRadius == 0)
+    page.show(NSView(), crashed: false)
+    #expect(page.isCardVisible)
+    #expect(page.clip.layer?.borderWidth == 1)
+    #expect(page.clip.layer?.cornerRadius == PageContainerView.cornerRadius)
 }
 
 /// Double-clicking the top bar follows the system setting; unset means Zoom.

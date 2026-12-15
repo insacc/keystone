@@ -51,7 +51,57 @@ private struct Harness {
     #expect(DropZones.edge(at: CGPoint(x: 50, y: 300), in: size) == .left)
     #expect(DropZones.edge(at: CGPoint(x: 950, y: 300), in: size) == .right)
     #expect(DropZones.edge(at: CGPoint(x: 500, y: 750), in: size) == .bottom)
-    #expect(DropZones.edge(at: CGPoint(x: 500, y: 300), in: size) == nil)
+    #expect(DropZones.edge(at: CGPoint(x: 500, y: 300), in: size) == .right, "the middle of the page takes drops")
+}
+
+@Test func dropZonesFollowTheSplitsDirection() {
+    let size = CGSize(width: 1000, height: 800)
+    #expect(DropZones.edge(at: CGPoint(x: 500, y: 50), in: size) == .top)
+    #expect(DropZones.edge(at: CGPoint(x: 100, y: 50), in: size, axis: .horizontal) == .left)
+    #expect(DropZones.edge(at: CGPoint(x: 100, y: 500), in: size, axis: .vertical) == .bottom)
+    #expect(DropZones.edge(at: CGPoint(x: 1200, y: 50), in: size) == nil)
+    #expect(DropZones.rect(for: .right, in: size, share: 0.25) == CGRect(x: 750, y: 0, width: 250, height: 800))
+    #expect(DropZones.rect(for: .top, in: size) == CGRect(x: 0, y: 0, width: 1000, height: 400))
+    #expect(SplitLayout.orientation(for: .top) == .vertical)
+}
+
+@Test func tightLayoutsShareTheSpaceEqually() {
+    #expect(SplitLayout.minimumLength(total: 1000, count: 4) == 250)
+    #expect(SplitLayout.minimumLength(total: 2000, count: 4) == 280)
+    for length in SplitLayout.lengths([0.1, 0.2, 0.3, 0.4], total: 1000) { #expect(abs(length - 250) < 0.01) }
+    let lengths = SplitLayout.lengths([0.05, 0.05, 0.45, 0.45], total: 1400)
+    #expect(lengths.allSatisfy { $0 >= 279.99 }, "nobody gives up more than they can spare")
+    #expect(abs(lengths.reduce(0, +) - 1400) < 0.01)
+}
+
+/// Relaunching with uneven panes keeps their sizes, on screen and in the store.
+@MainActor
+@Test func unevenSizesComeBackAfterARelaunch() async throws {
+    let store = try BrowserStore.inMemory()
+    var harness = try await Harness(store: store)
+    let first = try await harness.open("first.example")
+    let second = try await harness.open("second.example")
+    let splitID = try #require(await harness.controller.drop(second, on: first, edge: .right))
+    await harness.controller.setRatios([0.7, 0.3], for: splitID)
+    harness.tabs.stop()
+
+    harness = try await Harness(store: store)
+    await harness.waitFor { harness.controller.panes(of: splitID).count == 2 }
+    await harness.tabs.activate(second)
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1208, height: 800), styleMask: [.borderless],
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let container = try #require(harness.registry.pageContent?(second) as? SplitContainerView)
+    window.contentView?.addSubview(container)
+    window.layoutIfNeeded()
+    container.setFrameSize(NSSize(width: 1208, height: 800))
+    window.layoutIfNeeded()
+    // Longer than the 300 ms after which changed sizes are saved.
+    try await Task.sleep(for: .milliseconds(450))
+    #expect(container.panes.map(\.frame.width) == [840, 360])
+    let saved = try #require(try await store.item(splitID))
+    #expect(SplitLayout.decode(saved.payload).ratios == [0.7, 0.3])
+    harness.tabs.stop()
 }
 
 /// The acceptance flow: three sites in a split, resize, restart, still there;
@@ -153,6 +203,62 @@ private struct Harness {
     let panes = harness.controller.panes(of: splitID)
     #expect(panes.map(\.id) == [left, right])
     #expect(panes.allSatisfy { $0.section == .pinned })
+
+    // ⌘W closes the focused pane only: it stays in Pinned below the split, unloaded.
+    await harness.tabs.activate(left)
+    #expect(harness.registry.commands.perform("tab.close"))
+    await harness.waitFor { harness.splits().isEmpty && harness.tabs.liveTab(for: left) == nil }
+    await harness.waitFor { harness.tabs.visibleItemIDs == [right] }
+    #expect(harness.splits().isEmpty, "one pane left is a normal tab")
+    #expect(harness.tabs.contents.pinned.map(\.item.id) == [right, left])
+    #expect(harness.tabs.liveTab(for: left) == nil, "the closed page does not load again")
+    #expect(harness.tabs.activeItemID == right)
+    #expect(harness.tabs.visibleItemIDs == [right])
+    harness.tabs.stop()
+}
+
+/// Closing the last pane stays in the split although an unrelated tab is next in the sidebar.
+@MainActor
+@Test func closingAPaneKeepsFocusInTheSplit() async throws {
+    let harness = try await Harness()
+    let unrelated = try await harness.open("unrelated.example")
+    let first = try await harness.open("first.example")
+    let second = try await harness.open("second.example")
+    let third = try await harness.open("third.example")
+    let splitID = try #require(await harness.controller.drop(second, on: first, edge: .right))
+    await harness.controller.drop(third, on: first, edge: .right)
+    #expect(harness.controller.panes(of: splitID).map(\.id) == [first, second, third])
+    #expect(harness.tabs.neighbour(of: third) == unrelated)
+
+    await harness.controller.closePane(third)
+    #expect(harness.tabs.activeItemID == second)
+    #expect(harness.tabs.visibleItemIDs == [first, second])
+
+    // ⌘W in a two-pane split leaves one normal tab, on screen.
+    harness.registry.commands.perform("tab.close")
+    await harness.waitFor { harness.splits().isEmpty }
+    await harness.waitFor { harness.tabs.visibleItemIDs == [first] }
+    #expect(harness.splits().isEmpty)
+    #expect(harness.tabs.activeItemID == first)
+    #expect(harness.tabs.visibleItemIDs == [first])
+
+    // Outside a split ⌘W closes the tab as always.
+    harness.registry.commands.perform("tab.close")
+    await harness.waitFor { harness.tabs.activeItemID == unrelated }
+    #expect(harness.tabs.activeItemID == unrelated)
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func theActiveTabSplitsWithTheMostRecentOne() async throws {
+    let harness = try await Harness()
+    let recent = try await harness.open("recent.example")
+    let active = try await harness.open("active.example")
+    await harness.controller.dropActive(active, edge: .top)
+    let split = try #require(harness.splits().first)
+    #expect(harness.controller.panes(of: split.id).map(\.id) == [active, recent])
+    #expect(harness.controller.layout(of: split).orientation == .vertical)
+    #expect(harness.tabs.activeItemID == active, "the dragged tab keeps focus")
     harness.tabs.stop()
 }
 
@@ -206,7 +312,7 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
 }
 
 @MainActor
-@Test func dropZonesAcceptEdgesAndRefuseWhenTold() {
+@Test func dropZonesAcceptTheWholePageAndRefuseWhenTold() {
     let zones = DropZoneView(frame: NSRect(x: 0, y: 0, width: 1000, height: 800))
     let item = SidebarItemID("dragged")
     var drops: [SplitEdge] = []
@@ -218,14 +324,14 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
     #expect(zones.hovered == .right)
     #expect(zones.performDragOperation(right))
     #expect(zones.hovered == nil)
-    #expect(zones.draggingUpdated(center) == [])
-    #expect(!zones.performDragOperation(center))
-    #expect(drops == [.right])
+    #expect(zones.draggingUpdated(center) == .move)
+    #expect(zones.performDragOperation(center))
+    #expect(drops == [.right, .right])
 
     zones.acceptsDrops = false
     #expect(zones.draggingEntered(right) == [])
     #expect(!zones.performDragOperation(right))
-    #expect(drops == [.right])
+    #expect(drops == [.right, .right])
 }
 
 /// The overlay covers the page for every tab drag; it only takes drops that can split.
@@ -238,9 +344,16 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
     overlays.attach(to: window) { NSRect(x: 0, y: 0, width: 1000, height: 800) }
     let harness = try await Harness(overlays: overlays)
     let dragged = try await harness.open("dragged.example")
-    let active = try await harness.open("active.example")
     harness.tabs.activeTab?.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 800)
     let overlayID = SplitViewComponents.dropOverlayID
+
+    // The only tab has nothing to split with, but its own page must not take the drop.
+    NotificationCenter.default.post(name: SidebarDrag.began, object: dragged.rawValue)
+    #expect((overlays.panel(overlayID)?.contentView as? DropZoneView)?.acceptsDrops == false)
+    NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
+
+    let active = try await harness.open("active.example")
+    harness.tabs.activeTab?.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 800)
 
     NotificationCenter.default.post(name: SidebarDrag.began, object: dragged.rawValue)
     let panel = try #require(overlays.panel(overlayID))
@@ -249,9 +362,9 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
     NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
     #expect(!overlays.isShowing(overlayID), "no tint remains")
 
-    // The active tab cannot split itself, but its own page must not take the drop.
+    // The active tab splits with the most recent other one.
     NotificationCenter.default.post(name: SidebarDrag.began, object: active.rawValue)
-    #expect((overlays.panel(overlayID)?.contentView as? DropZoneView)?.acceptsDrops == false)
+    #expect((overlays.panel(overlayID)?.contentView as? DropZoneView)?.acceptsDrops == true)
     NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
 
     // Dropping on the right edge splits the page and removes the overlay.
