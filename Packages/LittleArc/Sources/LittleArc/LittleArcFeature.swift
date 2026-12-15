@@ -33,6 +33,8 @@ final class LittleArcComponents {
     /// Cached settings (the router and the navigation hook are synchronous).
     var target: ExternalLinkTarget = .littleArc
     var peekEnabled = true
+    /// The latest settings save; it finishes after every earlier one.
+    private(set) var settingsSave: Task<Void, Never>?
     private var favoriteHosts: Set<String> = []
 
     init(tabs: TabManager, overlays: OverlayHost?) {
@@ -78,12 +80,21 @@ final class LittleArcComponents {
 
     func setTarget(_ value: ExternalLinkTarget) {
         target = value
-        Task { try? await tabs.store.setSetting(ExternalLinkTarget.settingKey, to: value) }
+        saveSetting(ExternalLinkTarget.settingKey, to: value)
     }
 
     func setPeekEnabled(_ value: Bool) {
         peekEnabled = value
-        Task { try? await tabs.store.setSetting(PeekSettings.enabledKey, to: value) }
+        saveSetting(PeekSettings.enabledKey, to: value)
+    }
+
+    /// Saves run one after another: separate tasks can reach the database out
+    /// of order, which would leave an older choice saved.
+    private func saveSetting<Value: Encodable & Sendable>(_ key: String, to value: Value) {
+        settingsSave = Task { [previous = settingsSave, store = tabs.store] in
+            await previous?.value
+            try? await store.setSetting(key, to: value)
+        }
     }
 
     private func refreshFavorites() async {

@@ -22,6 +22,13 @@ extension TabManager {
         return unloaded
     }
 
+    /// Items on screen count as used until they leave it, not only when opened.
+    func markVisibleItemsActive() {
+        for id in visibleItemIDs where !closedItems.contains(id) {
+            store.markActive(id, at: now())
+        }
+    }
+
     /// Archives stale Today tabs (BrowserCore rules) except the active and audible
     /// ones, and closes their engine tabs.
     public func archiveStaleTabs() async {
@@ -51,7 +58,8 @@ extension TabManager {
         }
     }
 
-    /// Runs unloading every minute and archiving every ten minutes.
+    /// Runs unloading every minute; every ten minutes records use of the items on
+    /// screen and archives.
     public func startHousekeeping() {
         tasks["housekeeping"] = Task { [weak self] in
             var minute = 0
@@ -60,7 +68,10 @@ extension TabManager {
                 guard let self else { return }
                 self.unloadIdleTabs()
                 minute += 1
-                if minute % 10 == 0, self.archivesStaleTabsAutomatically { await self.archiveStaleTabs() }
+                if minute % 10 == 0 {
+                    self.markVisibleItemsActive()
+                    if self.archivesStaleTabsAutomatically { await self.archiveStaleTabs() }
+                }
             }
         }
     }
@@ -151,6 +162,7 @@ extension TabManager {
     public func saveNow() async {
         tasks["window-state"]?.cancel()
         try? await store.saveWindowState(windowState)
+        markVisibleItemsActive()
         await store.flush()
     }
 }
