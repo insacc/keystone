@@ -1,3 +1,4 @@
+import AppKit
 import AppShell
 import EngineKit
 import SwiftUI
@@ -25,6 +26,7 @@ final class MediaComponents {
     let pip: AutoPictureInPicture
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
+    private var appObservers: [any NSObjectProtocol] = []
 
     init(tabs: TabManager, overlays: OverlayHost?, nowPlaying publisher: NowPlayingPublisher) {
         self.tabs = tabs
@@ -53,6 +55,7 @@ final class MediaComponents {
         })
         registerCommands(in: registry)
         observe()
+        observeApp(shell: registry.shell)
         Task {
             await pip.load()
             await devToolbar.load()
@@ -92,6 +95,25 @@ final class MediaComponents {
                 self.observe()
             }
         }
+    }
+
+    /// Pops the playing video out when another app takes over, and puts it back when the
+    /// browser window is used again. Waiting for the window, not just the app, keeps the
+    /// video out while the user clicks its floating window (which belongs to Keystone too).
+    private func observeApp(shell: Shell?) {
+        let center = NotificationCenter.default
+        appObservers = [
+            center.addObserver(forName: NSApplication.didResignActiveNotification, object: nil, queue: .main) { [pip] _ in
+                Task { @MainActor in await pip.leftBrowser() }
+            },
+            center.addObserver(forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main) { [pip, weak shell] _ in
+                Task { @MainActor in
+                    guard let main = shell?.windowController?.window, let key = NSApp.keyWindow,
+                          key === main || key.parent === main else { return }
+                    await pip.returnedToBrowser()
+                }
+            },
+        ]
     }
 
     func tabsChanged() async {

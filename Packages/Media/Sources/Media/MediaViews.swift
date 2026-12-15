@@ -64,7 +64,7 @@ struct MediaSettingsView: View {
     var body: some View {
         Form {
             Section("Picture in Picture") {
-                Toggle("Pop out playing videos when I switch tabs", isOn: Binding(
+                Toggle("Pop out playing videos when I switch tabs or apps", isOn: Binding(
                     get: { pip.isEnabled }, set: { wanted in Task { await pip.setEnabled(wanted) } }))
                 if !pip.exceptions.isEmpty {
                     ForEach(pip.exceptions.sorted(), id: \.self) { site in
