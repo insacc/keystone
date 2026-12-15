@@ -1,0 +1,91 @@
+import AppKit
+@testable import DesignSystem
+import Testing
+
+@Test func colourMathFollowsWCAG() throws {
+    let blue = try #require(RGBAColor(hex: "#3B82F6"))
+    #expect(blue.hex == "#3B82F6")
+    #expect(RGBAColor.white.contrast(with: .black) > 20.9)
+    #expect(abs(RGBAColor.white.luminance - 1) < 0.0001)
+    #expect(RGBAColor.black.mixed(with: .white, 0.5).hex == "#808080")
+    #expect(RGBAColor.white.withAlpha(0.5).over(.black).hex == "#808080")
+    let hsb = RGBAColor(hue: 0.6, saturation: 0.5, brightness: 0.8).hsb
+    #expect(abs(hsb.hue - 0.6) < 0.01)
+    #expect(abs(hsb.brightness - 0.8) < 0.01)
+}
+
+@MainActor
+@Test func palettesBlendAndNotify() {
+    let dark = ThemePalette(gradient: [.black, .black], sidebarOpacity: 1, hover: .white, selected: .white, text: .white,
+                            secondaryText: .white, icon: .white, accent: .white, isDark: true, grain: 0)
+    let halfway = ThemePalette.system.blended(with: dark, 0.5)
+    #expect(halfway.gradient.count == 2)
+    #expect(halfway.sidebarOpacity == 0.5)
+    #expect(!ThemePalette.system.blended(with: dark, 0.4).isDark)
+    #expect(ThemePalette.system.blended(with: dark, 0.6).isDark)
+    #expect(ThemePalette.system.blended(with: dark, 1) == dark)
+
+    final class Counter: @unchecked Sendable { var value = 0 }
+    let notified = Counter()
+    let observer = NotificationCenter.default.addObserver(forName: Palette.didChange, object: nil, queue: nil) { _ in
+        notified.value += 1
+    }
+    Palette.apply(dark, animated: true)
+    Palette.apply(dark, animated: true)  // unchanged: no second notification
+    #expect(Palette.current == dark)
+    #expect(Palette.isThemed)
+    Palette.apply(.system, themed: false, animated: false)
+    #expect(Palette.accent == .controlAccentColor)
+    #expect(notified.value == 2)
+    NotificationCenter.default.removeObserver(observer)
+}
+
+@Test func sidebarIsTwoHundredFortyPointsWide() {
+    #expect(Metrics.sidebarWidth == 240)
+}
+
+@Test func defaultWindowFitsMinimum() {
+    #expect(Metrics.defaultWindowSize.width >= Metrics.minimumWindowSize.width)
+    #expect(Metrics.defaultWindowSize.height >= Metrics.minimumWindowSize.height)
+}
+
+/// One wash ladder for every control: none < hover < active < pressed.
+@Test func washDeepensFromHoverToPress() {
+    let none = Interaction.washOpacity(hovered: false, pressed: false)
+    let hover = Interaction.washOpacity(hovered: true, pressed: false)
+    let active = Interaction.washOpacity(hovered: false, pressed: false, active: true)
+    let pressed = Interaction.washOpacity(hovered: true, pressed: true)
+    #expect(none == 0)
+    #expect(none < hover && hover < active && active < pressed)
+    // Disabled controls ignore the pointer but keep an active wash.
+    #expect(Interaction.washOpacity(hovered: true, pressed: true, enabled: false) == 0)
+    #expect(Interaction.washOpacity(hovered: true, pressed: false, active: true, enabled: false) == active)
+}
+
+/// Tiles are always visible, and brighten from rest to hover to active.
+@Test func tilesAreVisibleAtRestAndBrightenOnHoverAndActive() {
+    for dark in [false, true] {
+        let rest = TileSurface.opacity(hovered: false, active: false, dark: dark)
+        let hover = TileSurface.opacity(hovered: true, active: false, dark: dark)
+        let active = TileSurface.opacity(hovered: false, active: true, dark: dark)
+        #expect(rest > 0)
+        #expect(rest < hover && hover < active)
+    }
+}
+
+/// The AppKit button follows the same ladder as the SwiftUI style.
+@MainActor
+@Test func appKitChromeButtonSharesTheWash() {
+    let button = ChromeButton(symbol: "xmark", label: "Close")
+    #expect(button.toolTip == "Close")
+    #expect(button.accessibilityLabel() == "Close")
+    #expect(button.image != nil)
+    #expect(button.washOpacity == 0)
+    button.setHovered(true)
+    #expect(button.washOpacity == Interaction.hoverOpacity)
+    button.isActive = true
+    #expect(button.washOpacity == Interaction.activeOpacity)
+    button.isEnabled = false
+    button.isActive = false
+    #expect(button.washOpacity == 0)
+}

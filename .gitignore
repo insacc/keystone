@@ -1,0 +1,29 @@
+# Generated Xcode project (regenerate with `make project`)
+*.xcodeproj/
+*.xcworkspace/
+
+# Build output
+build/
+dist/
+DerivedData/
+.build/
+.swiftpm/
+Packages/*/Package.resolved
+*.xcresult
+
+# CEF binary distribution (fetch with scripts/fetch-cef.sh)
+Vendor/cef/
+
+# Local Claude Code state
+.claude/*.local.md
+.claude/settings.local.json
+
+# macOS / editors
+.DS_Store
+xcuserdata/
+*.swp
+.idea/
+.vscode/
+
+# Copies of real browser profiles for checking importers (Phase 15): never commit
+fixtures/private/

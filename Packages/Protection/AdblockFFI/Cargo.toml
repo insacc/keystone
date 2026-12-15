@@ -1,0 +1,23 @@
+[package]
+name = "adblock_ffi"
+version = "0.1.0"
+edition = "2021"
+license = "MPL-2.0"
+publish = false
+description = "C interface over Brave's adblock-rust for Keystone's Protection module"
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+# Without the default `single-thread` feature the engine is Sync, which the
+# request filter needs: it is called from the engine's IO threads concurrently.
+adblock = { version = "=0.13.7", default-features = false, features = ["embedded-domain-resolver", "full-regex-handling"] }
+serde_json = "1"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = "debuginfo"
