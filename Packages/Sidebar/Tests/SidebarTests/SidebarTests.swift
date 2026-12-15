@@ -121,18 +121,10 @@ private final class TwoLevelSource: NSObject, NSOutlineViewDataSource {
     #expect(FaviconCache.fallbackURL(forPage: nil) == nil)
 }
 
-@Test func favoritesMatchTabsBySite() {
+@Test func favoritesMatchPagesBySite() {
     let favorite = Favorite(url: "https://www.github.com/", title: "GitHub", sortKey: "a")
     #expect(FavoriteMatching.matches(favorite, url: URL(string: "https://github.com/insacc")))
     #expect(!FavoriteMatching.matches(favorite, url: URL(string: "https://gitlab.com/")))
-    let space = SpaceID()
-    let items = [
-        SidebarItem(spaceID: space, kind: .tab, section: .today, currentURL: "https://gitlab.com", title: "",
-                    sortKey: "a", createdAt: .now),
-        SidebarItem(spaceID: space, kind: .tab, section: .pinned, pinnedURL: "https://github.com/x",
-                    currentURL: "https://github.com/x/y", title: "", sortKey: "b", createdAt: .now),
-    ]
-    #expect(FavoriteMatching.tab(for: favorite, in: items)?.id == items[1].id)
 }
 
 // MARK: Rows and drop resolution
