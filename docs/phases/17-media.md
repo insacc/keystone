@@ -4,7 +4,8 @@
 
 **Automatic picture-in-picture** (`AutoPictureInPicture`)
 - When you switch away from a tab whose video is playing with sound, Media asks the page for picture-in-picture (`EngineTab.requestPictureInPicture`). That picks the largest playing video.
-- Returning to the tab ends it.
+- Switching to another app does the same for the active tab.
+- Returning to the tab (or to the browser window) ends it. A video the user popped out by hand is left alone.
 - Muted or silent autoplaying videos are skipped.
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.

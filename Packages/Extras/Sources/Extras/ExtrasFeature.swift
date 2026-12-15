@@ -2,8 +2,8 @@ import AppKit
 import AppShell
 import BrowserCore
 
-/// Extras: notes in the sidebar (Phase 18A), and bug reports and feedback as
-/// prefilled GitHub issues. Sync (18B) is not built yet.
+/// Extras: notes in the sidebar (Phase 18A), and the bug report and feedback
+/// form. Sync (18B) is not built yet.
 @MainActor
 public struct ExtrasFeature: KeystoneFeature {
     public static let id = "extras"

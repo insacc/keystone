@@ -71,5 +71,17 @@
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
+	<key>KSFeedbackDSN</key>
+	<string>$(KEYSTONE_FEEDBACK_DSN)</string>
+	<key>SUFeedURL</key>
+	<string>$(KEYSTONE_UPDATE_FEED)</string>
+	<key>SUPublicEDKey</key>
+	<string>d/pdZ8gc/FXOvMigLC3YC3qWjLPDXlXX3EzH7TX/95w=</string>
+	<key>SUEnableAutomaticChecks</key>
+	<true/>
+	<key>SUAutomaticallyUpdate</key>
+	<true/>
+	<key>SUScheduledCheckInterval</key>
+	<integer>14400</integer>
 </dict>
 </plist>

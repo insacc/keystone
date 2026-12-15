@@ -4,7 +4,7 @@ import EngineKit
 import Foundation
 
 /// Arc's automatic picture-in-picture: leaving a tab whose video is playing
-/// (with sound) pops it out; coming back puts it back.
+/// (with sound), for another tab or another app, pops it out; coming back puts it back.
 @MainActor
 @Observable
 final class AutoPictureInPicture {
@@ -18,9 +18,14 @@ final class AutoPictureInPicture {
     @ObservationIgnored private var lastActive: SidebarItemID?
     /// Tabs we popped out, to put back when they are shown again.
     @ObservationIgnored private(set) var poppedOut: Set<SidebarItemID> = []
-    /// Enters (true) or leaves (false) picture-in-picture. Replaced in tests.
+    /// Whether the browser window is in use, rather than another app.
+    @ObservationIgnored private var isBrowserInUse = true
+    /// Enters (true) or leaves (false) picture-in-picture; false when nothing changed. Replaced in tests.
     @ObservationIgnored var setPictureInPicture: @MainActor (any EngineTab, Bool) async -> Bool = { tab, enter in
         if enter {
+            // The engine call toggles: leave a video the user already popped out alone.
+            let isOut = try? await tab.executeJavaScript("!!document.pictureInPictureElement") as? Bool
+            if isOut == true { return false }
             return (try? await tab.requestPictureInPicture()) != nil
         }
         _ = try? await tab.executeJavaScript(AutoPictureInPicture.exitScript, userGesture: true)
@@ -66,12 +71,35 @@ final class AutoPictureInPicture {
         guard current != lastActive else { return }
         let previous = lastActive
         lastActive = current
-        if let current, poppedOut.remove(current) != nil, let tab = tabs.liveTab(for: current) {
-            _ = await setPictureInPicture(tab, false)
-        }
-        if let previous, let tab = tabs.liveTab(for: previous), qualifies(tab.state) {
-            if await setPictureInPicture(tab, true) { poppedOut.insert(previous) }
-        }
+        if let current { await putBack(current) }
+        if let previous { await popOut(previous) }
+    }
+
+    /// Call when another app takes over from Keystone.
+    func leftBrowser() async {
+        guard isBrowserInUse else { return }
+        isBrowserInUse = false
+        if let active = tabs.activeItemID { await popOut(active) }
+    }
+
+    /// Call when the browser window is in use again.
+    func returnedToBrowser() async {
+        guard !isBrowserInUse else { return }
+        isBrowserInUse = true
+        if let active = tabs.activeItemID { await putBack(active) }
+    }
+
+    private func popOut(_ id: SidebarItemID) async {
+        guard !poppedOut.contains(id), let tab = tabs.liveTab(for: id), qualifies(tab.state),
+              await setPictureInPicture(tab, true) else { return }
+        poppedOut.insert(id)
+        // The user may have come back while the page was popping it out.
+        if isBrowserInUse, tabs.activeItemID == id { await putBack(id) }
+    }
+
+    private func putBack(_ id: SidebarItemID) async {
+        guard poppedOut.remove(id) != nil, let tab = tabs.liveTab(for: id) else { return }
+        _ = await setPictureInPicture(tab, false)
     }
 
     /// Manual toggle for the active tab.
