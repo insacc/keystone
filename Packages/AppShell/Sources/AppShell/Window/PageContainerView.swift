@@ -98,7 +98,8 @@ final class PageContainerView: NSView {
     /// Shows `view` (the active tab's) or nothing.
     func show(_ view: NSView?, crashed: Bool) {
         if pageView !== view {
-            pageView?.removeFromSuperview()
+            // Split View may already have moved the old view into one of its panes.
+            if let pageView, pageView.superview === clip { pageView.removeFromSuperview() }
             pageView = view
             if let view {
                 view.frame = clip.bounds

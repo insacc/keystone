@@ -21,9 +21,14 @@ by side and their titles joined with " | ".
   reload and other shortcuts act on it. AppShell remembers the focused pane
   per split (`focusedPane`), so returning to a split restores it.
 - **Drag to split**: while a sidebar tab is dragged (`SidebarDrag.began`),
-  a transparent overlay panel over the page shows drop zones for the left,
+  an overlay panel tints the page faintly and shows drop zones for the left,
   right and bottom edges, highlighted under the cursor. Dropping splits the
-  active tab (or adds to its split).
+  active tab (or adds to its split). The overlay must never be fully
+  transparent: macOS passes drags through clear window areas, so the zones
+  would not react and Chromium underneath would take the drop and load the
+  dragged tab's URL. When the drop cannot split (the active tab itself, or a
+  split that already has four panes) the overlay still covers the page, with a
+  fainter tint and no highlights, and refuses the drop.
 - **Commands**: "Split View with Recent Tab" ⇧⌘D, "Separate Split View",
   "Toggle Split View Layout" (View menu and command bar).
 - **Sidebar context menu** (via `sidebarItemMenu`): "Open in Split View"
@@ -40,7 +45,7 @@ auto-archive (Phase 8).
 ## How to test
 
 ```sh
-cd Packages/SplitView && swift test     # 4 tests, incl. the acceptance flow
+cd Packages/SplitView && swift test     # 7 tests, incl. the acceptance flow
 scripts/check.sh
 ```
 
@@ -52,10 +57,16 @@ Manual (acceptance):
 2. Drag the dividers; panes stop at 280 pt. Click each pane: the outline and
    the URL bar follow.
 3. Quit and relaunch: the split row, its panes and the ratios come back.
-4. Drag a fourth tab in. A fifth is refused (no drop zones).
+4. Drag a fourth tab in. A fifth is refused (no highlights) and no pane
+   navigates.
 5. Hover a pane and click its X until one is left: it becomes a normal tab.
 6. ⇧⌘D on a tab splits it with the most recent other tab; right-click the
    split row, "Separate".
+7. Drop in the centre of the page, or press Escape mid-drag: nothing changes
+   and no tint remains.
+8. Hide the sidebar, reveal it on hover and drag a row within it: rows still
+   reorder.
+9. Split and separate two loaded tabs ten times: no pane is ever blank.
 
 ## What is left
 
