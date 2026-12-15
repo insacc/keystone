@@ -63,6 +63,22 @@ private struct SampleFeature: KeystoneFeature {
     }
 }
 
+private final class OwnCardsView: NSView, DrawsOwnPageCards {}
+
+/// Split View's panes are cards themselves; the single card returns after it.
+@MainActor
+@Test func pagesWithTheirOwnCardsReplaceTheSingleCard() {
+    let page = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    page.show(OwnCardsView(), crashed: false)
+    #expect(!page.isCardVisible)
+    #expect(page.clip.layer?.borderWidth == 0)
+    #expect(page.clip.layer?.cornerRadius == 0)
+    page.show(NSView(), crashed: false)
+    #expect(page.isCardVisible)
+    #expect(page.clip.layer?.borderWidth == 1)
+    #expect(page.clip.layer?.cornerRadius == PageContainerView.cornerRadius)
+}
+
 /// Double-clicking the top bar follows the system setting; unset means Zoom.
 @Test func titleBarDoubleClickFollowsSystemSetting() {
     #expect(TitleBarDoubleClickAction.from(preference: nil, legacyMinimize: false) == .zoom)

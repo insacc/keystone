@@ -2,8 +2,8 @@ import AppKit
 import AppShell
 import BrowserCore
 
-/// Covers the page while a sidebar tab is dragged: the left, right and bottom
-/// edges are drop zones that split the page; the hovered one is highlighted.
+/// Covers the page while a sidebar tab is dragged. Every point is in a drop zone
+/// that splits the page; the place the new pane will take is highlighted.
 @MainActor
 final class DropZoneView: NSView {
     private(set) var hovered: SplitEdge? {
@@ -15,6 +15,11 @@ final class DropZoneView: NSView {
     var acceptsDrops = true {
         didSet { needsDisplay = true }
     }
+
+    /// The existing split's direction (only its two ends take drops); nil for a new split.
+    var axis: SplitLayout.Orientation?
+    /// The part of the page the new pane will take.
+    var share: CGFloat = 0.5
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -31,7 +36,7 @@ final class DropZoneView: NSView {
 
     private func edge(for info: any NSDraggingInfo) -> SplitEdge? {
         guard acceptsDrops else { return nil }
-        return DropZones.edge(at: convert(info.draggingLocation, from: nil), in: bounds.size)
+        return DropZones.edge(at: convert(info.draggingLocation, from: nil), in: bounds.size, axis: axis)
     }
 
     override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation { draggingUpdated(sender) }
@@ -56,7 +61,7 @@ final class DropZoneView: NSView {
         NSColor.controlAccentColor.withAlphaComponent(acceptsDrops ? 0.08 : 0.02).setFill()
         bounds.fill()
         guard let hovered else { return }
-        let rect = DropZones.rect(for: hovered, in: bounds.size).insetBy(dx: 6, dy: 6)
+        let rect = DropZones.rect(for: hovered, in: bounds.size, share: share).insetBy(dx: 6, dy: 6)
         let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
         NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
         path.fill()
