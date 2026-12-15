@@ -28,6 +28,8 @@ settings:
 # One local Swift package per module. Feature modules are listed so the app can
 # install them (see App/Sources/Features.swift); they never depend on each other.
 packages:
+  # Auto-update for Release builds (scripts/release.sh publishes the updates).
+  Sparkle: { url: https://github.com/sparkle-project/Sparkle, from: "2.6.0" }
   EngineKit: { path: Packages/EngineKit }
   BrowserCore: { path: Packages/BrowserCore }
   AppShell: { path: Packages/AppShell }
@@ -67,7 +69,13 @@ targets:
         # embeds it (versioned) with the helpers and signs inside-out, app last.
         CODE_SIGNING_ALLOWED: NO
         ENABLE_HARDENED_RUNTIME: NO
+        # Info.plist's SUFeedURL. Empty in Debug, so development builds never update themselves.
+        KEYSTONE_UPDATE_FEED: ""
+      configs:
+        Release:
+          KEYSTONE_UPDATE_FEED: https://github.com/insacc/keystone-releases/releases/latest/download/appcast.xml
     dependencies:
+      - package: Sparkle
       - package: AppShell
       - package: BrowserCore
       - package: EngineKit
