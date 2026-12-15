@@ -1,0 +1,183 @@
+import AppKit
+@testable import AppShell
+import DesignSystem
+import SwiftUI
+import Testing
+
+@MainActor
+private struct SampleFeature: KeystoneFeature {
+    static let id = "sample"
+    func register(in registry: FeatureRegistry) {
+        registry.commands.register(Command(id: "sample.hello", title: "Say Hello", menu: .tabs) {})
+    }
+}
+
+@MainActor
+@Test func registryRecordsInstalledFeatures() {
+    let registry = FeatureRegistry()
+    registry.install(SampleFeature())
+    #expect(registry.installedFeatureIDs == ["sample"])
+    #expect(registry.isInstalled("sample"))
+    #expect(!registry.isInstalled("other"))
+    #expect(registry.commands.command("sample.hello")?.title == "Say Hello")
+}
+
+@MainActor
+@Test func mainWindowHidesTitleBarOverFullSizeContent() throws {
+    let controller = MainWindowController()
+    let window = try #require(controller.window)
+    #expect(window.styleMask.contains(.fullSizeContentView))
+    #expect(window.titleVisibility == .hidden)
+    #expect(window.titlebarAppearsTransparent)
+}
+
+/// Settings: one toolbar tab per pane, no sidebar (and so no sidebar toggle).
+@MainActor
+@Test func settingsShowOneToolbarTabPerPane() throws {
+    let registry = SettingsPaneRegistry()
+    registry.register(SettingsPane(id: "general", title: "General", icon: "gearshape", order: 0) { Text("General") })
+    registry.register(SettingsPane(id: "links", title: "Links", icon: "link", order: 10) { Text("Links") })
+    let controller = SettingsWindowController(registry: registry)
+    let window = try #require(controller.window)
+    #expect(controller.tabs.tabStyle == .toolbar)
+    #expect(controller.tabs.tabViewItems.map(\.label) == ["General", "Links"])
+    #expect(window.toolbarStyle == .preference)
+    #expect(window.title == "General")
+    let identifiers = window.toolbar?.items.map(\.itemIdentifier) ?? []
+    #expect(!identifiers.contains(.toggleSidebar))
+    #expect(!identifiers.contains(.sidebarTrackingSeparator))
+}
+
+/// One card in every state: with a page, a crash notice, or nothing at all.
+@MainActor
+@Test func pageCardStaysTheSameInEveryState() {
+    let page = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    page.layoutSubtreeIfNeeded()
+    let expected = page.pageFrame
+    for (view, crashed) in [(nil, false), (NSView(), false), (NSView(), true)] as [(NSView?, Bool)] {
+        page.show(view, crashed: crashed)
+        page.layoutSubtreeIfNeeded()
+        #expect(page.isCardVisible)
+        #expect(page.clip.frame == expected)
+        #expect(page.clip.layer?.cornerRadius == PageContainerView.cornerRadius)
+    }
+}
+
+/// Double-clicking the top bar follows the system setting; unset means Zoom.
+@Test func titleBarDoubleClickFollowsSystemSetting() {
+    #expect(TitleBarDoubleClickAction.from(preference: nil, legacyMinimize: false) == .zoom)
+    #expect(TitleBarDoubleClickAction.from(preference: "Maximize", legacyMinimize: false) == .zoom)
+    #expect(TitleBarDoubleClickAction.from(preference: "Fill", legacyMinimize: false) == .zoom)
+    #expect(TitleBarDoubleClickAction.from(preference: "Minimize", legacyMinimize: false) == .minimize)
+    #expect(TitleBarDoubleClickAction.from(preference: "None", legacyMinimize: true) == .none)
+    #expect(TitleBarDoubleClickAction.from(preference: nil, legacyMinimize: true) == .minimize)
+}
+
+/// The margin above the page card is a title-bar strip, above everything else.
+@MainActor
+@Test func pageTopMarginIsATitleBarStrip() {
+    let page = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    page.layoutSubtreeIfNeeded()
+    #expect(page.topBar.mouseDownCanMoveWindow)
+    #expect(page.topBar.frame == NSRect(x: 0, y: 600 - PageContainerView.inset,
+                                        width: 800, height: PageContainerView.inset))
+    #expect(!page.topBar.frame.intersects(page.pageFrame))
+    #expect(page.hitTest(NSPoint(x: 400, y: 596)) === page.topBar)
+}
+
+/// Sidebar and page frame share one themed surface: no line between them.
+@MainActor
+@Test func sidebarAndPageShareOneSurface() {
+    let controller = MainWindowController()
+    #expect(controller.root.splitView is ChromeSplitView)
+    #expect(controller.root.splitView.dividerColor == .clear)
+    #expect(controller.root.page.subviews.first is NSVisualEffectView)
+}
+
+@MainActor
+@Test func mainWindowOpensAtDefaultSizeAndDoesNotCollapse() throws {
+    let controller = MainWindowController()
+    let window = try #require(controller.window)
+    window.layoutIfNeeded()
+    let size = window.contentLayoutRect.size
+    #expect(size.width >= Metrics.minimumWindowSize.width)
+    #expect(size.height >= Metrics.minimumWindowSize.height)
+}
+
+@MainActor
+@Test func trafficLightsSitInsideTheSidebar() throws {
+    let controller = MainWindowController()
+    let window = try #require(controller.window)
+    window.layoutIfNeeded()
+    for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+        let button = try #require(window.standardWindowButton(kind))
+        let frameInWindow = button.convert(button.bounds, to: nil)
+        #expect(frameInWindow.maxX < MainWindowController.sidebarWidthRange.lowerBound)
+    }
+}
+
+@MainActor
+@Test func sidebarUsesSavedWidthClampedToRange() throws {
+    for (saved, expected) in [(300.0, 300.0), (120.0, 200.0), (900.0, 400.0)] {
+        let controller = MainWindowController(sidebarWidth: saved)
+        let window = try #require(controller.window)
+        window.layoutIfNeeded()
+        controller.root.view.layoutSubtreeIfNeeded()
+        #expect(abs(controller.root.sidebarWidth - expected) < 1.5, "saved \(saved)")
+    }
+}
+
+@MainActor
+@Test func pageFloatsWithInsetAndRoundedCorners() {
+    let container = PageContainerView(frame: NSRect(x: 0, y: 0, width: 800, height: 600))
+    let page = NSView()
+    container.show(page, crashed: false)
+    container.layout()
+    #expect(container.clip.frame == NSRect(x: 8, y: 8, width: 784, height: 584))
+    #expect(container.clip.layer?.cornerRadius == 10)
+    #expect(container.clip.layer?.masksToBounds == true)
+    #expect(page.superview === container.clip)
+    #expect(page.frame.size == container.clip.bounds.size)
+    #expect(!container.isShowingCrash)
+
+    container.show(page, crashed: true)
+    #expect(container.isShowingCrash)
+
+    let other = NSView()
+    container.show(other, crashed: false)
+    #expect(page.superview == nil)
+    #expect(container.currentPageView === other)
+}
+
+@MainActor
+@Test func sidebarCollapsesAndKeepsItsWidth() throws {
+    let content = NSView()
+    let controller = MainWindowController(sidebarContent: content, sidebarWidth: 280)
+    let window = try #require(controller.window)
+    window.layoutIfNeeded()
+    controller.setSidebarHidden(true, animated: false)
+    controller.root.view.layoutSubtreeIfNeeded()
+    #expect(controller.isSidebarHidden)
+    #expect(controller.root.page.watchesLeftEdge)
+    #expect(window.standardWindowButton(.closeButton)?.isHidden == true)
+    #expect(abs(controller.root.sidebarWidth - 280) < 1.5, "remembered while hidden")
+
+    let detached = controller.root.detachSidebarContent()
+    #expect(detached === content)
+    #expect(content.superview == nil)
+    controller.root.reattachSidebarContent()
+    #expect(content.superview === controller.root.sidebarContainer)
+
+    controller.setSidebarHidden(false, animated: false)
+    #expect(!controller.isSidebarHidden)
+    #expect(!controller.root.page.watchesLeftEdge)
+    #expect(window.standardWindowButton(.closeButton)?.isHidden == false)
+}
+
+@MainActor
+@Test func registeredSidebarContentIsKept() {
+    let registry = FeatureRegistry()
+    let custom = NSView()
+    registry.sidebarContent.setContent { _ in custom }
+    #expect(registry.sidebarContent.makeContent != nil)
+}

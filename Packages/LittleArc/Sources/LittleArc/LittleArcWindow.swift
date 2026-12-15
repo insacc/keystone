@@ -1,0 +1,250 @@
+import AppKit
+import AppShell
+import BrowserCore
+import EngineKit
+
+/// A small floating window for one link from another app: a slim bar (domain,
+/// copy URL, "Open in <Space>") over the page. ⌘O moves the page into the
+/// current space; closing the window archives it.
+@MainActor
+final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
+    static let size = NSSize(width: 900, height: 650)
+
+    let tab: any EngineTab
+    private let tabs: TabManager
+    private let bar: LittleArcBar
+    private var stateTask: Task<Void, Never>?
+    /// Set once the page has moved into a space, so closing does not archive it.
+    private var adopted = false
+    var onClose: ((LittleArcWindowController) -> Void)?
+
+    init(tab: any EngineTab, tabs: TabManager, focusAddress: Bool) {
+        self.tab = tab
+        self.tabs = tabs
+        bar = LittleArcBar()
+        let window = LittleArcWindow(contentRect: NSRect(origin: .zero, size: Self.size),
+                                     styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+                                     backing: .buffered, defer: false)
+        window.titlebarAppearsTransparent = true
+        window.titleVisibility = .hidden
+        window.isReleasedWhenClosed = false
+        window.level = .floating
+        window.minSize = NSSize(width: 420, height: 320)
+        window.setAccessibilityIdentifier("little-arc")
+        super.init(window: window)
+        window.delegate = self
+        window.onMoveToSpace = { [weak self] in self?.moveToSpace(nil) }
+        layout(in: window)
+        window.center()
+        bar.onCopy = { [weak self] in self?.copyURL() }
+        bar.onOpenIn = { [weak self] space in self?.moveToSpace(space) }
+        bar.onAddress = { [weak self] input in self?.load(input) }
+        bar.spaces = { [weak tabs] in tabs?.spaces ?? [] }
+        bar.currentSpaceName = { [weak tabs] in tabs?.activeSpace?.name ?? "Space" }
+        tab.setHidden(false)
+        update(tab.state)
+        stateTask = Task { [weak self, tab] in
+            for await state in tab.stateUpdates() { self?.update(state) }
+        }
+        if focusAddress { bar.focusAddress() }
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private func layout(in window: NSWindow) {
+        let content = NSView(frame: NSRect(origin: .zero, size: Self.size))
+        bar.translatesAutoresizingMaskIntoConstraints = false
+        tab.view.translatesAutoresizingMaskIntoConstraints = false
+        content.addSubview(bar)
+        content.addSubview(tab.view)
+        NSLayoutConstraint.activate([
+            bar.topAnchor.constraint(equalTo: content.topAnchor),
+            bar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            bar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            bar.heightAnchor.constraint(equalToConstant: LittleArcBar.height),
+            tab.view.topAnchor.constraint(equalTo: bar.bottomAnchor),
+            tab.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
+            tab.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
+            tab.view.bottomAnchor.constraint(equalTo: content.bottomAnchor),
+        ])
+        window.contentView = content
+    }
+
+    private func update(_ state: TabState) {
+        bar.show(url: state.url, title: state.title)
+        window?.title = state.title.isEmpty ? (state.url?.host() ?? "Little Arc") : state.title
+    }
+
+    private func load(_ input: String) {
+        guard let url = AddressInput.url(for: input, searchTemplate: tabs.searchTemplate) else { return }
+        tab.load(url)
+        window?.makeFirstResponder(tab.view)
+    }
+
+    func copyURL() {
+        guard let url = tab.state.url else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(url.absoluteString, forType: .string)
+    }
+
+    /// Moves the page into a space (nil: the current one) as a Today tab.
+    func moveToSpace(_ space: SpaceID?) {
+        guard let space = space ?? tabs.activeSpaceID, tab.state.url != nil else { return }
+        adopted = true
+        tab.view.removeFromSuperview()
+        let tabs = tabs
+        let tab = tab
+        Task {
+            await tabs.adopt(tab, into: space)
+            (NSApp as NSApplication?)?.activate()
+        }
+        window?.close()
+    }
+
+    func windowWillClose(_ notification: Notification) {
+        stateTask?.cancel()
+        if !adopted { archiveAndClose() }
+        onClose?(self)
+    }
+
+    /// Closing keeps the page findable in the archive, like closing a Today tab.
+    private func archiveAndClose() {
+        let url = tab.state.url
+        let title = tab.state.title
+        tab.close()
+        guard let url, url.scheme != "about", let space = tabs.activeSpaceID else { return }
+        let store = tabs.store
+        Task {
+            guard let item = try? await store.createTab(in: space, url: url.absoluteString, title: title) else { return }
+            _ = try? await store.archive(item.id, reason: .closed)
+        }
+    }
+}
+
+/// Handles ⌘O itself, before the main menu's Open File.
+@MainActor
+final class LittleArcWindow: NSWindow {
+    var onMoveToSpace: (() -> Void)?
+
+    override func performKeyEquivalent(with event: NSEvent) -> Bool {
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags == .command, event.charactersIgnoringModifiers?.lowercased() == "o" {
+            onMoveToSpace?()
+            return true
+        }
+        return super.performKeyEquivalent(with: event)
+    }
+}
+
+/// The bar: domain (editable as an address field), copy, "Open in <Space>".
+@MainActor
+final class LittleArcBar: NSView, NSTextFieldDelegate {
+    static let height: CGFloat = 38
+
+    private let address = NSTextField()
+    private let copy = NSButton()
+    private let openIn = NSPopUpButton(frame: .zero, pullsDown: true)
+    var onCopy: (() -> Void)?
+    var onOpenIn: ((SpaceID?) -> Void)?
+    var onAddress: ((String) -> Void)?
+    var spaces: () -> [Space] = { [] }
+    var currentSpaceName: () -> String = { "Space" }
+    private var url: URL?
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        address.isBordered = false
+        address.drawsBackground = false
+        address.focusRingType = .none
+        address.font = .systemFont(ofSize: 13, weight: .medium)
+        address.placeholderString = "Search or enter address"
+        address.delegate = self
+        address.setAccessibilityLabel("Address")
+        copy.image = NSImage(systemSymbolName: "link", accessibilityDescription: "Copy URL")
+        copy.bezelStyle = .accessoryBarAction
+        copy.isBordered = false
+        copy.toolTip = "Copy URL"
+        copy.target = self
+        copy.action = #selector(copyClicked)
+        openIn.bezelStyle = .accessoryBarAction
+        openIn.controlSize = .small
+        (openIn.cell as? NSPopUpButtonCell)?.arrowPosition = .arrowAtBottom
+        openIn.menu?.delegate = self
+        let stack = NSStackView(views: [address, copy, openIn])
+        stack.orientation = .horizontal
+        stack.spacing = 8
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: 80, bottom: 0, right: 10)  // clear of the traffic lights
+        stack.translatesAutoresizingMaskIntoConstraints = false
+        address.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        addSubview(stack)
+        NSLayoutConstraint.activate([
+            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
+            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
+            stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+        ])
+        rebuildMenu()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    func show(url: URL?, title: String) {
+        self.url = url
+        guard window?.firstResponder !== address.currentEditor() else { return }
+        address.stringValue = url?.host() ?? ""
+        address.toolTip = url?.absoluteString
+    }
+
+    func focusAddress() {
+        DispatchQueue.main.async { [weak self] in
+            guard let self else { return }
+            window?.makeFirstResponder(address)
+        }
+    }
+
+    func controlTextDidBeginEditing(_ obj: Notification) {
+        if let url { address.stringValue = url.absoluteString }
+    }
+
+    func control(_ control: NSControl, textView: NSTextView, doCommandBy selector: Selector) -> Bool {
+        if selector == #selector(insertNewline(_:)) {
+            onAddress?(address.stringValue)
+            return true
+        }
+        if selector == #selector(cancelOperation(_:)) {
+            address.stringValue = url?.host() ?? ""
+            window?.makeFirstResponder(nil)
+            return true
+        }
+        return false
+    }
+
+    @objc private func copyClicked() { onCopy?() }
+
+    @objc private func openInClicked(_ sender: NSMenuItem) {
+        onOpenIn?(sender.representedObject as? SpaceID)
+    }
+
+    fileprivate func rebuildMenu() {
+        let menu = openIn.menu ?? NSMenu()
+        menu.removeAllItems()
+        menu.addItem(withTitle: "Open in \(currentSpaceName())", action: nil, keyEquivalent: "")  // the title
+        let current = NSMenuItem(title: "Open in \(currentSpaceName())", action: #selector(openInClicked(_:)),
+                                 keyEquivalent: "o")
+        current.target = self
+        menu.addItem(current)
+        let others = spaces()
+        if !others.isEmpty { menu.addItem(.separator()) }
+        for space in others {
+            let item = NSMenuItem(title: space.name, action: #selector(openInClicked(_:)), keyEquivalent: "")
+            item.representedObject = space.id
+            item.target = self
+            menu.addItem(item)
+        }
+    }
+}
+
+extension LittleArcBar: NSMenuDelegate {
+    func menuNeedsUpdate(_ menu: NSMenu) { rebuildMenu() }
+}
