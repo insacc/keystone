@@ -22,7 +22,8 @@ order 1000 and installs `presentLittleArc`. Air Traffic Control can add its
 rules with a lower order.
 
 **Little Arc.**
-- A floating 900×650 window, centred, with each further window cascading.
+- A 900×650 window, centred, with each further window cascading. It is an
+  ordinary window: it opens in front, and other apps can cover it.
 - A slim bar shows:
   - the domain, which doubles as an address field;
   - a copy-URL button;
