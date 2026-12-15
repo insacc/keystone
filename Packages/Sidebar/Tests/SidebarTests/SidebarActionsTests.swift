@@ -220,3 +220,27 @@ private struct Harness {
     container.favorites.stop()
     harness.tabs.stop()
 }
+
+@Test func favoriteMonogramsSkipPunctuation() {
+    #expect(FavoriteTile.monogram(title: "(8) YouTube", url: "https://www.youtube.com/") == "Y")
+    #expect(FavoriteTile.monogram(title: "[99+] Inbox", url: "https://mail.google.com/") == "I")
+    #expect(FavoriteTile.monogram(title: "(3)", url: "https://x.com/") == "3")
+    #expect(FavoriteTile.monogram(title: "[PR] Fix", url: "https://github.com/") == "P")
+    #expect(FavoriteTile.monogram(title: "asana", url: "https://app.asana.com/") == "A")
+    #expect(FavoriteTile.monogram(title: "", url: "https://www.youtube.com/") == "Y")
+    #expect(FavoriteTile.monogram(title: "🎉 ()", url: "about:blank") == nil)
+}
+
+@MainActor
+@Test func liveFaviconURLsAreSavedOntoFavorites() async throws {
+    let harness = try await Harness()
+    let favorite = try #require(await harness.actions.addFavorite(url: URL(string: "https://app.asana.com/")!))
+    #expect(favorite.faviconURL == nil)
+    let icon = "https://app.asana.com/icon.png"
+    await harness.actions.rememberFavicons([favorite.id: icon], of: [favorite])
+    let saved = try #require(try await harness.store.favorites().first)
+    #expect(saved.faviconURL == icon)
+    await harness.actions.rememberFavicons([:], of: [saved])
+    #expect(try await harness.store.favorites().first?.faviconURL == icon)
+    harness.tabs.stop()
+}
