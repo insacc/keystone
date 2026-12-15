@@ -39,3 +39,7 @@ for helper in "$FRAMEWORKS"/*Helper*.app; do
   codesign --force --sign - "$helper"
 done
 codesign --force --sign - "$APP"
+
+# Rebuilding in place leaves the bundle folder's date unchanged, and macOS caches
+# app icons by that date: without this, the Dock can keep showing an old icon.
+touch "$APP"
