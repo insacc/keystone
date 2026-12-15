@@ -27,10 +27,15 @@
   - Generic class/id selectors after load: a script collects the page's classes and ids, and adblock-rust returns the matching rules.
   - Respects `generichide` and exception rules. The CSS is removed on navigation.
 
-**Extensions: not supported (documented)**
-- Per docs/ENGINE_SPIKE.md, CEF 158 forces the Alloy runtime for browsers embedded in our NSViews, and Alloy has no extension API. Web Store extensions could only run in CEF's own Chrome-style windows, not in our tabs.
-- So no extension UI. The Content Blocking settings pane explains this and points to password managers' desktop autofill (1Password, Bitwarden, macOS Passwords).
-- Full extension support would need a custom Chromium build, which is out of scope.
+**Chrome extensions from the Web Store** (added 2026-12-15)
+- An earlier version of this phase called extensions impossible. A test showed that Chromium's `--load-extension` switch works in our embedded tabs; results and limits are in docs/ENGINE_SPIKE.md.
+- **Settings › Extensions**: add by Web Store link or ID, turn on or off, remove. "Extensions…" in the app menu (so also in Help search and the command bar) opens it. Changes apply the next time Keystone opens, and the pane says so.
+- `ExtensionPackage` downloads the CRX3 file, checks that a public key in it matches the ID, unpacks it with `/usr/bin/unzip` and checks the manifest (Manifest V3 only; no themes or Chrome apps). It writes the key into the manifest so the extension keeps its Web Store ID.
+  - The package signature is not verified: authenticity rests on HTTPS to Google.
+  - The download address is not a documented public API.
+- `ExtensionLibrary` keeps `<data directory>/Extensions`: `extensions.json` plus `<id>/<version>` folders. `prepareForLaunch()` is the only code that deletes installed files, because Chromium uses them while the app runs. `main.swift` calls it before the engine starts.
+- `ExtensionsController`: the pane's state.
+- EngineKit: `EngineConfig.extensionPaths`. AppShell: `Shell.showSettings(pane:)`.
 
 **Site controls** (the icon at the left of the URL bar: a lock, or a warning on http)
 - A native popover showing:
@@ -42,7 +47,7 @@
 - With no page open, the icon is a slider and opens Settings (`app.settings`) instead.
 - **Shield** at the right of the URL bar: the blocked count for the page, or a slashed shield when blocking is off for the site. It opens the same popover.
 - Command "Toggle Ad Blocking for This Site" (View menu and command bar).
-- **Settings › Content Blocking**: global switch, list status (rule count, last update, Update Now, errors), sites where blocking is off (with Remove), and the extensions note.
+- **Settings › Content Blocking**: global switch, list status (rule count, last update, Update Now, errors), and sites where blocking is off (with Remove).
 
 **Shared plumbing added for this phase** (separate commits)
 - AppShell (Phase 3 branch): `registry.urlBarAccessories`, leading and trailing controls in the URL bar.
@@ -53,7 +58,7 @@
 
 ```sh
 (cd Packages/Protection/AdblockFFI && cargo test --release)
-cd Packages/Protection && swift test      # 13 tests
+cd Packages/Protection && swift test      # 23 tests
 scripts/check.sh
 ```
 
@@ -70,16 +75,21 @@ The Swift tests cover:
 - Clear cookies only for the site.
 - The global switch is persisted.
 - Permission origins.
+- Extensions: IDs and links, damaged or mismatched packages, install, update, removal, launch clean-up, a comma in the path.
 
 Manual acceptance (real window):
 1. Open a news site, for example cnn.com or theverge.com. Ads are gone, and the shield shows a count that grows as the page loads.
 2. Click the lock, then turn "Block ads and trackers" off. The page reloads with ads and the shield is slashed. Turn it back on.
 3. In site controls, change a permission or the zoom; it takes effect. Clear Cookies and Reload signs you out of that site only.
 4. Settings › Content Blocking shows about 100k rules and the update date. Update Now works.
-5. Extensions: the settings pane explains why they aren't supported.
+5. Help menu, type "extensions", choose "Extensions…": Settings opens on the Extensions pane, also when it was already open on another one.
+6. Add Dark Reader by its Web Store link. Its name, version and the restart message appear. Quit and reopen: light pages are dark in spaces with different profiles. Turn it off and reopen: they are light again.
+7. Remove it and reopen: `<data directory>/Extensions` has no folder for it.
 
 ## Left for later
 
+- Extensions: toolbar buttons and popups, automatic updates, unpacked folders, "Add to Chrome" on the store's own pages, and a different set per profile.
+- Extensions: `chrome.tabs.query` finds no tabs, and data an extension stored in a profile stays after it is removed.
 - Scriptlet injection (`+js(...)` rules) and procedural cosmetic filters. These need adblock-rust's resources (uBlock's resources.json) and a document-start script hook in EngineKit.
 - Cosmetic CSS is inserted after the URL is known, so a brief flash of ad containers is possible on slow pages. A document-start style hook in EngineKit would fix it.
 - Certificate details in site controls need an EngineKit API for the page's SSL status.

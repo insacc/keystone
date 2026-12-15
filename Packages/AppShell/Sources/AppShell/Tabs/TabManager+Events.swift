@@ -34,7 +34,8 @@ extension TabManager {
     public func archiveStaleTabs() async {
         let keep = Set(liveTabs.filter { $0.key == activeItemID || $0.value.state.isAudible }.keys)
         guard (try? await store.archiveStaleTabs(at: now(), keeping: keep)) != nil else { return }
-        for id in Array(liveTabs.keys) where (try? await store.item(id)) == nil {
+        for id in Array(liveTabs.keys) where !isFavoriteSession(id) {
+            guard (try? await store.item(id)) == nil else { continue }
             discardTab(id)
             itemsByID[id] = nil
             closedItems.insert(id)
@@ -81,13 +82,16 @@ extension TabManager {
     func itemID(for tab: any EngineTab) -> SidebarItemID? { itemByTab[ObjectIdentifier(tab)] }
 
     func tabStateChanged(_ id: SidebarItemID, _ state: TabState) {
+        // A closed page's last updates can arrive after it closed; they must not bring its state back.
+        guard liveTabs[id] != nil else { return }
         let previous = tabStates[id]
         tabStates[id] = state
-        guard liveTabs[id] != nil, !state.isUnloaded else { return }
+        guard !state.isUnloaded else { return }
         let url = state.url?.absoluteString
         let favicon = state.faviconURL?.absoluteString
-        if url != previous?.url?.absoluteString || state.title != previous?.title
-            || favicon != previous?.faviconURL?.absoluteString {
+        let changed = url != previous?.url?.absoluteString || state.title != previous?.title
+            || favicon != previous?.faviconURL?.absoluteString
+        if changed, !isFavoriteSession(id) {
             store.updateTab(id, url: url, title: state.title.isEmpty ? nil : state.title, faviconURL: favicon)
         }
         recordHistory(id, state)
@@ -132,6 +136,7 @@ extension TabManager {
             // window.close() or a crash at quit: keep the item, drop the engine tab.
             liveTabs[id] = nil
             itemByTab[ObjectIdentifier(tab)] = nil
+            tasks.removeValue(forKey: "tab-\(id)")?.cancel()
             tabStates[id] = nil
             if activeItemID == id { activeTab = nil }
         }

@@ -67,20 +67,30 @@ extension SidebarOutline {
             return (nil, rows.pinnedCount + 2)
         case .item:
             let parent = rows.parent(of: target)
-            let siblings = parent?.children ?? rows.roots
+            let siblings = parent?.shownChildren ?? rows.roots
             let position = siblings.firstIndex { $0 === target } ?? siblings.count
             return (parent, index < 0 ? position : index)
         }
     }
 
     private func animateLocalMove(_ entry: SidebarEntry, to parent: SidebarEntry?, index: Int) {
-        guard let move = rows.move(entry, toParent: parent, index: index) else { return }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = 0.15
-            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.1, 0.4, 1)
-            outlineView.moveItem(at: move.fromIndex, inParent: move.fromParent, to: move.toIndex, inParent: parent)
+        // `rows.move` indexes full child lists, not the rows of a folder showing only some
+        // of them. Those moves appear when the store write arrives.
+        let involvesHiddenRows = [rows.parent(of: entry), parent].contains { $0?.showsOpenTabsOnly == true }
+        if !involvesHiddenRows {
+            guard let move = rows.move(entry, toParent: parent, index: index) else { return }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.15
+                context.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.1, 0.4, 1)
+                outlineView.moveItem(at: move.fromIndex, inParent: move.fromParent, to: move.toIndex, inParent: parent)
+            }
         }
-        if let parent, !outlineView.isItemExpanded(parent) { outlineView.animator().expandItem(parent) }
+        guard let parent else { return }
+        if parent.showsOpenTabsOnly {
+            setFolderCollapsed(parent, false)
+        } else if !outlineView.isItemExpanded(parent) {
+            outlineView.animator().expandItem(parent)
+        }
     }
 
     func draggedEntry(_ info: any NSDraggingInfo) -> SidebarEntry? {

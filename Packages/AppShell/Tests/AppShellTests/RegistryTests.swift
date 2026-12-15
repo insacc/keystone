@@ -86,6 +86,21 @@ import Testing
 }
 
 @MainActor
+@Test func helpIsTheLastMenu() {
+    let commands = CommandRegistry()
+    commands.register(Command(id: "help", title: "Send Feedback", menu: .help) {})
+    commands.register(Command(id: "extra", title: "Extra", menu: .custom("Extras")) {})
+    let shortcuts = ShortcutRegistry(commands: commands)
+    #expect(shortcuts.makeMainMenu().items.map(\.title) == ["Keystone", "Edit", "Window", "Extras", "Help"])
+
+    // Also when a caller's order puts it elsewhere or leaves it out.
+    shortcuts.menuOrder = [.app, .help, .edit]
+    #expect(shortcuts.makeMainMenu().items.map(\.title) == ["Keystone", "Edit", "Extras", "Help"])
+    shortcuts.menuOrder = [.app, .edit]
+    #expect(shortcuts.makeMainMenu().items.map(\.title) == ["Keystone", "Edit", "Extras", "Help"])
+}
+
+@MainActor
 @Test func registeredQuitReplacesTheStandardOne() throws {
     let commands = CommandRegistry()
     commands.register(Command(id: "app.quit", title: "Quit Keystone", shortcut: KeyboardShortcut("q"), menu: .app,

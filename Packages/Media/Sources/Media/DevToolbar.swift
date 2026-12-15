@@ -4,9 +4,9 @@ import DesignSystem
 import EngineKit
 import SwiftUI
 
-/// Developer mode: a slim toolbar over local pages (localhost, 127.0.0.1, ::1,
-/// *.local) with the port, hard reload, clear site data, DevTools and the
-/// console error count.
+/// Developer mode: an opt-in slim toolbar over local pages (localhost, 127.0.0.1,
+/// ::1, *.local) with the port, hard reload, clear site data, DevTools and the
+/// console error count. Off by default; Settings › Media turns it on.
 @MainActor
 @Observable
 final class DevToolbarModel {
@@ -14,7 +14,8 @@ final class DevToolbarModel {
     static let enabledKey = "media.devToolbar"
     static let size = CGSize(width: 430, height: 30)
 
-    private(set) var isEnabled = true
+    /// Off until the user turns it on in Settings › Media.
+    private(set) var isEnabled = false
     /// Console errors per tab since its last navigation.
     private(set) var errors: [TabID: Int] = [:]
     private(set) var lastError: [TabID: String] = [:]
@@ -46,7 +47,7 @@ final class DevToolbarModel {
     var activeIsLocal: Bool { isEnabled && Self.isLocal(activeTab?.state.url) }
 
     func load() async {
-        isEnabled = (try? await tabs.store.setting(Self.enabledKey, as: Bool.self)) ?? true
+        isEnabled = (try? await tabs.store.setting(Self.enabledKey, as: Bool.self)) ?? false
     }
 
     func setEnabled(_ enabled: Bool) async {

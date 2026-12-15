@@ -121,7 +121,7 @@ final class SpacesComponents {
                                                keywords: ["space", "move", "send"],
                                                isEnabled: {
                                                    guard let item = tabs.activeItemID.flatMap(tabs.item) else { return false }
-                                                   return item.spaceID != space.id
+                                                   return item.spaceID != space.id && !tabs.isFavoriteSession(item.id)
                                                },
                                                action: { [weak self] in Task { await self?.moveActiveTab(to: space) } }))
         }
