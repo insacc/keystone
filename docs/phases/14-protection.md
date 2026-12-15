@@ -39,6 +39,7 @@
   - This site's permissions (Allow / Block / Ask), edited live in the engine's `PermissionStore`. Essentials saves them; see commit a353971.
   - Zoom −/%/+ (through Essentials' zoom commands, when installed).
   - "Clear Cookies and Reload", which deletes only this site's cookies.
+- With no page open, the icon is a slider and opens Settings (`app.settings`) instead.
 - **Shield** at the right of the URL bar: the blocked count for the page, or a slashed shield when blocking is off for the site. It opens the same popover.
 - Command "Toggle Ad Blocking for This Site" (View menu and command bar).
 - **Settings › Content Blocking**: global switch, list status (rule count, last update, Update Now, errors), sites where blocking is off (with Remove), and the extensions note.

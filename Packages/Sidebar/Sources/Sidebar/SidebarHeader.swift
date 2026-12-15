@@ -10,6 +10,7 @@ struct SidebarHeader: View {
     var accessories = URLBarAccessoryRegistry()
     var onToggleSidebar: () -> Void = {}
     var onOpenLocation: () -> Bool = { false }
+    var onSearch: () -> Void = {}
 
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
@@ -34,15 +35,16 @@ struct SidebarHeader: View {
             // The row is the window's title bar: drag to move, double-click to zoom.
             .background(WindowDragArea())
             HStack(spacing: 6) {
-                // Leading search glyph, like Arc's address field.
-                Image(systemName: "magnifyingglass")
-                    .font(.system(size: 12, weight: .medium))
+                // Leading search glyph, like Arc's address field: opens the command bar.
+                ChromeIconButton("magnifyingglass", label: "Search or Enter URL",
+                                 size: CGSize(width: 22, height: 22), pointSize: 12, action: onSearch)
                     .foregroundStyle(.secondary)
                 ForEach(accessories.accessories(in: .leading)) { $0.makeView() }
                 URLBar(tabs: tabs, address: address, onOpenLocation: onOpenLocation)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
-            .padding(.horizontal, 8)
+            .padding(.leading, 4)
+            .padding(.trailing, 8)
             .frame(height: 30)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
         }
