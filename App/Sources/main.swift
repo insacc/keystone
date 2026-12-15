@@ -16,8 +16,7 @@ let engineStorage = dataDirectory.appendingPathComponent("Engine")
 do {
     // Mock keychain until signing is set up: the real one prompts for
     // "Chromium Safe Storage" on every ad-hoc-signed build.
-    try engine.start(EngineConfig(rootStorageURL: engineStorage, userAgentProduct: "Keystone/0.1",
-                                  useMockKeychain: true))
+    try engine.start(EngineConfig(rootStorageURL: engineStorage, useMockKeychain: true))
 } catch {
     FileHandle.standardError.write(Data("Keystone: engine failed to start: \(error)\n".utf8))
     exit(1)
