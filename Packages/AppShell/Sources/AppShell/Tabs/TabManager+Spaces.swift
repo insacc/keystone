@@ -12,6 +12,34 @@ extension TabManager {
         return used.max { ($0.lastActiveAt ?? .distantPast) < ($1.lastActiveAt ?? .distantPast) }
             ?? today.first ?? pinned.first
     }
+
+    /// What a space shows when switched to: its remembered item, else its most recent tab.
+    func itemToShow(in space: SpaceID, restoringSelection: Bool) async -> SidebarItem? {
+        guard restoringSelection else { return nil }
+        if let id = windowState.activeItemBySpace[space] {
+            if let item = itemsByID[id] {
+                if canShow(item, in: space) { return item }
+            } else if let item = await restoreFavoriteSession(id, in: space) {
+                return item
+            }
+        }
+        return mostRecentItem()
+    }
+
+    /// The item to select after `id` closes: the next tab below it, else above, else the first pinned.
+    /// A favorite is not in the list: the tab used last follows it.
+    func neighbour(of id: SidebarItemID) -> SidebarItemID? {
+        // `contents` can lag behind closes that the observation has not delivered yet.
+        let tabs = contents.flattened.filter { $0.kind == .tab && !closedItems.contains($0.id) }
+        if isFavoriteSession(id) {
+            let used = { (item: SidebarItem) in self.lastActivated[item.id] ?? item.lastActiveAt ?? .distantPast }
+            return tabs.max { used($0) < used($1) }?.id
+        }
+        guard let index = tabs.firstIndex(where: { $0.id == id }) else { return tabs.first?.id }
+        if index + 1 < tabs.count { return tabs[index + 1].id }
+        if index > 0 { return tabs[index - 1].id }
+        return nil
+    }
 }
 
 // Moving tabs between spaces, deleting spaces and profiles.
@@ -64,6 +92,9 @@ public extension TabManager {
     func deleteSpace(_ id: SpaceID, archivingInto fallback: SpaceID) async throws {
         guard id != fallback else { throw BrowserStoreError.invalidMove("fallback is the deleted space") }
         if activeSpaceID == id { await switchToSpace(fallback) }
+        for session in Array(favoriteSessions.keys) where itemsByID[session]?.spaceID == id {
+            await endFavoriteSession(session)
+        }
         await store.flush()
         let items = try await store.items(in: id)
         for item in items where item.kind == .tab {
