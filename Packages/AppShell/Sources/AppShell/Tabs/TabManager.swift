@@ -195,6 +195,7 @@ public final class TabManager {
     }
 
     func show(_ id: SidebarItemID?) {
+        markVisibleItemsActive()  // the items about to leave the screen were in use until now
         let group = id.map { pageGroup?($0) ?? [$0] } ?? []
         let previous = visibleItemIDs
         activeItemID = id
