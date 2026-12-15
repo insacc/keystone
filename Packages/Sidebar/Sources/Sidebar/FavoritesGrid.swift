@@ -32,7 +32,7 @@ struct FavoritesGrid: View {
     let model: FavoritesModel
     let tabs: TabManager
     let actions: SidebarActions
-    let menuRegistry: SidebarItemMenuRegistry
+    var menuRegistry = SidebarItemMenuRegistry()
     @State private var isTargeted = false
 
     /// Arc's Favorites: short cards of a fixed height that share the row's width.
@@ -78,20 +78,24 @@ struct FavoritesGrid: View {
         .accessibilityIdentifier("favorites")
     }
 
+    /// Idle without a live page, even when selected: a page can close itself (`window.close()`).
+    func tileState(_ favorite: Favorite) -> FavoriteTile.State {
+        guard let session = tabs.favoriteSessionID(for: favorite.id),
+              let page = tabs.tabStates[session] else { return .idle }
+        if tabs.activeItemID == session { return .active }
+        return page.isUnloaded ? .idle : .loaded
+    }
+
     private func menu(for favorite: Favorite) -> FavoriteMenu {
         let loadedTab = actions.loadedTab(for: favorite)
+        // Split View moves stored sidebar items; a favorite's own page is not one.
+        let sidebarTab = loadedTab.flatMap { tabs.isFavoriteSession($0.id) ? nil : $0 }
         return FavoriteMenu(favorite: favorite, loadedTab: loadedTab,
                             isMuted: loadedTab.flatMap { tabs.tabStates[$0.id]?.isMuted } ?? false,
                             canReplaceURL: actions.canReplaceURL(of: favorite),
                             canResetURL: actions.canResetURL(of: favorite),
-                            contributedItems: loadedTab.map { menuRegistry.items(for: $0) } ?? [],
+                            contributedItems: sidebarTab.map { menuRegistry.items(for: $0) } ?? [],
                             actions: actions)
-    }
-
-    private func tileState(_ favorite: Favorite) -> FavoriteTile.State {
-        if FavoriteMatching.matches(favorite, url: tabs.activeTab?.state.url) { return .active }
-        let loaded = tabs.tabStates.values.contains { !$0.isUnloaded && FavoriteMatching.matches(favorite, url: $0.url) }
-        return loaded ? .loaded : .idle
     }
 
     /// The favicon of a tab showing this favorite's site: the active tab first, else any tab.

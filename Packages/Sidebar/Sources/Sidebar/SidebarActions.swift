@@ -144,14 +144,9 @@ final class SidebarActions {
         }
     }
 
-    /// Activates the active space's tab on the favorite's site, or opens one.
+    /// Shows the favorite's own page; the tab list stays as it is.
     func openFavorite(_ favorite: Favorite) async {
-        guard let url = URL(string: favorite.url) else { return }
-        if let match = FavoriteMatching.tab(for: favorite, in: tabs.contents.flattened) {
-            await tabs.activate(match.id)
-        } else {
-            await tabs.openTab(url)
-        }
+        await tabs.openFavorite(favorite)
     }
 }
 
@@ -166,10 +161,13 @@ extension SidebarActions {
         return state
     }
 
-    /// The loaded tab on the favorite's site: the active one first, else the first in the space.
+    /// The favorite's own page when loaded, else a loaded sidebar tab on its site: the active one
+    /// first, then the first in the space. Never another favorite's page.
     func loadedTab(for favorite: Favorite) -> SidebarItem? {
+        if let session = tabs.favoriteSessionID(for: favorite.id), let page = tabs.tabStates[session],
+           !page.isUnloaded, let item = tabs.item(session) { return item }
         func isMatch(_ item: SidebarItem) -> Bool {
-            guard item.kind == .tab, let state = tabs.tabStates[item.id], !state.isUnloaded else { return false }
+            guard item.kind == .tab, !tabs.isFavoriteSession(item.id), let state = tabs.tabStates[item.id], !state.isUnloaded else { return false }
             return FavoriteMatching.matches(favorite, url: state.url)
         }
         if let active = tabs.activeItemID.flatMap({ tabs.item($0) }), isMatch(active) { return active }
@@ -255,16 +253,11 @@ extension SidebarActions {
     }
 }
 
-/// Links favorites to tabs by site (favorites do not own engine tabs yet).
+/// Matches favorites to pages by site, for favicons and for the menu when a favorite's own page is closed.
 enum FavoriteMatching {
     static func host(_ string: String?) -> String? {
         guard let string, let host = URL(string: string)?.host()?.lowercased() else { return nil }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
-    static func tab(for favorite: Favorite, in items: [SidebarItem]) -> SidebarItem? {
-        guard let host = host(favorite.url) else { return nil }
-        return items.first { $0.kind == .tab && host == Self.host($0.currentURL ?? $0.pinnedURL) }
     }
 
     static func matches(_ favorite: Favorite, url: URL?) -> Bool {

@@ -169,7 +169,7 @@ import Testing
 @MainActor
 @Test func numberShortcutsPickFavoritesThenPinnedTabs() async throws {
     let harness = try await Harness()
-    _ = try await harness.store.addFavorite(url: "https://mail.example/", title: "Mail", faviconURL: nil)
+    let favorite = try await harness.store.addFavorite(url: "https://mail.example/", title: "Mail", faviconURL: nil)
     let (pinned, _) = try await harness.open("https://docs.example/")
     try await harness.store.pin(pinned)
     let (last, _) = try await harness.open("https://last.example/", activate: false)
@@ -178,29 +178,31 @@ import Testing
         try await Task.sleep(for: .milliseconds(10))
     }
     let switcher = harness.essentials.switcher
-    #expect(await switcher.numberedTargets() == [.favorite(URL(string: "https://mail.example/")!), .item(pinned)])
+    #expect(await switcher.numberedTargets() == [.favorite(favorite), .item(pinned)])
 
     await switcher.select(number: 2)
     #expect(harness.tabs.activeItemID == pinned)
     await switcher.select(number: 1)
     #expect(harness.tabs.activeTab?.state.url?.host() == "mail.example", "favorite opens")
     let mail = harness.tabs.activeItemID
+    #expect(mail == harness.tabs.favoriteSessionID(for: favorite.id))
     await harness.tabs.activate(other)
     await switcher.select(number: 1)
     #expect(harness.tabs.activeItemID == mail, "an open favorite is switched to, not reopened")
     await switcher.select(number: 7)
     #expect(harness.tabs.activeItemID == mail, "no 7th target: nothing happens")
 
+    await harness.tabs.activate(other)
     await switcher.togglePin()
-    for _ in 0..<50 where harness.tabs.item(try #require(mail))?.section != .pinned {
+    for _ in 0..<50 where harness.tabs.item(other)?.section != .pinned {
         try await Task.sleep(for: .milliseconds(10))
     }
-    #expect(harness.tabs.item(try #require(mail))?.section == .pinned)
+    #expect(harness.tabs.item(other)?.section == .pinned)
     await switcher.togglePin()
-    for _ in 0..<50 where harness.tabs.item(try #require(mail))?.section != .today {
+    for _ in 0..<50 where harness.tabs.item(other)?.section != .today {
         try await Task.sleep(for: .milliseconds(10))
     }
-    #expect(harness.tabs.item(try #require(mail))?.section == .today)
+    #expect(harness.tabs.item(other)?.section == .today)
 
     await switcher.selectLast()
     let lastID = harness.tabs.contents.flattened.last { $0.kind == .tab }?.id
