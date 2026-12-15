@@ -91,7 +91,7 @@ struct UITour {
             Step(name: "settings", enter: { $0.registry.commands.perform("app.settings") }, leave: Self.closeOtherWindows),
             Step(name: "import", settle: 3, enter: { $0.registry.commands.perform("import.browser") },
                  leave: Self.closeOtherWindows),
-            // The form in builds with a KEYSTONE_FEEDBACK_DSN, else a GitHub tab.
+            // The form in builds with a KEYSTONE_FEEDBACK_PROJECT, else a GitHub tab.
             Step(name: "feedback", settle: 3, enter: { $0.registry.commands.perform("feedback.bug") },
                  leave: Self.closeOtherWindows),
             Step(name: "little-arc", settle: 5, enter: { $0.registry.commands.perform("littleArc.new") },

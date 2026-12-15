@@ -71,8 +71,8 @@
 	<false/>
 	<key>NSSupportsSuddenTermination</key>
 	<false/>
-	<key>KSFeedbackDSN</key>
-	<string>$(KEYSTONE_FEEDBACK_DSN)</string>
+	<key>KSFeedbackProjectID</key>
+	<string>$(KEYSTONE_FEEDBACK_PROJECT)</string>
 	<key>SUFeedURL</key>
 	<string>$(KEYSTONE_UPDATE_FEED)</string>
 	<key>SUPublicEDKey</key>
