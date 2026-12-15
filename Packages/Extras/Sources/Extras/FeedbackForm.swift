@@ -105,7 +105,7 @@ struct FeedbackView: View {
             TextField("Email (optional, only if you\u{2019}d like a reply)", text: $model.email)
                 .textFieldStyle(.roundedBorder)
                 .textContentType(.emailAddress)
-            if WindowCapture.isAvailable { screenshot }
+            if FeedbackSender.supportsAttachments, WindowCapture.isAvailable { screenshot }
             Text("Also sent: \(model.environment.summary). Nothing else from your browser is included.")
                 .font(.caption)
                 .foregroundStyle(.secondary)

@@ -9,7 +9,7 @@ enum WindowCapture {
         if #available(macOS 14.4, *) { true } else { false }
     }
 
-    /// JPEG data at point size, which keeps it readable and well under Sentry's 2 MB advice.
+    /// JPEG data at point size, which keeps it readable and small enough to upload.
     nonisolated static func jpeg(windowNumber: Int) async -> Data? {
         guard #available(macOS 14.4, *),
               let content = try? await SCShareableContent.currentProcess,

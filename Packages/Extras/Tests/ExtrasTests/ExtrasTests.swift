@@ -37,55 +37,45 @@ private func report(email: String = "", screenshot: Data? = nil) -> FeedbackRepo
                    environment: testEnvironment)
 }
 
-@Test func feedbackDestinationReadsASentryDSN() throws {
-    let destination = try #require(FeedbackDestination(dsn: "https://abc123@o1.ingest.us.sentry.io/42"))
-    #expect(destination.publicKey == "abc123")
-    #expect(destination.endpoint.absoluteString == "https://o1.ingest.us.sentry.io/api/42/envelope/")
-    for bad in ["", "$(KEYSTONE_FEEDBACK_DSN)", "https://o1.ingest.sentry.io/42", "https://abc@host/", "ftp://abc@host/1"] {
-        #expect(FeedbackDestination(dsn: bad) == nil, "\(bad)")
+@Test func feedbackDestinationIsAnOrbitProject() throws {
+    let destination = try #require(FeedbackDestination(projectId: " proj_42 "))
+    #expect(destination.projectId == "proj_42")
+    #expect(destination.endpoint.absoluteString == "https://api.stackwire.app/v1/feedback/")
+    let local = try #require(FeedbackDestination(projectId: "p", baseURL: URL(string: "http://localhost:3000")!))
+    #expect(local.endpoint.absoluteString == "http://localhost:3000/v1/feedback/")
+    for bad in ["", "  ", "$(KEYSTONE_FEEDBACK_PROJECT)", "two words"] {
+        #expect(FeedbackDestination(projectId: bad) == nil, "\(bad)")
     }
 }
 
-@Test func feedbackEnvelopeHoldsOnlyWhatTheUserSent() throws {
-    let sender = FeedbackSender(destination: try #require(FeedbackDestination(dsn: "https://abc123@sentry.example/42")))
-    let picture = Data([0xFF, 0xD8, 0x0A, 0x0A, 0xFF])
-    let request = try sender.request(for: report(email: "a@b.co", screenshot: picture), id: UUID(), date: Date())
+@Test func feedbackRequestHoldsOnlyWhatTheUserSent() throws {
+    let sender = FeedbackSender(destination: try #require(FeedbackDestination(projectId: "proj_42")))
+    let picture = Data([0xFF, 0xD8, 0xFF])
+    let request = try sender.request(for: report(email: "a@b.co", screenshot: picture))
     #expect(request.httpMethod == "POST")
-    #expect(request.value(forHTTPHeaderField: "X-Sentry-Auth")?.contains("sentry_key=abc123") == true)
+    #expect(request.value(forHTTPHeaderField: "X-Project-Id") == "proj_42")
+    #expect(request.value(forHTTPHeaderField: "X-Project-Secret") == nil)
+    #expect(request.value(forHTTPHeaderField: "Content-Type") == "application/json")
+    let data = try #require(request.httpBody)
+    let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
+    #expect(Set(body.keys) == ["kind", "message", "email", "platform", "app_version", "metadata"])
+    #expect(body["kind"] as? String == "bug")
+    #expect(body["message"] as? String == "It broke\nbadly")
+    #expect(body["email"] as? String == "a@b.co")
+    #expect(body["platform"] as? String == "macos")
+    #expect(body["app_version"] as? String == "1.2 (34)")
+    #expect(body["metadata"] as? [String: String] == ["macos": "15.2.0", "arch": "Apple silicon"])
 
-    // Walk the envelope the way Sentry does: a header line, then `length` bytes per item.
-    var rest = try #require(request.httpBody)[...]
-    func line() throws -> [String: Any] {
-        let end = try #require(rest.firstIndex(of: 0x0A))
-        defer { rest = rest[(end + 1)...] }
-        return try #require(try JSONSerialization.jsonObject(with: Data(rest[..<end])) as? [String: Any])
-    }
-    func payload(_ header: [String: Any]) throws -> Data {
-        let length = try #require(header["length"] as? Int)
-        defer { rest = rest.dropFirst(length + 1) }
-        return Data(rest.prefix(length))
-    }
-    let envelope = try line()
-    let item = try line()
-    #expect(item["type"] as? String == "feedback")
-    let event = try #require(try JSONSerialization.jsonObject(with: payload(item)) as? [String: Any])
-    #expect(event["event_id"] as? String == envelope["event_id"] as? String)
-    #expect(Set(event.keys) == ["event_id", "timestamp", "platform", "level", "release", "tags", "contexts", "sdk"])
-    let feedback = try #require((event["contexts"] as? [String: [String: String]])?["feedback"])
-    #expect(feedback == ["message": "It broke\nbadly", "contact_email": "a@b.co"])
-    let settings = (event["sdk"] as? [String: Any])?["settings"] as? [String: String]
-    #expect(settings == ["infer_ip": "never"])
-    let attachment = try line()
-    #expect(attachment["filename"] as? String == "screenshot.jpg")
-    #expect(try payload(attachment) == picture)
-    #expect(rest.isEmpty)
+    let anonymous = try #require(try JSONSerialization.jsonObject(with: try sender.request(for: report()).httpBody!)
+        as? [String: Any])
+    #expect(anonymous["email"] == nil)
 }
 
 @Test func feedbackSendReportsWhatWentWrong() async throws {
-    let destination = try #require(FeedbackDestination(dsn: "https://abc123@sentry.example/42"))
-    func outcome(_ status: Int, _ headers: [String: String] = [:]) async -> FeedbackError? {
+    let destination = try #require(FeedbackDestination(projectId: "proj_42"))
+    func outcome(_ status: Int) async -> FeedbackError? {
         let sender = FeedbackSender(destination: destination) { request in
-            (Data(), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: headers)!)
+            (Data(), HTTPURLResponse(url: request.url!, statusCode: status, httpVersion: nil, headerFields: nil)!)
         }
         do throws(FeedbackError) {
             try await sender.send(report())
@@ -95,11 +85,10 @@ private func report(email: String = "", screenshot: Data? = nil) -> FeedbackRepo
         }
     }
     #expect(await outcome(200) == nil)
-    #expect(await outcome(200, ["X-Sentry-Rate-Limits": "60:error;transaction:key"]) == nil)
-    #expect(await outcome(200, ["X-Sentry-Rate-Limits": "60:error:key, 60:feedback:organization"]) == .tooMany)
-    #expect(await outcome(200, ["X-Sentry-Rate-Limits": "60::organization"]) == .tooMany)
+    #expect(await outcome(202) == nil)
     #expect(await outcome(429) == .tooMany)
     #expect(await outcome(403) == .rejected)
+    #expect(await outcome(500) == .rejected)
     let offline = FeedbackSender(destination: destination) { _ in throw URLError(.notConnectedToInternet) }
     await #expect(throws: FeedbackError.offline) { try await offline.send(report()) }
 }
