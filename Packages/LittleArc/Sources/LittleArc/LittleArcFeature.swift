@@ -2,11 +2,12 @@ import AppKit
 import AppShell
 import BrowserCore
 import EngineKit
+import Observation
 import SwiftUI
 
 /// Little Arc (a small window for links from other apps), Peek (cross-site
-/// links from pinned tabs and Favorites as an overlay card) and the "open
-/// external links in" setting.
+/// links from pinned tabs and Favorites, and any ⇧-clicked link, as an overlay
+/// card) and the "open external links in" setting.
 @MainActor
 public struct LittleArcFeature: KeystoneFeature {
     public static let id = "little-arc"
@@ -44,6 +45,18 @@ final class LittleArcComponents {
         registry.externalLinks.register("little-arc", order: 1000) { [weak self] _ in self?.target.destination }
         registry.externalLinks.presentLittleArc = { [weak self] link in self?.open(link.url) }
         tabs.eventHooks.shouldNavigate = { [weak self] tab, request in self?.decide(tab, request) }
+        tabs.eventHooks.peek = { [weak self] url, opener, disposition in
+            // ⌘⇧-click also arrives as .foreground; it means "new tab", not Peek.
+            guard !NSEvent.modifierFlags.contains(.command) else { return false }
+            return self?.peekNewTab(url, from: opener, disposition: disposition) ?? false
+        }
+        Task { [weak self, store = tabs.store] in
+            do {
+                for try await favorites in store.observeFavorites() { self?.setFavorites(favorites) }
+            } catch {
+                NSLog("LittleArc: favorites stream ended: \(error)")
+            }
+        }
         registry.commands.register(Command(id: "littleArc.new", title: "New Little Arc Window",
                                            keywords: ["little arc", "mini", "quick"],
                                            shortcut: KeyboardShortcut("n", modifiers: [.command, .option]),
@@ -74,7 +87,10 @@ final class LittleArcComponents {
     }
 
     private func refreshFavorites() async {
-        let favorites = (try? await tabs.store.favorites()) ?? []
+        setFavorites((try? await tabs.store.favorites()) ?? [])
+    }
+
+    private func setFavorites(_ favorites: [Favorite]) {
         favoriteHosts = Set(favorites.compactMap { PeekPolicy.host($0.url) })
     }
 
@@ -99,19 +115,33 @@ final class LittleArcComponents {
 
     // MARK: Peek
 
+    private func isPinnedOrFavorite(_ tab: any EngineTab, _ item: SidebarItem) -> Bool {
+        item.section == .pinned
+            || PeekPolicy.host(tab.state.url?.absoluteString ?? item.currentURL).map(favoriteHosts.contains) ?? false
+    }
+
+    /// Same-tab navigations.
     func decide(_ tab: any EngineTab, _ request: NavigationRequest) -> NavigationDecision? {
-        guard peekEnabled, peek == nil, let id = tabs.sidebarItemID(for: tab), let item = tabs.item(id) else { return nil }
-        let isFavorite = PeekPolicy.host(tab.state.url?.absoluteString ?? item.currentURL).map(favoriteHosts.contains) ?? false
-        guard PeekPolicy.shouldPeek(from: tab.state.url, to: request.url, userGesture: request.userGesture,
+        guard peekEnabled, let id = tabs.sidebarItemID(for: tab), let item = tabs.item(id),
+              PeekPolicy.shouldPeek(from: tab.state.url, to: request.url, userGesture: request.userGesture,
                                     isRedirect: request.isRedirect,
-                                    isPinnedOrFavorite: item.section == .pinned || isFavorite) else { return nil }
-        showPeek(request.url, space: item.spaceID)
-        Task { await refreshFavorites() }
+                                    isPinnedOrFavorite: isPinnedOrFavorite(tab, item)),
+              showPeek(request.url, over: item) else { return nil }
         return .cancel
     }
 
-    func showPeek(_ url: URL, space: SpaceID) {
-        guard let tab = tabs.makeDetachedTab(url: url, in: space) else { return }
+    /// Clicked links that ask for a new tab.
+    func peekNewTab(_ url: URL, from opener: any EngineTab, disposition: NewTabDisposition) -> Bool {
+        guard peekEnabled, let id = tabs.sidebarItemID(for: opener), let item = tabs.item(id),
+              PeekPolicy.shouldPeekNewTab(from: opener.state.url, to: url, disposition: disposition,
+                                          isPinnedOrFavorite: isPinnedOrFavorite(opener, item)) else { return false }
+        return showPeek(url, over: item)
+    }
+
+    /// False when no tab could be made; the link then opens as usual.
+    func showPeek(_ url: URL, over opener: SidebarItem) -> Bool {
+        guard let tab = tabs.makeDetachedTab(url: url, in: opener.spaceID) else { return false }
+        closePeek(adopting: false)  // a new Peek replaces an open one
         let view = PeekView(tab: tab)
         view.onClose = { [weak self] in self?.closePeek(adopting: false) }
         view.onOpenAsTab = { [weak self] in self?.closePeek(adopting: true) }
@@ -128,6 +158,22 @@ final class LittleArcComponents {
         escMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             let handled = event.keyCode == 53 && MainActor.assumeIsolated { self?.closePeekFromKey() ?? false }
             return handled ? nil : event
+        }
+        closePeekWhenOpenerLeaves(view, opener: opener.id)
+        return true
+    }
+
+    /// A Peek belongs to the page it covers: switching tab or space closes it.
+    private func closePeekWhenOpenerLeaves(_ view: PeekView, opener: SidebarItemID) {
+        guard peek === view else { return }
+        guard tabs.visibleItemIDs.contains(opener) else { return closePeek(adopting: false) }
+        withObservationTracking {
+            _ = tabs.visibleItemIDs
+        } onChange: { [weak self, weak view] in
+            Task { @MainActor [weak self, weak view] in
+                guard let view else { return }
+                self?.closePeekWhenOpenerLeaves(view, opener: opener)
+            }
         }
     }
 
@@ -171,7 +217,7 @@ struct LinkSettingsView: View {
                 }
             }
             Toggle("Peek links from pinned tabs and Favorites", isOn: $peek)
-            Text("A link to another site opens in a preview card over the page; Esc closes it.")
+            Text("A link to another site opens in a preview card over the page; Esc closes it. Shift-click peeks at any link.")
                 .font(.caption)
                 .foregroundStyle(.secondary)
         }
