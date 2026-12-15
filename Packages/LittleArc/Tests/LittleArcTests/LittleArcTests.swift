@@ -112,6 +112,34 @@ private struct Harness {
 }
 
 @MainActor
+@Test(arguments: [NSEvent.ModifierFlags.command, [.command, .capsLock]])
+func commandWClosesOnlyItsLittleArc(modifiers: NSEvent.ModifierFlags) async throws {
+    let harness = try await Harness()
+    let tabID = try #require(await harness.tabs.openTab(URL(string: "https://main.example/")!))
+    await waitFor { harness.tabs.contents.flattened.map(\.id) == [tabID] }
+    try #require(harness.tabs.contents.flattened.map(\.id) == [tabID])
+    try #require(harness.tabs.activeItemID == tabID)
+    let first = try #require(harness.components.open(URL(string: "https://first.example/")!))
+    let second = try #require(harness.components.open(URL(string: "https://second.example/")!))
+    let window = try #require(first.window)
+    let characters = modifiers.contains(.capsLock) ? "W" : "w"
+    let event = try #require(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+        context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 13))
+
+    #expect(window.performKeyEquivalent(with: event), "the main menu's Close Tab must not see it")
+    #expect(harness.components.windows.count == 1)
+    #expect(harness.components.windows.first === second)
+    #expect((first.tab as? FakeTab)?.isClosed == true)
+    #expect(harness.tabs.activeItemID == tabID)
+    #expect(harness.tabs.liveTab(for: tabID) != nil)
+    #expect(harness.tabs.contents.flattened.contains { $0.id == tabID })
+
+    second.window?.close()
+    harness.tabs.stop()
+}
+
+@MainActor
 @Test func crossSiteLinksInPinnedTabsOpenInPeek() async throws {
     let harness = try await Harness()
     let gmailID = try #require(await harness.tabs.openTab(URL(string: "https://mail.google.com/")!))
