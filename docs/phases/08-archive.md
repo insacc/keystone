@@ -3,15 +3,18 @@
 ## What was built (Packages/Archive)
 
 - **Per-space setting** "Archive Today tabs after": 12 hours, 24 hours (the default), 7 days, 30 days, or never.
-  - Find it in Settings › Archive, one picker per space.
+  - Find it in Settings › Archive, one picker per space. With more than one space, an "All Spaces" picker above them sets every space at once; it shows "Mixed" while they differ.
   - Stored in `Space.archiveAfterHours`.
   - The default changed from 12 to 24 hours in BrowserCore (Phase 4 e0dfccf). Existing spaces keep their saved value.
+  - A new or imported space takes over the limit the existing spaces share. If they differ, it gets the 24-hour default.
 - **Scheduler** (`AutoArchiver`): runs at launch and every 10 minutes. It takes this over from TabManager's housekeeping (`archivesStaleTabsAutomatically = false`).
   - It archives Today tabs whose last use (`last_active_at`, else when created) is older than their space's limit.
+  - Time on screen counts as use. TabManager updates `last_active_at` when a tab is opened, when it leaves the screen, every 10 minutes while it is visible (every pane of a split), and at quit.
+  - The launch sweep can run before the selection is restored, so it also protects the tab remembered in the saved window state (and its split). If that state cannot be read, the sweep is skipped until the next run.
   - It never archives pinned tabs, favorites (they are not sidebar items), the active tab, or audible tabs.
   - Tabs using the camera or microphone are only protected while audible, until EngineKit reports capture (request filed).
   - The rules live in `ArchivePolicy` and are tested with an injected clock.
-  - Hidden debug setting `archive.debugMinutes` (an Int setting): archive after that many minutes instead, checking every 30 seconds.
+  - Debug interval: launch with `KEYSTONE_ARCHIVE_DEBUG_MINUTES=<minutes>` to archive after that many minutes in every space, checking every 30 seconds. It lasts for that run only. Older builds saved it as the setting `archive.debugMinutes`, which is now ignored and deleted at launch.
 - **Archiving** closes the engine tab, removes the sidebar item and writes an archive row (`TabManager.archive(_:reason:)`, Phase 3 09b7ef0).
   - Reasons are `auto`, `closed` and `manual`.
   - Closing a Today tab and "Clear" in the sidebar both archive with `closed`, which stands in for the brief's "cleared". BrowserCore's reason enum has no separate case for it.
@@ -27,7 +30,7 @@
 ## How to test
 
 ```sh
-cd Packages/Archive && swift test   # 4 tests
+cd Packages/Archive && swift test   # 9 tests
 scripts/check.sh
 ```
 
@@ -39,14 +42,17 @@ The tests cover:
   - The pinned, audible and active tabs stay.
   - Restoring brings the tab back to the top of Today.
   - The 24-hour default and "never" are respected.
+- Time on screen counting as use, the launch sweep keeping the remembered tab, the saved debug interval being dropped, the setter for all spaces, and new spaces taking over a shared limit.
 - The archive window: day grouping, search, purge of old entries, and delete.
 - Registration: commands, the settings pane, and the Archived provider, whose result restores the tab.
 
-Manual acceptance in the real app:
-1. Set the hidden interval: `sqlite3 ~/Library/Application\ Support/Keystone/Keystone.sqlite "insert or replace into settings(key, value) values('archive.debugMinutes', '1')"`
-2. Relaunch, open three tabs and pin one. Stay on another tab for about 1.5 minutes. The idle Today tab disappears, and the pinned one stays.
+Manual acceptance in the real app, always with a scratch data folder so your own tabs are not archived:
+1. Launch with a 1-minute interval: `KEYSTONE_DATA_DIR=/tmp/keystone-archive KEYSTONE_ARCHIVE_DEBUG_MINUTES=1 build/DerivedData/Build/Products/Debug/Keystone.app/Contents/MacOS/Keystone`
+2. Open three tabs and pin one. Stay on another tab for about 2 minutes. The idle Today tab disappears, and the pinned one stays.
 3. Open the Library (bottom-left): the tab is listed under Today. Click it and it comes back. ⇧⌘T after closing a tab reopens it.
-4. Remove the setting afterwards: `delete from settings where key='archive.debugMinutes'`.
+4. Stay on one Today tab for 3 minutes, then switch to another. It is still there at the next sweep, and goes once it has been unused for over a minute.
+5. Quit, wait over a minute and launch again with the same command. The last open tab is kept and selected; other overdue Today tabs are in the Library.
+6. Add a second space. Settings › Archive then shows "All Spaces"; choosing 7 days there changes every row, and a space added afterwards also shows 7 days.
 
 ## Requests
 

@@ -66,8 +66,8 @@ private struct Harness {
     harness.registry.externalLinks.register("air-traffic", order: 10) { _ in .littleArc }
     #expect(harness.registry.externalLinks.destination(for: link) == .littleArc)
 
-    // The setting persists.
-    try await Task.sleep(for: .milliseconds(50))
+    // The setting persists, and the last of several quick changes wins.
+    await harness.components.settingsSave?.value
     let saved = try await harness.store.setting(ExternalLinkTarget.settingKey, as: ExternalLinkTarget.self)
     #expect(saved == .space(harness.space))
     #expect(harness.registry.commands.command("littleArc.new")?.shortcut
