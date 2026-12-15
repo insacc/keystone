@@ -140,3 +140,107 @@ private struct Harness {
     #expect(gmail.simulateNavigation(to: URL(string: "https://news.example/other")!) == .allow)
     harness.tabs.stop()
 }
+
+@Test func googleRedirectsCountAsTheSiteTheyLeadTo() {
+    let gmail = URL(string: "https://mail.google.com/mail/u/0")
+    func peeks(_ link: String) -> Bool {
+        PeekPolicy.shouldPeek(from: gmail, to: URL(string: link)!, userGesture: true, isRedirect: false,
+                              isPinnedOrFavorite: true)
+    }
+    #expect(peeks("https://www.google.com/url?q=https://news.example/story%3Fa%3D1&source=gmail"))
+    #expect(peeks("https://www.google.com/url?sa=t&url=https%3A%2F%2Fnews.example%2F"))
+    #expect(!peeks("https://www.google.com/url?q=https://docs.google.com/document/1"))
+    #expect(!peeks("https://www.google.com/url?q="))
+    #expect(!peeks("https://www.google.com/url"))
+    #expect(!peeks("https://www.google.com/url?q=mailto:a@b.c"))
+    #expect(!peeks("https://www.google.com/search?q=https://news.example/"))
+}
+
+@Test func newTabClicksPeekByDisposition() {
+    let page = URL(string: "https://app.example/")
+    let sameSite = URL(string: "https://app.example/next")!
+    let other = URL(string: "https://news.example.org/")!
+    func peeks(_ url: URL, _ disposition: NewTabDisposition, pinned: Bool) -> Bool {
+        PeekPolicy.shouldPeekNewTab(from: page, to: url, disposition: disposition, isPinnedOrFavorite: pinned)
+    }
+    #expect(peeks(other, .foreground, pinned: true))
+    #expect(!peeks(sameSite, .foreground, pinned: true))
+    #expect(!peeks(other, .foreground, pinned: false))
+    #expect(peeks(sameSite, .newWindow, pinned: false), "⇧-click peeks at any link")
+    #expect(!peeks(URL(string: "mailto:a@b.c")!, .newWindow, pinned: true))
+    #expect(!peeks(other, .background, pinned: true))
+}
+
+@MainActor
+@Test func newTabLinksPeekAndReplaceAnOpenPeek() async throws {
+    let harness = try await Harness()
+    let pinnedID = try #require(await harness.tabs.openTab(URL(string: "https://app.example/")!))
+    try await harness.store.pin(pinnedID)
+    await waitFor { harness.tabs.item(pinnedID)?.section == .pinned }
+    let pinned = try #require(harness.tabs.liveTab(for: pinnedID) as? FakeTab)
+
+    pinned.simulateNewTab(URL(string: "https://one.example/")!)
+    await waitFor { harness.components.peek != nil }
+    let first = try #require(harness.components.peek)
+    #expect(first.tab.state.url?.host() == "one.example")
+    #expect(harness.tabs.contents.flattened.count == 1, "no tab is added")
+
+    #expect(pinned.simulateNavigation(to: URL(string: "https://two.example/")!) == .cancel)
+    let second = try #require(harness.components.peek)
+    #expect(second !== first)
+    #expect(second.tab.state.url?.host() == "two.example")
+    #expect((first.tab as? FakeTab)?.isClosed == true)
+
+    // Without a click, or with a background disposition, a tab opens.
+    pinned.simulateNewTab(URL(string: "https://background.example/")!, disposition: .background)
+    await waitFor { harness.tabs.contents.flattened.count == 2 }
+    #expect(harness.tabs.contents.flattened.count == 2)
+    #expect(harness.components.peek === second, "a background tab leaves the Peek open")
+    pinned.simulateNewTab(URL(string: "https://scripted.example/")!, userGesture: false)
+    await waitFor { harness.tabs.contents.flattened.count == 3 && harness.components.peek == nil }
+    #expect(harness.tabs.contents.flattened.count == 3)
+    #expect(harness.components.peek == nil, "the new foreground tab hid the opener")
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func shiftClickPeeksFromTodayTabsUntilTheTabChanges() async throws {
+    let harness = try await Harness()
+    let otherID = try #require(await harness.tabs.openTab(URL(string: "https://other.example/")!))
+    let todayID = try #require(await harness.tabs.openTab(URL(string: "https://today.example/")!))
+    let today = try #require(harness.tabs.liveTab(for: todayID) as? FakeTab)
+    let link = URL(string: "https://today.example/next")!
+
+    today.simulateNewTab(link, disposition: .newWindow)
+    await waitFor { harness.components.peek != nil }
+    let peek = try #require(harness.components.peek)
+    await harness.tabs.activate(otherID)
+    await waitFor { harness.components.peek == nil }
+    #expect(harness.components.peek == nil, "switching tab closes the Peek")
+    #expect((peek.tab as? FakeTab)?.isClosed == true)
+
+    // With Peek off, ⇧-click opens a tab.
+    await harness.tabs.activate(todayID)
+    harness.components.setPeekEnabled(false)
+    today.simulateNewTab(link, disposition: .newWindow)
+    await waitFor { harness.tabs.contents.flattened.count == 3 }
+    #expect(harness.tabs.contents.flattened.count == 3)
+    #expect(harness.components.peek == nil)
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func favoritesAddedLaterPeek() async throws {
+    let harness = try await Harness()
+    let tabID = try #require(await harness.tabs.openTab(URL(string: "https://www.favorite.example/")!))
+    let tab = try #require(harness.tabs.liveTab(for: tabID) as? FakeTab)
+    let link = URL(string: "https://elsewhere.example.org/")!
+    #expect(harness.components.decide(tab, NavigationRequest(url: link, isRedirect: false, userGesture: true)) == nil)
+
+    try await harness.store.addFavorite(url: "https://favorite.example/", title: "Favorite")
+    await waitFor {
+        harness.components.decide(tab, NavigationRequest(url: link, isRedirect: false, userGesture: true)) == .cancel
+    }
+    #expect(harness.components.peek?.tab.state.url == link)
+    harness.tabs.stop()
+}

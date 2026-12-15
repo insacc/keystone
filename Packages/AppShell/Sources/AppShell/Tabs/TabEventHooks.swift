@@ -25,6 +25,10 @@ public final class TabEventHooks {
     /// true when the feature opened it itself (Air Traffic Control routing it
     /// to another space); false lets AppShell open it next to the opener.
     public var newTab: ((URL, any EngineTab, NewTabDisposition) -> Bool)?
+    /// A click asked for a new tab (target=_blank, ⇧-click) and `newTab` did not
+    /// take it. Return true when the feature showed the page itself (Peek);
+    /// false lets AppShell open the tab.
+    public var peek: ((URL, any EngineTab, NewTabDisposition) -> Bool)?
     /// Decides a navigation (Peek). nil from the hook means allow.
     public var shouldNavigate: ((any EngineTab, NavigationRequest) -> NavigationDecision?)?
     /// A live tab closed for good (engine side).
