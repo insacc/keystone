@@ -2,12 +2,29 @@ import AppKit
 import DesignSystem
 import EngineKit
 
+/// A page view that draws its own rounded cards (Split View), so the page area
+/// leaves out its single card and the themed frame shows between them.
+@MainActor
+public protocol DrawsOwnPageCards: NSView {}
+
+/// The look shared by every page card: the single one here and Split View's panes.
+@MainActor
+public enum PageCard {
+    public static let cornerRadius: CGFloat = 10
+
+    /// A hairline edge keeps a card visible when its page is as dark as the frame.
+    public static func hairline(for appearance: NSAppearance) -> NSColor {
+        appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+            ? NSColor.white.withAlphaComponent(0.1) : NSColor.black.withAlphaComponent(0.08)
+    }
+}
+
 /// The content region: the active tab's view floats inside it with an inset,
 /// rounded corners and a soft shadow. A crashed tab shows a native notice.
 @MainActor
 final class PageContainerView: NSView {
     static let inset: CGFloat = 8
-    static let cornerRadius: CGFloat = 10
+    static let cornerRadius = PageCard.cornerRadius
 
     /// Draws the shadow; `clip` rounds the page's corners.
     private let shadowView = NSView()
@@ -71,13 +88,10 @@ final class PageContainerView: NSView {
         updateColors()
     }
 
-    /// A hairline edge keeps the card visible when the page is as dark as the frame.
     private func updateColors() {
-        let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         effectiveAppearance.performAsCurrentDrawingAppearance {
             shadowView.layer?.backgroundColor = Palette.contentBackground.cgColor
-            clip.layer?.borderColor = (isDark ? NSColor.white.withAlphaComponent(0.1)
-                                              : NSColor.black.withAlphaComponent(0.08)).cgColor
+            clip.layer?.borderColor = PageCard.hairline(for: effectiveAppearance).cgColor
         }
     }
 
@@ -109,7 +123,12 @@ final class PageContainerView: NSView {
         }
         crashView.isHidden = !crashed
         // The card stays when nothing is shown (an empty space), like Arc: same inset,
-        // corners and shadow in every state.
+        // corners and shadow in every state. Split View's panes are cards themselves; set on
+        // every call, so the single card comes back after a split.
+        let drawsOwnCards = view is any DrawsOwnPageCards
+        shadowView.isHidden = drawsOwnCards
+        clip.layer?.borderWidth = drawsOwnCards ? 0 : 1
+        clip.layer?.cornerRadius = drawsOwnCards ? 0 : Self.cornerRadius
     }
 
     /// Whether the card (shadow and rounded page) is on screen.

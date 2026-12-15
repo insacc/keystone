@@ -84,7 +84,7 @@ private struct Harness {
     let controller = try #require(harness.components.open(URL(string: "https://slack-link.example/thread")!))
     #expect(harness.components.windows.count == 1)
     #expect(controller.window?.frame.size == LittleArcWindowController.size)
-    #expect(controller.window?.level == .floating)
+    #expect(controller.window?.level == .normal, "other apps can come in front")
     #expect(harness.tabs.contents.flattened.isEmpty, "Little Arc pages are not in the sidebar")
 
     controller.moveToSpace(nil)
