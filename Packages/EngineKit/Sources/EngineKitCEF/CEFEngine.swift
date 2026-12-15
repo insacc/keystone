@@ -49,6 +49,7 @@ public final class CEFEngine: Engine {
         settings.remoteDebuggingPort = config.remoteDebuggingPort ?? 0
         settings.useMockKeychain = config.useMockKeychain
         settings.sandboxed = config.sandboxed
+        settings.extensionPaths = config.extensionPaths.map(\.path)
         let code = KSEngine.start(withArgc: CommandLine.argc, argv: CommandLine.unsafeArgv, settings: settings)
         guard code == 0 else { throw EngineError.startFailed(exitCode: code) }
         started = true

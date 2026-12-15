@@ -3,6 +3,7 @@ import Archive
 import CommandBar
 import Essentials
 import Extras
+import Foundation
 import Importers
 import LittleArc
 import Media
@@ -19,7 +20,7 @@ import Theming
 /// app target installs them instead. Adding a feature is one import plus one line
 /// here. Features plug into AppShell's registries from their own `register(in:)`.
 @MainActor
-func installFeatures(into registry: FeatureRegistry) {
+func installFeatures(into registry: FeatureRegistry, dataDirectory: URL) {
     registry.install(SidebarFeature())
     registry.install(CommandBarFeature())
     registry.install(SpacesFeature())
@@ -28,7 +29,7 @@ func installFeatures(into registry: FeatureRegistry) {
     registry.install(SplitViewFeature())
     registry.install(LittleArcFeature())
     registry.install(ThemingFeature())
-    registry.install(ProtectionFeature())
+    registry.install(ProtectionFeature(dataDirectory: dataDirectory))
     registry.install(ImportersFeature())
     registry.install(RoutingFeature())
     registry.install(MediaFeature())
