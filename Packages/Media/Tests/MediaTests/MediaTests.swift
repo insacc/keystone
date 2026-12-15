@@ -128,6 +128,15 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     harness.tabs.stop()
 }
 
+/// MediaPlayer reads the artwork on a background queue; that used to crash the app.
+@Test func artworkCanBeReadOffTheMainThread() async {
+    let size = await Task.detached {
+        let image = NSImage(size: NSSize(width: 32, height: 32), flipped: false) { _ in true }
+        return SystemNowPlaying.mediaArtwork(image).image(at: NSSize(width: 32, height: 32))?.size
+    }.value
+    #expect(size == NSSize(width: 32, height: 32))
+}
+
 // MARK: Picture in picture
 
 @MainActor
@@ -172,6 +181,53 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     #expect(!pip.qualifies(videoTab.state))
     let saved = try await harness.shell.store.setting(AutoPictureInPicture.enabledKey, as: Bool.self)
     #expect(saved == false)
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func switchingAppsPopsTheActiveVideoOut() async throws {
+    let harness = try await Harness()
+    let pip = harness.media.pip
+    var calls: [Bool] = []
+    pip.setPictureInPicture = { _, enter in
+        calls.append(enter)
+        return true
+    }
+    let (video, videoTab) = try await harness.open("https://youtube.example/watch")
+    await pip.leftBrowser()
+    #expect(calls.isEmpty, "nothing is playing")
+    await pip.returnedToBrowser()
+
+    videoTab.simulateMedia(audible: true, videoPlaying: true)
+    try await harness.settle(video) { $0.hasVideoPlaying }
+    await pip.leftBrowser()
+    await pip.leftBrowser()
+    #expect(calls == [true])
+    #expect(pip.poppedOut == [video])
+    await pip.returnedToBrowser()
+    await pip.returnedToBrowser()
+    #expect(calls == [true, false])
+    #expect(pip.poppedOut.isEmpty)
+
+    // Popped out by leaving the app, then another tab opens: it stays out.
+    await pip.leftBrowser()
+    _ = try await harness.open("https://docs.example/")
+    await harness.media.tabsChanged()
+    await pip.returnedToBrowser()
+    #expect(calls == [true, false, true])
+
+    // Coming back before the page has finished popping out still puts it back.
+    await harness.tabs.activate(video)
+    await harness.media.tabsChanged()
+    calls.removeAll()
+    pip.setPictureInPicture = { [weak pip] _, enter in
+        calls.append(enter)
+        if enter { await pip?.returnedToBrowser() }
+        return true
+    }
+    await pip.leftBrowser()
+    #expect(calls == [true, false])
+    #expect(pip.poppedOut.isEmpty)
     harness.tabs.stop()
 }
 

@@ -34,10 +34,16 @@ final class SystemNowPlaying: NowPlayingPublisher {
             MPNowPlayingInfoPropertyPlaybackRate: info.isPlaying ? 1.0 : 0.0,
         ]
         if let artwork {
-            values[MPMediaItemPropertyArtwork] = MPMediaItemArtwork(boundsSize: artwork.size) { _ in artwork }
+            values[MPMediaItemPropertyArtwork] = Self.mediaArtwork(artwork)
         }
         center.nowPlayingInfo = values
         center.playbackState = info.isPlaying ? .playing : .paused
+    }
+
+    /// MediaPlayer asks for the image on its own queue. A closure made in a main-actor
+    /// method would be main-actor code and trap there, so it is made outside the actor.
+    nonisolated static func mediaArtwork(_ image: NSImage) -> MPMediaItemArtwork {
+        MPMediaItemArtwork(boundsSize: image.size) { _ in image }
     }
 
     func setHandlers(play: @escaping () -> Bool, pause: @escaping () -> Bool, toggle: @escaping () -> Bool) {
