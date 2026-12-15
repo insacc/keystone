@@ -29,7 +29,8 @@ public final class SidebarContainerView: NSView {
 
         let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address,
                                                            accessories: shell.registry.urlBarAccessories,
-                                                           onToggleSidebar: { commands.perform("sidebar.toggle") }))
+                                                           onToggleSidebar: { commands.perform("sidebar.toggle") },
+                                                           onOpenLocation: { commands.perform("address.focus") }))
         // The header's first row sits in the title bar beside the window buttons.
         header.safeAreaRegions = []
         let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions))

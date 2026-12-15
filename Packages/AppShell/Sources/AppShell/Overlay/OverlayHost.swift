@@ -106,12 +106,14 @@ public final class OverlayHost {
 
     private func hide(_ id: String, notify: Bool) {
         guard let entry = entries.removeValue(forKey: id) else { return }
+        // Read before ordering out: only the overlay that had focus hands it back.
+        let wasKey = entry.panel.isKeyWindow
         window?.removeChildWindow(entry.panel)
         entry.panel.orderOut(nil)
         entry.panel.contentView = nil  // release the view so it can be re-parented
         if notify { entry.onDismiss?() }
         updateClickMonitor()
-        if entry.options.takesFocus { window?.makeKey() }
+        if wasKey { window?.makeKey() }
     }
 
     /// The screen frame an anchor resolves to (bottom-left origin), for tests and layout.
