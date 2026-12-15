@@ -135,6 +135,14 @@ final class SidebarActions {
                                             faviconURL: match?.faviconURL, placement: placement)
     }
 
+    /// Saves the favicon URL that open tabs report for each favorite's site, so the icon survives relaunches.
+    func rememberFavicons(_ icons: [FavoriteID: String], of favorites: [Favorite]) async {
+        for favorite in favorites {
+            guard let icon = icons[favorite.id], icon != favorite.faviconURL else { continue }
+            try? await store.updateFavorite(favorite.id, faviconURL: icon)
+        }
+    }
+
     /// Activates the active space's tab on the favorite's site, or opens one.
     func openFavorite(_ favorite: Favorite) async {
         guard let url = URL(string: favorite.url) else { return }
