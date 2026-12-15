@@ -32,6 +32,7 @@ struct FavoritesGrid: View {
     let model: FavoritesModel
     let tabs: TabManager
     let actions: SidebarActions
+    let menuRegistry: SidebarItemMenuRegistry
     @State private var isTargeted = false
 
     /// Arc's Favorites: short cards of a fixed height that share the row's width.
@@ -60,11 +61,7 @@ struct FavoritesGrid: View {
                         FavoriteTile(favorite: favorite, state: tileState(favorite),
                                      liveIcon: liveTabState(favorite)?.favicon)
                             .onTapGesture { Task { await actions.openFavorite(favorite) } }
-                            .contextMenu {
-                                Button("Remove from Favorites") {
-                                    Task { try? await tabs.store.removeFavorite(favorite.id) }
-                                }
-                            }
+                            .contextMenu { menu(for: favorite) }
                             .onDrop(of: [.url], isTargeted: nil) { providers in
                                 accept(providers, before: favorite.id)
                             }
@@ -79,6 +76,16 @@ struct FavoritesGrid: View {
             Task { await actions.rememberFavicons(icons, of: model.favorites) }
         }
         .accessibilityIdentifier("favorites")
+    }
+
+    private func menu(for favorite: Favorite) -> FavoriteMenu {
+        let loadedTab = actions.loadedTab(for: favorite)
+        return FavoriteMenu(favorite: favorite, loadedTab: loadedTab,
+                            isMuted: loadedTab.flatMap { tabs.tabStates[$0.id]?.isMuted } ?? false,
+                            canReplaceURL: actions.canReplaceURL(of: favorite),
+                            canResetURL: actions.canResetURL(of: favorite),
+                            contributedItems: loadedTab.map { menuRegistry.items(for: $0) } ?? [],
+                            actions: actions)
     }
 
     private func tileState(_ favorite: Favorite) -> FavoriteTile.State {
@@ -99,7 +106,7 @@ struct FavoritesGrid: View {
         var icons: [FavoriteID: String] = [:]
         for favorite in model.favorites {
             guard let icon = liveTabState(favorite)?.faviconURL,
-                  ["http", "https"].contains(icon.scheme?.lowercased() ?? "") else { continue }
+                  FavoriteMatching.isWebPage(icon) else { continue }
             icons[favorite.id] = icon.absoluteString
         }
         return icons
