@@ -26,6 +26,18 @@ final class SidebarEntry: NSObject {
     var isFolder: Bool { item?.kind == .folder }
     /// A split's tabs: shown inside its single row, not as children.
     var panes: [SidebarItem] = []
+
+    /// The folder's collapsed state as the user last set it (ahead of the store write).
+    var isCollapsed = false
+    /// Whether this item is open, or anything inside it is.
+    var containsOpenItem = false
+    /// A folder that is collapsed, or inside a collapsed one, but still shows its open tabs.
+    var showsOpenTabsOnly = false
+
+    /// The children that have rows. `children` always holds all of them.
+    var shownChildren: [SidebarEntry] {
+        showsOpenTabsOnly ? children.filter(\.containsOpenItem) : children
+    }
 }
 
 /// Folder state kept in the folder's payload.
@@ -50,6 +62,9 @@ final class SidebarRows {
 
     /// The (parent, id) shape, to tell structural changes from content-only ones.
     private(set) var shape: [Shape] = []
+    private var openItems: Set<SidebarItemID> = []
+    /// Folders showing open tabs only, each followed by its shown children.
+    private var openTabsOnlyRows: [SidebarItemID] = []
 
     struct Shape: Equatable {
         var id: SidebarItemID
@@ -57,14 +72,20 @@ final class SidebarRows {
         var section: SidebarItem.Section
     }
 
-    /// Rebuilds from `contents`. Returns whether the structure changed.
+    /// Rebuilds from `contents`. Returns whether the outline must reload: the structure
+    /// changed, or the open tabs shown in collapsed folders did.
     @discardableResult
-    func update(_ contents: SpaceContents) -> Bool {
+    func update(_ contents: SpaceContents, openItems: Set<SidebarItemID> = []) -> Bool {
         var used: [SidebarEntry.Key: SidebarEntry] = [:]
         var newShape: [Shape] = []
         func build(_ node: SpaceContents.Node) -> SidebarEntry {
             let key = SidebarEntry.Key.item(node.item.id)
             let entry = cache[key] ?? SidebarEntry(key: key)
+            // Only a stored change counts: updates that arrive before the store write
+            // must not undo the user's click.
+            if cache[key] == nil || entry.item?.payload != node.item.payload {
+                entry.isCollapsed = node.item.kind == .folder && FolderPayload.decode(node.item).collapsed
+            }
             entry.item = node.item
             used[key] = entry
             newShape.append(Shape(id: node.item.id, parent: node.item.parentID, section: node.item.section))
@@ -83,9 +104,50 @@ final class SidebarRows {
         cache = used
         pinnedCount = pinned.count
         roots = pinned + [divider, newTab] + today
-        let changed = newShape != shape
+        let hasNewShape = newShape != shape
         shape = newShape
-        return changed
+        self.openItems = openItems
+        let previousRows = openTabsOnlyRows
+        refreshOpenState()
+        return hasNewShape || openTabsOnlyRows != previousRows
+    }
+
+    private func refreshOpenState() {
+        openTabsOnlyRows = []
+        for entry in roots { refreshOpenState(entry, insideCollapsed: false) }
+    }
+
+    /// Returns whether `entry` is open or contains something open.
+    @discardableResult
+    private func refreshOpenState(_ entry: SidebarEntry, insideCollapsed: Bool) -> Bool {
+        let isFiltered = insideCollapsed || entry.isCollapsed
+        var containsOpenItem = entry.itemID.map(openItems.contains) ?? false
+        if entry.panes.contains(where: { openItems.contains($0.id) }) { containsOpenItem = true }
+        for child in entry.children where refreshOpenState(child, insideCollapsed: isFiltered) {
+            containsOpenItem = true
+        }
+        entry.containsOpenItem = containsOpenItem
+        entry.showsOpenTabsOnly = entry.isFolder && isFiltered && containsOpenItem
+        if entry.showsOpenTabsOnly {
+            openTabsOnlyRows += ([entry] + entry.shownChildren).compactMap(\.itemID)
+        }
+        return containsOpenItem
+    }
+
+    /// Sets a folder's collapsed state. Expanding also expands the collapsed folders
+    /// around it, or its contents would stay hidden. Returns the folders that changed.
+    func setCollapsed(_ entry: SidebarEntry, _ collapsed: Bool) -> [SidebarEntry] {
+        var changedFolders: [SidebarEntry] = []
+        var current: SidebarEntry? = entry
+        while let folder = current {
+            if folder.isCollapsed != collapsed {
+                folder.isCollapsed = collapsed
+                changedFolders.append(folder)
+            }
+            current = collapsed ? nil : parent(of: folder)
+        }
+        refreshOpenState()
+        return changedFolders
     }
 
     func entry(for id: SidebarItemID) -> SidebarEntry? { cache[.item(id)] }
@@ -170,7 +232,8 @@ enum DropResolver {
         if let parent {
             guard parent.isFolder, let folder = parent.item else { return nil }
             if let dragged, rows.isWithin(parent, dragged) { return nil }  // into itself
-            let siblings = parent.children.compactMap(\.itemID)
+            // Onto the folder: after everything in it. Between rows: `index` counts shown rows.
+            let siblings = (index < 0 ? parent.children : parent.shownChildren).compactMap(\.itemID)
             return DropDestination(section: folder.section, parent: folder.id,
                                    placement: placement(in: siblings, at: index < 0 ? siblings.count : index,
                                                         excluding: dragged?.itemID))
