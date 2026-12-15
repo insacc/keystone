@@ -34,7 +34,7 @@ public final class SidebarContainerView: NSView {
                                                            onSearch: { [weak self] in self?.openLocation() }))
         // The header's first row sits in the title bar beside the window buttons.
         header.safeAreaRegions = []
-        let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions))
+        let grid = Self.makeFavoritesGrid(favorites, shell: shell, actions: actions)
         let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
                                                               actions: actions, onNewTab: newTab))
         let top = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .top))
@@ -79,10 +79,17 @@ public final class SidebarContainerView: NSView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
+    private static func makeFavoritesGrid(_ model: FavoritesModel, shell: Shell,
+                                          actions: SidebarActions) -> NSHostingView<FavoritesGrid> {
+        NSHostingView(rootView: FavoritesGrid(model: model, tabs: shell.tabManager, actions: actions,
+                                              menuRegistry: shell.registry.sidebarItemMenu))
+    }
+
     /// Lays the tab list over its slot in the stack, but out to the sidebar's
     /// trailing edge, so the scroller sits in the gutter beside the rows.
     private func installTabList(_ scroll: SidebarScrollView, in slot: NSView) {
         addSubview(scroll)
+        outline.followScrolling(of: scroll)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: slot.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
