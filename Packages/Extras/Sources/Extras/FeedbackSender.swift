@@ -78,10 +78,11 @@ struct FeedbackSender: Sendable {
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
         request.setValue(destination.projectId, forHTTPHeaderField: "X-Project-Id")
+        // Orbit's enums are integers: kind feedback 1, bug 2; platform macOS 1.
         var body: [String: Any] = [
-            "kind": report.kind.label,
+            "kind": report.kind == .bug ? 2 : 1,
             "message": report.message,
-            "platform": "macos",
+            "platform": 1,
             "app_version": report.environment.appVersion,
             "metadata": [
                 "macos": report.environment.macOSVersion,
