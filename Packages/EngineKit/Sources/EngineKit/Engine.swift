@@ -42,6 +42,9 @@ public struct EngineConfig: Sendable, Equatable {
     public var useMockKeychain: Bool
     /// Run helpers inside Chromium's process sandbox.
     public var sandboxed: Bool
+    /// Unpacked Chrome extensions to load into every profile. Read once at start;
+    /// paths must not contain a comma (Chromium's list separator).
+    public var extensionPaths: [URL]
 
     public init(
         rootStorageURL: URL,
@@ -49,7 +52,8 @@ public struct EngineConfig: Sendable, Equatable {
         userAgentProduct: String? = nil,
         remoteDebuggingPort: Int? = nil,
         useMockKeychain: Bool = false,
-        sandboxed: Bool = true
+        sandboxed: Bool = true,
+        extensionPaths: [URL] = []
     ) {
         self.rootStorageURL = rootStorageURL
         self.logFileURL = logFileURL
@@ -57,6 +61,7 @@ public struct EngineConfig: Sendable, Equatable {
         self.remoteDebuggingPort = remoteDebuggingPort
         self.useMockKeychain = useMockKeychain
         self.sandboxed = sandboxed
+        self.extensionPaths = extensionPaths
     }
 }
 

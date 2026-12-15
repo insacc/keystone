@@ -79,6 +79,12 @@ final class SettingsWindowController: NSWindowController {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Shows the pane with this id; an unknown id changes nothing.
+    func select(pane id: String) {
+        guard let index = tabs.tabViewItems.firstIndex(where: { $0.identifier as? String == id }) else { return }
+        tabs.selectedTabViewItemIndex = index
+    }
 }
 
 /// One pane, top-left aligned with even margins.
