@@ -13,6 +13,7 @@ func permissionOrigin(of url: URL?) -> String? {
 }
 
 /// The icon at the left of the URL bar: a lock (or warning) that opens site controls.
+/// With no page open it is a slider icon that opens Settings.
 struct SiteControlsButton: View {
     let protection: ProtectionController
     let tabs: TabManager
@@ -22,20 +23,29 @@ struct SiteControlsButton: View {
     var body: some View {
         let url = tabs.activeTab?.state.url
         let secure = url?.scheme == "https"
-        Button { showing.toggle() } label: {
+        let label = url == nil ? "Settings" : "Site controls"
+        Button(action: activate) {
             Image(systemName: url == nil ? "slider.horizontal.3" : (secure ? "lock.fill" : "exclamationmark.triangle"))
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(secure || url == nil ? Color.secondary : Color.orange)
                 .frame(width: 22, height: 22)
         }
         .buttonStyle(.chrome)
-        .disabled(tabs.activeTab == nil)
-        .help("Site controls")
-        .accessibilityLabel("Site controls")
+        .help(label)
+        .accessibilityLabel(label)
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             if let tab = tabs.activeTab {
                 SiteControlsView(protection: protection, tab: tab, commands: commands)
             }
+        }
+    }
+
+    /// Site controls need a page; without one the button opens Settings.
+    private func activate() {
+        if tabs.activeTab?.state.url == nil {
+            commands.perform("app.settings")
+        } else {
+            showing.toggle()
         }
     }
 }
