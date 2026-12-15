@@ -89,3 +89,27 @@ import Testing
     button.isActive = false
     #expect(button.washOpacity == 0)
 }
+
+@Test func iconLinksAreFoundInPageHTML() throws {
+    let base = try #require(URL(string: "https://app.example.com/home/"))
+    let html = """
+    <html><head>
+    <link rel="mask-icon" href="/mask.svg" color="#000">
+    <LINK REL='apple-touch-icon' HREF='/touch.png'>
+    <link data-rel="icon" rel=stylesheet href="/style.css">
+    <link rel="icon" type="image/svg+xml" href="/icon.svg">
+    <link href="data:image/png;base64,AAAA" rel="icon">
+    <link rel="shortcut icon" href="static/fav.png?v=1&amp;s=2">
+    </head></html>
+    """
+    #expect(FaviconCache.iconURL(inHTML: html, base: base)?.absoluteString
+        == "https://app.example.com/home/static/fav.png?v=1&s=2")
+    let touchOnly = "<link rel=apple-touch-icon-precomposed href=//cdn.example.com/t.png><link rel=icon href=/i.svg>"
+    #expect(FaviconCache.iconURL(inHTML: touchOnly, base: base)?.absoluteString == "https://cdn.example.com/t.png")
+    #expect(FaviconCache.iconURL(inHTML: "<link rel=\"icon\" href=\"/i.svg\">", base: base)?.absoluteString
+        == "https://app.example.com/i.svg")
+    #expect(FaviconCache.iconURL(inHTML: "<link rel=\"mask-icon\" href=\"/m.svg\">", base: base) == nil)
+    #expect(FaviconCache.iconURL(inHTML: "<link rel=\"icon\" href=\"javascript:x\">", base: base) == nil)
+    #expect(FaviconCache.fallbackURL(forPage: "https://www.youtube.com/watch?v=1") == "https://www.youtube.com/favicon.ico")
+    #expect(FaviconCache.fallbackURL(forPage: "about:blank") == nil)
+}
