@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 
 /// Everything the sidebar does to tabs, folders and favorites, kept apart from
@@ -149,7 +150,110 @@ final class SidebarActions {
     }
 }
 
-/// Matches favorites to pages by site, to pick up favicons.
+// MARK: Favorite menu
+
+extension SidebarActions {
+    /// The active tab's state when it shows a web page.
+    /// Reads `tabStates`, which is observed; `activeTab.state` is not.
+    var currentPage: TabState? {
+        guard let id = tabs.activeItemID, let state = tabs.tabStates[id],
+              let url = state.url, FavoriteMatching.isWebPage(url) else { return nil }
+        return state
+    }
+
+    /// The favorite's own page when loaded, else a loaded sidebar tab on its site: the active one
+    /// first, then the first in the space. Never another favorite's page.
+    func loadedTab(for favorite: Favorite) -> SidebarItem? {
+        if let session = tabs.favoriteSessionID(for: favorite.id), let page = tabs.tabStates[session],
+           !page.isUnloaded, let item = tabs.item(session) { return item }
+        func isMatch(_ item: SidebarItem) -> Bool {
+            guard item.kind == .tab, !tabs.isFavoriteSession(item.id), let state = tabs.tabStates[item.id], !state.isUnloaded else { return false }
+            return FavoriteMatching.matches(favorite, url: state.url)
+        }
+        if let active = tabs.activeItemID.flatMap({ tabs.item($0) }), isMatch(active) { return active }
+        return tabs.contents.flattened.first(where: isMatch)
+    }
+
+    func canReplaceURL(of favorite: Favorite) -> Bool {
+        guard let url = currentPage?.url else { return false }
+        return !FavoriteMatching.isSamePage(favorite.url, url)
+    }
+
+    func canResetURL(of favorite: Favorite) -> Bool {
+        guard let item = loadedTab(for: favorite), let url = tabs.tabStates[item.id]?.url else { return false }
+        return !FavoriteMatching.isSamePage(favorite.url, url)
+    }
+
+    /// Points the favorite at the active tab's page. On the same site it keeps its
+    /// title and icon; on another site it takes the new page's.
+    func replaceURLWithCurrentPage(_ favorite: Favorite) async {
+        guard let page = currentPage, let url = page.url else { return }
+        let address = url.absoluteString
+        if FavoriteMatching.matches(favorite, url: url) {
+            await update(favorite, url: address)
+            return
+        }
+        // While loading, the title and icon may still be the previous page's.
+        let pageTitle = page.isLoading ? "" : page.title
+        let pageIcon = page.isLoading ? nil : page.faviconURL.flatMap { icon in
+            FavoriteMatching.isWebPage(icon) ? icon.absoluteString : nil
+        }
+        await update(favorite, url: address, title: pageTitle.isEmpty ? url.host() ?? address : pageTitle,
+                     faviconURL: pageIcon ?? FaviconCache.fallbackURL(forPage: address))
+    }
+
+    /// Saves a typed address. Anything that is not a web address is ignored. The title stays;
+    /// on another site the icon falls back to that site's, so the old one doesn't remain.
+    func editURL(of favorite: Favorite, to input: String) async {
+        // An empty search template turns input that is not an address into nil instead of a search.
+        guard let url = AddressInput.url(for: input, searchTemplate: ""), FavoriteMatching.isWebPage(url),
+              url.host() != nil, url.absoluteString != favorite.url else { return }
+        let address = url.absoluteString
+        let isSameSite = FavoriteMatching.matches(favorite, url: url)
+        await update(favorite, url: address, faviconURL: isSameSite ? nil : FaviconCache.fallbackURL(forPage: address))
+    }
+
+    func resetToFavoriteURL(_ favorite: Favorite) async {
+        guard let item = loadedTab(for: favorite), let url = URL(string: favorite.url) else { return }
+        tabs.liveTab(for: item.id)?.load(url)
+        await tabs.activate(item.id)
+    }
+
+    func renameFavorite(_ favorite: Favorite, to title: String) async {
+        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmedTitle.isEmpty, trimmedTitle != favorite.title else { return }
+        await update(favorite, title: trimmedTitle)
+    }
+
+    func duplicateFavorite(_ favorite: Favorite) async {
+        guard let url = URL(string: favorite.url) else { return }
+        await tabs.openTab(url)
+    }
+
+    func copyURL(of favorite: Favorite) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(favorite.url, forType: .string)
+    }
+
+    func removeFavorite(_ favorite: Favorite) async {
+        do {
+            try await store.removeFavorite(favorite.id)
+        } catch {
+            NSLog("Sidebar: removing favorite failed: \(error)")
+        }
+    }
+
+    /// Nil leaves a field as it is. A favorite removed in the meantime is only logged.
+    private func update(_ favorite: Favorite, url: String? = nil, title: String? = nil, faviconURL: String? = nil) async {
+        do {
+            try await store.updateFavorite(favorite.id, url: url, title: title, faviconURL: faviconURL)
+        } catch {
+            NSLog("Sidebar: updating favorite failed: \(error)")
+        }
+    }
+}
+
+/// Matches favorites to pages by site, for favicons and for the menu when a favorite's own page is closed.
 enum FavoriteMatching {
     static func host(_ string: String?) -> String? {
         guard let string, let host = URL(string: string)?.host()?.lowercased() else { return nil }
@@ -159,5 +263,16 @@ enum FavoriteMatching {
     static func matches(_ favorite: Favorite, url: URL?) -> Bool {
         guard let host = host(favorite.url) else { return false }
         return host == Self.host(url?.absoluteString)
+    }
+    static func isWebPage(_ url: URL) -> Bool {
+        ["http", "https"].contains(url.scheme?.lowercased() ?? "")
+    }
+
+    /// Same address, ignoring one trailing slash (imports may save `https://a.test`).
+    static func isSamePage(_ saved: String, _ url: URL) -> Bool {
+        func trimmed(_ address: String) -> String {
+            address.hasSuffix("/") ? String(address.dropLast()) : address
+        }
+        return trimmed(saved) == trimmed(url.absoluteString)
     }
 }

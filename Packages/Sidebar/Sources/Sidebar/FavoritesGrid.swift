@@ -32,6 +32,7 @@ struct FavoritesGrid: View {
     let model: FavoritesModel
     let tabs: TabManager
     let actions: SidebarActions
+    var menuRegistry = SidebarItemMenuRegistry()
     @State private var isTargeted = false
 
     /// Arc's Favorites: short cards of a fixed height that share the row's width.
@@ -60,11 +61,7 @@ struct FavoritesGrid: View {
                         FavoriteTile(favorite: favorite, state: tileState(favorite),
                                      liveIcon: liveTabState(favorite)?.favicon)
                             .onTapGesture { Task { await actions.openFavorite(favorite) } }
-                            .contextMenu {
-                                Button("Remove from Favorites") {
-                                    Task { try? await tabs.store.removeFavorite(favorite.id) }
-                                }
-                            }
+                            .contextMenu { menu(for: favorite) }
                             .onDrop(of: [.url], isTargeted: nil) { providers in
                                 accept(providers, before: favorite.id)
                             }
@@ -89,6 +86,18 @@ struct FavoritesGrid: View {
         return page.isUnloaded ? .idle : .loaded
     }
 
+    private func menu(for favorite: Favorite) -> FavoriteMenu {
+        let loadedTab = actions.loadedTab(for: favorite)
+        // Split View moves stored sidebar items; a favorite's own page is not one.
+        let sidebarTab = loadedTab.flatMap { tabs.isFavoriteSession($0.id) ? nil : $0 }
+        return FavoriteMenu(favorite: favorite, loadedTab: loadedTab,
+                            isMuted: loadedTab.flatMap { tabs.tabStates[$0.id]?.isMuted } ?? false,
+                            canReplaceURL: actions.canReplaceURL(of: favorite),
+                            canResetURL: actions.canResetURL(of: favorite),
+                            contributedItems: sidebarTab.map { menuRegistry.items(for: $0) } ?? [],
+                            actions: actions)
+    }
+
     /// The favicon of a tab showing this favorite's site: the active tab first, else any tab.
     private func liveTabState(_ favorite: Favorite) -> TabState? {
         if let active = tabs.activeTab?.state, FavoriteMatching.matches(favorite, url: active.url),
@@ -101,7 +110,7 @@ struct FavoritesGrid: View {
         var icons: [FavoriteID: String] = [:]
         for favorite in model.favorites {
             guard let icon = liveTabState(favorite)?.faviconURL,
-                  ["http", "https"].contains(icon.scheme?.lowercased() ?? "") else { continue }
+                  FavoriteMatching.isWebPage(icon) else { continue }
             icons[favorite.id] = icon.absoluteString
         }
         return icons
