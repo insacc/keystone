@@ -1,4 +1,4 @@
-.PHONY: project native cef check build run package demo engine-test spike spike-selftest clean
+.PHONY: project native cef check build run package release demo engine-test spike spike-selftest clean
 
 DERIVED_DATA := build/DerivedData
 APP := $(DERIVED_DATA)/Build/Products/Debug/Keystone.app
@@ -31,6 +31,10 @@ run: build
 ## A DMG for other Macs: Release, Developer ID signed, notarized (scripts/package.sh).
 package:
 	scripts/package.sh
+
+## Publish an update: package, sign for Sparkle, release on GitHub (scripts/release.sh).
+release:
+	scripts/release.sh
 
 ## EngineKitDemo: one window, one real tab, every engine event logged (URL optional: make demo URL=...).
 demo: project

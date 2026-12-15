@@ -8,6 +8,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let engine: any Engine
     let dataDirectory: URL
     private(set) var shell: Shell?
+    /// Sparkle auto-update (Release builds only).
+    private var updates: Updates?
     private var terminationSource: (any DispatchSourceSignal)?
     private var pendingLinks: [ExternalLink] = []
 
@@ -36,6 +38,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                           engineStorageRoot: dataDirectory.appendingPathComponent("Engine"))
         self.shell = shell
         installFeatures(into: shell.registry)
+        updates = Updates.start(in: shell.registry)
         shell.rebuildMenu()
         installTerminationHandler()
         shell.openExternal(pendingLinks)  // held by the shell until its window is up
