@@ -57,6 +57,29 @@ import Testing
     #expect(field.stringValue == "https://news.ycombinator.com/item?id=1")
 }
 
+/// A click the command bar handles must not also put the field into edit mode.
+@MainActor
+@Test func clickingTheURLFieldOpensTheLocationCommand() throws {
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled],
+                          backing: .buffered, defer: false)
+    let field = URLField()
+    window.contentView?.addSubview(field)
+    field.currentURL = URL(string: "https://news.ycombinator.com/item?id=1")
+    var opened = 0
+    field.onOpenLocation = {
+        opened += 1
+        return true
+    }
+    let click = try #require(NSEvent.mouseEvent(with: .leftMouseDown, location: .zero, modifierFlags: [], timestamp: 0,
+                                                windowNumber: window.windowNumber, context: nil, eventNumber: 0,
+                                                clickCount: 1, pressure: 1))
+    field.mouseDown(with: click)
+    #expect(opened == 1)
+    #expect(!field.isEditing)
+    #expect(!field.acceptsFirstResponder)
+    #expect(field.stringValue == "news.ycombinator.com")
+}
+
 /// Without the hidden disclosure triangle's gutter, top-level cells start at the row's
 /// edge and children one indentation step in.
 @MainActor

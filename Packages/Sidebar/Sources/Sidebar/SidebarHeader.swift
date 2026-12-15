@@ -9,6 +9,7 @@ struct SidebarHeader: View {
     let address: AddressBarModel
     var accessories = URLBarAccessoryRegistry()
     var onToggleSidebar: () -> Void = {}
+    var onOpenLocation: () -> Bool = { false }
 
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
@@ -38,7 +39,7 @@ struct SidebarHeader: View {
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.secondary)
                 ForEach(accessories.accessories(in: .leading)) { $0.makeView() }
-                URLBar(tabs: tabs, address: address)
+                URLBar(tabs: tabs, address: address, onOpenLocation: onOpenLocation)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
             .padding(.horizontal, 8)
@@ -55,14 +56,16 @@ struct SidebarHeader: View {
     }
 }
 
-/// Rounded field showing the domain; clicking shows the full URL selected; Enter navigates.
+/// Rounded field showing the domain; clicking opens the command bar, or edits the full URL in place without one.
 struct URLBar: NSViewRepresentable {
     let tabs: TabManager
     let address: AddressBarModel
+    var onOpenLocation: () -> Bool = { false }
 
     func makeNSView(context: Context) -> URLField {
         let field = URLField()
         field.onSubmit = { text, newTab in Task { await tabs.navigate(text, newTab: newTab) } }
+        field.onOpenLocation = onOpenLocation
         return field
     }
 
@@ -81,6 +84,9 @@ struct URLBar: NSViewRepresentable {
 @MainActor
 final class URLField: NSTextField, NSTextFieldDelegate {
     var onSubmit: ((String, Bool) -> Void)?
+    /// A click opens the command bar, which lists history and web matches.
+    /// Returns false when nothing handled it; the field then edits in place.
+    var onOpenLocation: (() -> Bool)?
     weak var address: AddressBarModel?
     var handledFocusRequest = 0
     var isLoading = false
@@ -130,6 +136,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
     override var acceptsFirstResponder: Bool { focusRequested }
 
     override func mouseDown(with event: NSEvent) {
+        if onOpenLocation?() == true { return }
         focusRequested = true
         super.mouseDown(with: event)
     }
