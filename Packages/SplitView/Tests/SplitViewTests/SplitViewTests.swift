@@ -1,5 +1,5 @@
 import AppKit
-import AppShell
+@testable import AppShell
 import BrowserCore
 import EngineKit
 import Foundation
@@ -14,10 +14,10 @@ private struct Harness {
     let components: SplitViewComponents
     var controller: SplitController { components.controller }
 
-    init(store: BrowserStore? = nil) async throws {
+    init(store: BrowserStore? = nil, overlays: OverlayHost? = nil) async throws {
         self.store = try store ?? BrowserStore.inMemory()
         tabs = TabManager(store: self.store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-split"))
-        components = SplitViewComponents(tabs: tabs, overlays: nil)
+        components = SplitViewComponents(tabs: tabs, overlays: overlays)
         components.install(in: registry)
         await tabs.start()
     }
@@ -153,5 +153,114 @@ private struct Harness {
     let panes = harness.controller.panes(of: splitID)
     #expect(panes.map(\.id) == [left, right])
     #expect(panes.allSatisfy { $0.section == .pinned })
+    harness.tabs.stop()
+}
+
+/// A drag of `item` at a point of the drop zones (window coordinates).
+@MainActor
+private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
+    let draggingPasteboard = NSPasteboard.withUniqueName()
+    let draggingLocation: NSPoint
+    var draggingDestinationWindow: NSWindow? { nil }
+    var draggingSourceOperationMask: NSDragOperation { [.move, .copy] }
+    var draggedImageLocation: NSPoint { draggingLocation }
+    var draggedImage: NSImage? { nil }
+    var draggingSource: Any? { nil }
+    var draggingSequenceNumber: Int { 1 }
+    var draggingFormation = NSDraggingFormation.default
+    var animatesToDestination = false
+    var numberOfValidItemsForDrop = 1
+    var springLoadingHighlight: NSSpringLoadingHighlight { .none }
+
+    init(_ item: SidebarItemID, at location: NSPoint) {
+        draggingLocation = location
+        super.init()
+        draggingPasteboard.setString(item.rawValue, forType: SidebarDrag.pasteboardType)
+    }
+
+    func slideDraggedImage(to screenPoint: NSPoint) {}
+    func resetSpringLoading() {}
+    func enumerateDraggingItems(options: NSDraggingItemEnumerationOptions, for view: NSView?,
+                                classes: [AnyClass], searchOptions: [NSPasteboard.ReadingOptionKey: Any],
+                                using block: (NSDraggingItem, Int, UnsafeMutablePointer<ObjCBool>) -> Void) {}
+}
+
+/// macOS passes drags through clear window areas, so every pixel needs some fill.
+@MainActor
+@Test func dropZonesAreNeverFullyTransparent() throws {
+    let zones = DropZoneView(frame: NSRect(x: 0, y: 0, width: 400, height: 300))
+    for accepts in [true, false] {
+        zones.acceptsDrops = accepts
+        let bitmap = try #require(zones.bitmapImageRepForCachingDisplay(in: zones.bounds))
+        zones.cacheDisplay(in: zones.bounds, to: bitmap)
+        let points = [
+            (0, 0),
+            (bitmap.pixelsWide / 2, bitmap.pixelsHigh / 2),
+            (bitmap.pixelsWide - 1, bitmap.pixelsHigh - 1),
+        ]
+        for (x, y) in points {
+            let color = try #require(bitmap.colorAt(x: x, y: y))
+            #expect(color.alphaComponent > 0, "accepts \(accepts) at \(x),\(y)")
+        }
+    }
+}
+
+@MainActor
+@Test func dropZonesAcceptEdgesAndRefuseWhenTold() {
+    let zones = DropZoneView(frame: NSRect(x: 0, y: 0, width: 1000, height: 800))
+    let item = SidebarItemID("dragged")
+    var drops: [SplitEdge] = []
+    zones.onDrop = { _, edge in drops.append(edge) }
+    let right = FakeDrag(item, at: NSPoint(x: 950, y: 500))
+    let center = FakeDrag(item, at: NSPoint(x: 500, y: 500))
+
+    #expect(zones.draggingEntered(right) == .move)
+    #expect(zones.hovered == .right)
+    #expect(zones.performDragOperation(right))
+    #expect(zones.hovered == nil)
+    #expect(zones.draggingUpdated(center) == [])
+    #expect(!zones.performDragOperation(center))
+    #expect(drops == [.right])
+
+    zones.acceptsDrops = false
+    #expect(zones.draggingEntered(right) == [])
+    #expect(!zones.performDragOperation(right))
+    #expect(drops == [.right])
+}
+
+/// The overlay covers the page for every tab drag; it only takes drops that can split.
+@MainActor
+@Test func dragsShowDropZonesOverThePage() async throws {
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1000, height: 800), styleMask: [.borderless],
+                          backing: .buffered, defer: false)
+    window.isReleasedWhenClosed = false
+    let overlays = OverlayHost()
+    overlays.attach(to: window) { NSRect(x: 0, y: 0, width: 1000, height: 800) }
+    let harness = try await Harness(overlays: overlays)
+    let dragged = try await harness.open("dragged.example")
+    let active = try await harness.open("active.example")
+    harness.tabs.activeTab?.view.frame = NSRect(x: 0, y: 0, width: 1000, height: 800)
+    let overlayID = SplitViewComponents.dropOverlayID
+
+    NotificationCenter.default.post(name: SidebarDrag.began, object: dragged.rawValue)
+    let panel = try #require(overlays.panel(overlayID))
+    #expect(!panel.ignoresMouseEvents)
+    #expect((panel.contentView as? DropZoneView)?.acceptsDrops == true)
+    NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
+    #expect(!overlays.isShowing(overlayID), "no tint remains")
+
+    // The active tab cannot split itself, but its own page must not take the drop.
+    NotificationCenter.default.post(name: SidebarDrag.began, object: active.rawValue)
+    #expect((overlays.panel(overlayID)?.contentView as? DropZoneView)?.acceptsDrops == false)
+    NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
+
+    // Dropping on the right edge splits the page and removes the overlay.
+    NotificationCenter.default.post(name: SidebarDrag.began, object: dragged.rawValue)
+    let zones = try #require(overlays.panel(overlayID)?.contentView as? DropZoneView)
+    #expect(zones.performDragOperation(FakeDrag(dragged, at: NSPoint(x: 950, y: 500))))
+    #expect(!overlays.isShowing(overlayID))
+    await harness.waitFor { harness.tabs.activeItemID == dragged }
+    let split = try #require(harness.splits().first)
+    #expect(harness.controller.panes(of: split.id).map(\.id) == [active, dragged])
     harness.tabs.stop()
 }
