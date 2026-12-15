@@ -61,9 +61,29 @@ final class SplitViewComponents {
                                                guard let split = self?.activeSplit else { return }
                                                Task { await controller.toggleOrientation(split.id) }
                                            }))
+        registerCloseCommand(in: registry)
         registry.sidebarItemMenu.register("split-view") { [weak self] item in self?.menuItems(for: item) ?? [] }
         watchDrags()
         watchClicks()
+    }
+
+    /// Replaces AppShell's ⌘W: in a split it closes the focused pane and keeps the rest.
+    private func registerCloseCommand(in registry: FeatureRegistry) {
+        let controller = controller
+        let tabs = tabs
+        registry.commands.register(Command(id: "tab.close", title: "Close Tab", shortcut: KeyboardShortcut("w"),
+                                           menu: .file, menuGroup: 1,
+                                           isEnabled: { tabs.activeItemID != nil },
+                                           action: { [weak self] in
+                                               let pane = self?.activeSplit == nil ? nil : tabs.activeItemID
+                                               Task {
+                                                   if let pane {
+                                                       await controller.closePane(pane)
+                                                   } else {
+                                                       await tabs.closeActive()
+                                                   }
+                                               }
+                                           }))
     }
 
     var activeSplit: SidebarItem? { tabs.activeItemID.flatMap(controller.split(containing:)) }
@@ -161,13 +181,25 @@ final class SplitViewComponents {
               tabs.item(dragging)?.kind == .tab else { return }
         let size = (activeSplit.flatMap { containers[$0.id] } ?? tabs.activeTab?.view)?.bounds.size ?? .zero
         guard size.width > 0, size.height > 0 else { return }
-        let isFull = activeSplit.map { controller.panes(of: $0.id).count >= SplitLayout.maxPanes } ?? false
+        let paneCount = activeSplit.map { controller.panes(of: $0.id).count } ?? 1
+        let isActiveTab = dragging == active
         let zones = DropZoneView(frame: NSRect(origin: .zero, size: size))
-        zones.acceptsDrops = dragging != active && !isFull
+        // The tab on screen splits with the most recent other one; a split takes up to four.
+        zones.acceptsDrops = isActiveTab
+            ? activeSplit == nil && controller.mostRecentTab(besides: active) != nil
+            : paneCount < SplitLayout.maxPanes
+        zones.axis = activeSplit.map { controller.layout(of: $0).orientation }
+        zones.share = 1 / CGFloat(paneCount + 1)
         let controller = controller
         zones.onDrop = { [weak overlays] id, edge in
             overlays?.hide(Self.dropOverlayID)
-            Task { await controller.drop(id, on: active, edge: edge) }
+            Task {
+                if isActiveTab {
+                    await controller.dropActive(id, edge: edge)
+                } else {
+                    await controller.drop(id, on: active, edge: edge)
+                }
+            }
         }
         overlays.showView(Self.dropOverlayID, view: zones, at: .page(CGRect(origin: .zero, size: size)),
                           options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: 10,
