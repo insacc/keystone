@@ -8,7 +8,7 @@ final class TabEventHandler: EngineTabDelegate {
 
     func tab(_ tab: any EngineTab, wantsNewTab url: URL, disposition: NewTabDisposition, userGesture: Bool) {
         guard let manager else { return }
-        Task { await manager.openRequested(url, from: tab, disposition: disposition) }
+        Task { await manager.openRequested(url, from: tab, disposition: disposition, userGesture: userGesture) }
     }
 
     func tab(_ tab: any EngineTab, shouldNavigate request: NavigationRequest) -> NavigationDecision {
