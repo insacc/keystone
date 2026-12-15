@@ -112,8 +112,34 @@ private struct Harness {
     #expect(harness.tabs.activeItemID == copy)
 
     await harness.actions.openFavorite(favorite)
-    #expect(harness.tabs.activeItemID == id, "favorite activates the tab already on that site")
+    #expect(harness.tabs.activeItemID == harness.tabs.favoriteSessionID(for: favorite.id), "favorite shows its own page")
+    #expect(try await harness.contents().today.map(\.item.id) == [id, copy], "the tab list stays as it is")
     harness.tabs.stop()
+}
+
+@MainActor
+@Test func favoriteTilesFollowTheirPage() async throws {
+    let harness = try await Harness()
+    let tabs = harness.tabs
+    let favorite = try #require(await harness.actions.addFavorite(url: URL(string: "https://mail.test/")!))
+    let grid = FavoritesGrid(model: FavoritesModel(), tabs: tabs, actions: harness.actions)
+    #expect(grid.tileState(favorite) == .idle)
+
+    await harness.actions.openFavorite(favorite)
+    #expect(grid.tileState(favorite) == .active)
+    _ = await harness.open("other.test")
+    #expect(grid.tileState(favorite) == .loaded)
+
+    // The page calls window.close() while on screen: no highlight and no dot.
+    await harness.actions.openFavorite(favorite)
+    let session = try #require(tabs.favoriteSessionID(for: favorite.id))
+    try #require(tabs.liveTab(for: session)).close()
+    #expect(tabs.activeItemID == session)
+    #expect(grid.tileState(favorite) == .idle)
+
+    await harness.actions.openFavorite(favorite)
+    #expect(grid.tileState(favorite) == .active)
+    tabs.stop()
 }
 
 @MainActor

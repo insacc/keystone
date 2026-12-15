@@ -81,10 +81,12 @@ struct FavoritesGrid: View {
         .accessibilityIdentifier("favorites")
     }
 
-    private func tileState(_ favorite: Favorite) -> FavoriteTile.State {
-        if FavoriteMatching.matches(favorite, url: tabs.activeTab?.state.url) { return .active }
-        let loaded = tabs.tabStates.values.contains { !$0.isUnloaded && FavoriteMatching.matches(favorite, url: $0.url) }
-        return loaded ? .loaded : .idle
+    /// Idle without a live page, even when selected: a page can close itself (`window.close()`).
+    func tileState(_ favorite: Favorite) -> FavoriteTile.State {
+        guard let session = tabs.favoriteSessionID(for: favorite.id),
+              let page = tabs.tabStates[session] else { return .idle }
+        if tabs.activeItemID == session { return .active }
+        return page.isUnloaded ? .idle : .loaded
     }
 
     /// The favicon of a tab showing this favorite's site: the active tab first, else any tab.

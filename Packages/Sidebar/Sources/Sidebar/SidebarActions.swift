@@ -143,27 +143,17 @@ final class SidebarActions {
         }
     }
 
-    /// Activates the active space's tab on the favorite's site, or opens one.
+    /// Shows the favorite's own page; the tab list stays as it is.
     func openFavorite(_ favorite: Favorite) async {
-        guard let url = URL(string: favorite.url) else { return }
-        if let match = FavoriteMatching.tab(for: favorite, in: tabs.contents.flattened) {
-            await tabs.activate(match.id)
-        } else {
-            await tabs.openTab(url)
-        }
+        await tabs.openFavorite(favorite)
     }
 }
 
-/// Links favorites to tabs by site (favorites do not own engine tabs yet).
+/// Matches favorites to pages by site, to pick up favicons.
 enum FavoriteMatching {
     static func host(_ string: String?) -> String? {
         guard let string, let host = URL(string: string)?.host()?.lowercased() else { return nil }
         return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
-    }
-
-    static func tab(for favorite: Favorite, in items: [SidebarItem]) -> SidebarItem? {
-        guard let host = host(favorite.url) else { return nil }
-        return items.first { $0.kind == .tab && host == Self.host($0.currentURL ?? $0.pinnedURL) }
     }
 
     static func matches(_ favorite: Favorite, url: URL?) -> Bool {
