@@ -45,6 +45,13 @@ sign "$FW"
 for helper in "$APP"/Contents/Frameworks/*Helper*.app; do
   sign --entitlements App/Release/Helper.entitlements "$helper"
 done
+# Sparkle (auto-update): its XPC services, installer tool and UI app, then the framework.
+SPARKLE="$APP/Contents/Frameworks/Sparkle.framework"
+sign "$SPARKLE/Versions/B/XPCServices/Installer.xpc"
+sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloader.xpc"
+sign "$SPARKLE/Versions/B/Autoupdate"
+sign "$SPARKLE/Versions/B/Updater.app"
+sign "$SPARKLE"
 sign --entitlements App/Release/Keystone.entitlements "$APP"
 codesign --verify --deep --strict "$APP"
 
@@ -81,4 +88,5 @@ if [[ "$NOTARIZE" == 1 ]]; then
   xcrun stapler staple -q "$DMG"
   spctl --assess --type open --context context:primary-signature "$DMG"
 fi
+echo "$DMG" > dist/latest
 echo "==> $DMG"
