@@ -29,6 +29,12 @@ The sidebar, top to bottom:
      - Close Tab: only when the favorite's tab is loaded. The favorite stays.
    - "The favorite's tab" is the active tab if it is on the favorite's site, otherwise the first loaded one in the space.
 4. **Pinned**: tabs and nested folders that collapse. A folder's collapsed state is stored in its payload as `{"collapsed": true}`.
+   - A collapsed folder keeps its open tabs visible, indented under it. Clicking the folder again shows everything.
+   - Left and Right arrow and VoiceOver's collapse and expand do the same as clicks. Such a folder counts as collapsed for them (`SidebarOutlineView.isItemExpanded`), though the outline item is natively expanded. Option-Right also expands the folders inside.
+   - "Open" means the active item, or any tab opened since launch and not closed, including ones unloaded while idle. A split is open when any of its panes is.
+   - With an open tab in a nested folder, the folders around it stay visible too. Clicking the inner one expands it and every collapsed folder around it.
+   - A collapsed folder with nothing open shows only its own row.
+   - The code is in `SidebarOutline+Folders.swift`; `SidebarEntry.shownChildren` decides which rows exist.
 5. **Divider**: shows "Clear" on hover, which archives every Today tab.
 6. **Today**: a "+ New Tab" row, then unpinned tabs, newest first.
 7. **Bottom bar**:
@@ -65,7 +71,7 @@ Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 1
 ## How to test
 
 ```sh
-cd Packages/Sidebar && swift test   # 32 tests
+cd Packages/Sidebar && swift test   # 48 tests
 scripts/check.sh
 ```
 
@@ -80,7 +86,7 @@ The tests cover:
 - rename, duplicate, Clear;
 - reset to the pinned URL;
 - mute, and move to another space;
-- folder collapse state;
+- folder collapse state, and which rows a collapsed folder keeps (nested folders, splits, drops, clicks, arrow keys, accessibility);
 - everything surviving a restart (on-disk database);
 - the container filling the outline from TabManager.
 
@@ -88,6 +94,8 @@ Manual checks:
 - Build nested folders.
 - Drag tabs between Pinned, Today, folders and Favorites, and confirm the drag feels smooth.
 - Right-click a favorite with its tab closed, open on the saved page, and open on another page, and check which entries are shown and enabled.
+- Collapse a folder with one of its tabs open: that tab stays visible. Open another of its tabs from the command bar, then close both.
+- Do the same with the arrow keys: select the folder's row, press Left, then Right.
 - Rename with a double-click, then quit and relaunch: everything is kept.
 - ⌘S hides the sidebar; moving the pointer to the left edge reveals it, and it hides again when the pointer leaves.
 
@@ -104,7 +112,7 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
   - Open in Split View for a favorite whose tab is closed: Split View's entry needs an existing tab.
 - Favorites cannot be reordered by dragging yet; insert-before on drop works.
 - Moving a tab to another space keeps its engine tab in the old profile until it is reloaded (Phase 7 wires spaces).
-- Rows animate on drop. A reload caused by changes from elsewhere (another window, sync) does not animate.
+- Rows animate on drop. A reload caused by changes from elsewhere (another window, sync) does not animate. Neither do moves into or out of a folder showing only its open tabs, nor folder clicks that change several folders.
 
 ## Requests filed
 
