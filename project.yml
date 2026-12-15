@@ -71,6 +71,9 @@ targets:
         ENABLE_HARDENED_RUNTIME: NO
         # Info.plist's SUFeedURL. Empty in Debug, so development builds never update themselves.
         KEYSTONE_UPDATE_FEED: ""
+        # Info.plist's KSFeedbackDSN: the Sentry DSN the feedback form sends to (a
+        # submit-only public address). Empty opens a prefilled GitHub issue instead.
+        KEYSTONE_FEEDBACK_DSN: ""
       configs:
         Release:
           KEYSTONE_UPDATE_FEED: https://github.com/insacc/keystone-releases/releases/latest/download/appcast.xml

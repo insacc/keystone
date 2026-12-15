@@ -17,6 +17,10 @@ cd "$(dirname "$0")/.."
 REPO=${RELEASES_REPO:-insacc/keystone-releases}
 SPARKLE_BIN=build/ReleaseData/SourcePackages/artifacts/sparkle/Sparkle/bin
 
+# Without it, "Report a Bug" falls back to a GitHub page that needs an account.
+grep -qE '^ +KEYSTONE_FEEDBACK_DSN: "?https://' project.yml \
+  || { echo "error: set KEYSTONE_FEEDBACK_DSN for Release in project.yml" >&2; exit 1; }
+
 [[ "${SKIP_PACKAGE:-0}" == 1 ]] || scripts/package.sh
 DMG=$(cat dist/latest)
 [[ -f "$DMG" ]] || { echo "error: no DMG at $DMG" >&2; exit 1; }
