@@ -90,6 +90,16 @@ import Testing
     #expect(button.washOpacity == 0)
 }
 
+/// Scrolled out from under the pointer, a button gets no exit event: rebuilding its area clears the hover.
+@MainActor
+@Test func rebuiltTrackingAreaClearsAStaleHover() {
+    let button = ChromeButton(symbol: "xmark", label: "Close")
+    button.setHovered(true)
+    button.updateTrackingAreas()
+    #expect(!button.isHovered)
+    #expect(button.washOpacity == 0)
+}
+
 @Test func iconLinksAreFoundInPageHTML() throws {
     let base = try #require(URL(string: "https://app.example.com/home/"))
     let html = """
