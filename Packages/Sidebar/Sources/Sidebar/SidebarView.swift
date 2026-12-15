@@ -89,6 +89,7 @@ public final class SidebarContainerView: NSView {
     /// trailing edge, so the scroller sits in the gutter beside the rows.
     private func installTabList(_ scroll: SidebarScrollView, in slot: NSView) {
         addSubview(scroll)
+        outline.followScrolling(of: scroll)
         NSLayoutConstraint.activate([
             scroll.topAnchor.constraint(equalTo: slot.topAnchor),
             scroll.bottomAnchor.constraint(equalTo: slot.bottomAnchor),
