@@ -143,6 +143,8 @@ private struct FavoriteHarness {
         await harness.waitUntil { harness.actions.loadedTab(for: favorite) != nil }
         await harness.actions.close(try #require(harness.actions.loadedTab(for: favorite)))
     }
+    // Closing settles asynchronously; under load the last close can land after `close` returns.
+    await harness.waitUntil { harness.actions.loadedTab(for: favorite) == nil }
     #expect(harness.actions.loadedTab(for: favorite) == nil)
     #expect(try await harness.store.favorites().map(\.id) == [favorite.id])
     harness.tabs.stop()
