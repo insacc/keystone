@@ -59,16 +59,20 @@ private func report(email: String = "", screenshot: Data? = nil) -> FeedbackRepo
     let data = try #require(request.httpBody)
     let body = try #require(try JSONSerialization.jsonObject(with: data) as? [String: Any])
     #expect(Set(body.keys) == ["kind", "message", "email", "platform", "app_version", "metadata"])
-    #expect(body["kind"] as? String == "bug")
+    #expect(body["kind"] as? Int == 2)  // Orbit's FeedbackKind.bug
     #expect(body["message"] as? String == "It broke\nbadly")
     #expect(body["email"] as? String == "a@b.co")
-    #expect(body["platform"] as? String == "macos")
+    #expect(body["platform"] as? Int == 1)  // Orbit's Platform.macos
     #expect(body["app_version"] as? String == "1.2 (34)")
     #expect(body["metadata"] as? [String: String] == ["macos": "15.2.0", "arch": "Apple silicon"])
 
     let anonymous = try #require(try JSONSerialization.jsonObject(with: try sender.request(for: report()).httpBody!)
         as? [String: Any])
     #expect(anonymous["email"] == nil)
+    var idea = report()
+    idea.kind = .feedback
+    let ideaBody = try JSONSerialization.jsonObject(with: try sender.request(for: idea).httpBody!) as? [String: Any]
+    #expect(ideaBody?["kind"] as? Int == 1)
 }
 
 @Test func feedbackSendReportsWhatWentWrong() async throws {

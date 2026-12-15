@@ -78,6 +78,7 @@ targets:
       configs:
         Release:
           KEYSTONE_UPDATE_FEED: https://github.com/insacc/keystone-releases/releases/latest/download/appcast.xml
+          KEYSTONE_FEEDBACK_PROJECT: app_512b09e99786ea56b15aeb2287bebe61
     dependencies:
       - package: Sparkle
       - package: AppShell
