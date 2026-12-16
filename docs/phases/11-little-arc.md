@@ -37,6 +37,8 @@ rules with a lower order.
 - ⌘W, also handled by the window itself, closes the Little Arc window and
   leaves the main window's tabs alone.
 - ⌥⌘N opens an empty Little Arc with its address field focused.
+  - Until a page is loaded, "Open in <Space>" and ⌘O do nothing and the
+    window stays open.
   - New Folder moved to ⌥⇧⌘N (Phase 5 commit).
   - The address field stands in for the command bar inside Little Arc,
     because the command bar belongs to the main window and lives in

@@ -111,6 +111,41 @@ private struct Harness {
     harness.tabs.stop()
 }
 
+/// The real engine reports about:blank for a browser made without a URL; the
+/// fake one reports nil. Both count as empty. The window is never shown.
+@MainActor
+@Test(arguments: [nil, "about:blank"])
+func anEmptyLittleArcIgnoresOpenInSpace(address: String?) async throws {
+    let harness = try await Harness()
+    let tab = try #require(harness.tabs.makeDetachedTab(url: address.flatMap { URL(string: $0) }))
+    let controller = LittleArcWindowController(tab: tab, tabs: harness.tabs, focusAddress: false)
+    var isClosed = false
+    controller.onClose = { _ in isClosed = true }
+    let window = try #require(controller.window)
+    let commandO = try #require(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: .command, timestamp: 0, windowNumber: window.windowNumber,
+        context: nil, characters: "o", charactersIgnoringModifiers: "o", isARepeat: false, keyCode: 31))
+
+    let button = try #require(openInButton(of: controller))
+    #expect(button.sendAction(button.action, to: button.target))
+    let choices = button.menu.items.indices.filter { !button.menu.items[$0].isSeparatorItem }
+    #expect(choices.count == 2, "the current space's item and the space itself")
+    for choice in choices { button.menu.performActionForItem(at: choice) }
+    #expect(window.performKeyEquivalent(with: commandO), "the main menu's Open File must not see it")
+    #expect(!isClosed)
+    #expect(tab.view.window === window, "the page stays in its window")
+
+    // Once a page has loaded, the same window moves it into the space.
+    tab.load(URL(string: "https://loaded.example/")!)
+    #expect(button.sendAction(button.action, to: button.target))
+    #expect(isClosed)
+    await waitFor { harness.tabs.activeItemID != nil && !harness.tabs.contents.flattened.isEmpty }
+    #expect(harness.tabs.activeTab === tab)
+    #expect(harness.tabs.contents.flattened.map(\.currentURL) == ["https://loaded.example/"],
+            "the ignored attempts added no tab")
+    harness.tabs.stop()
+}
+
 @MainActor
 private func openInButton(of controller: LittleArcWindowController) -> NSComboButton? {
     func find(in view: NSView) -> NSComboButton? {
