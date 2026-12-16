@@ -7,21 +7,23 @@ extension CEFTab: KSBrowserViewDelegate {
     public func browserViewDidCreateBrowser(_ view: KSBrowserView) { browserCreated() }
     public func browserViewDidClose(_ view: KSBrowserView) { browserClosed() }
 
-    public func browserView(_ view: KSBrowserView, addressChanged url: String) {
-        guard let url = URL(string: url) else { return }
-        pageMoved(to: url)
+    public func browserView(_ view: KSBrowserView, addressChanged url: String, canGoBack back: Bool,
+                            canGoForward forward: Bool) {
+        update {
+            if let url = URL(string: url) { Self.movePage(&$0, to: url) }
+            $0.canGoBack = back
+            $0.canGoForward = forward
+        }
     }
 
     /// Records the page's address. On another host the old icon is dropped at once, in
     /// favour of the site's default one until the page reports its own.
-    private func pageMoved(to url: URL) {
-        update {
-            if $0.url?.host() != url.host() {
-                $0.faviconURL = Self.defaultIconURL(for: url)
-                $0.faviconData = nil
-            }
-            $0.url = url
+    private static func movePage(_ state: inout TabState, to url: URL) {
+        if state.url?.host() != url.host() {
+            state.faviconURL = defaultIconURL(for: url)
+            state.faviconData = nil
         }
+        state.url = url
     }
 
     /// `/favicon.ico` on the page's site; nil for anything but a web page.
@@ -74,7 +76,9 @@ extension CEFTab: KSBrowserViewDelegate {
     /// CEF reports no address change or load start for a page that fails to load, so the
     /// error page's address comes from here.
     public func browserView(_ view: KSBrowserView, loadFailedWithCode code: Int, text: String, url: String) {
-        if code != Self.loadAbortedCode, let failedURL = URL(string: url) { pageMoved(to: failedURL) }
+        if code != Self.loadAbortedCode, let failedURL = URL(string: url) {
+            update { Self.movePage(&$0, to: failedURL) }
+        }
         delegate?.tab(self, consoleMessage: ConsoleMessage(level: .error, message: "Load failed (\(code)) \(text)",
                                                            source: url, line: 0))
     }

@@ -106,8 +106,9 @@ installs each feature into `shell.registry`. From `register(in:)` a feature uses
 - `registry.shell?.tabManager`: tabs, spaces, navigation (`TabManager`).
 
 Phase 3 decisions: data lives in `~/Library/Application Support/Keystone`
-(`KEYSTONE_DATA_DIR` overrides it): `Keystone.sqlite` plus `Engine/` (CEF root),
-with each profile's site data in `Engine/Profiles/<storage_dir>`.
+(`KEYSTONE_DATA_DIR` overrides it): `Keystone.sqlite`, `Favicons/` (saved site
+icons) and `Engine/` (CEF root), with each profile's site data in
+`Engine/Profiles/<storage_dir>`.
 
 ## Floating UI is native windows
 
