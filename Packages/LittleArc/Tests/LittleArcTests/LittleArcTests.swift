@@ -112,6 +112,70 @@ private struct Harness {
 }
 
 @MainActor
+private func openInButton(of controller: LittleArcWindowController) -> NSComboButton? {
+    func find(in view: NSView) -> NSComboButton? {
+        (view as? NSComboButton) ?? view.subviews.lazy.compactMap(find).first
+    }
+    return controller.window?.contentView.flatMap(find)
+}
+
+@MainActor
+@Test func openInLabelMovesThePageAndLeavesItSizedByFrame() async throws {
+    let harness = try await Harness()
+    let controller = try #require(harness.components.open(URL(string: "https://label.example/")!))
+    let button = try #require(openInButton(of: controller))
+    #expect(button.style == .split)
+
+    #expect(button.sendAction(button.action, to: button.target))
+    #expect(harness.components.windows.isEmpty, "one click closes the Little Arc")
+    await waitFor { harness.tabs.activeTab === controller.tab }
+    #expect(harness.tabs.activeTab === controller.tab)
+
+    // The main window sizes pages by frame: the page must take one and follow its superview.
+    let page = controller.tab.view
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 600, height: 400), styleMask: [.titled, .resizable],
+                          backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    let content = try #require(window.contentView)
+    page.frame = content.bounds
+    page.autoresizingMask = [.width, .height]
+    content.addSubview(page)
+    window.setContentSize(NSSize(width: 500, height: 300))
+    window.layoutIfNeeded()
+    #expect(page.translatesAutoresizingMaskIntoConstraints)
+    #expect(page.frame == content.bounds)
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func openInNamesTheActiveSpaceAndListsTheSpaces() async throws {
+    let harness = try await Harness()
+    let home = try #require(harness.tabs.activeSpace)
+    let work = try await harness.store.createSpace(name: "Work")
+    await waitFor { harness.tabs.spaces.count == 2 }
+    let controller = try #require(harness.components.open(URL(string: "https://menu.example/")!))
+    let button = try #require(openInButton(of: controller))
+    #expect(button.title == "Open in \(home.name)", "the real name as soon as the window opens")
+    #expect(button.menu.items.map(\.title)
+            == ["Open in \(home.name)", ""] + harness.tabs.spaces.map(\.name))
+
+    await harness.tabs.switchToSpace(work.id)
+    await waitFor { button.title == "Open in Work" }
+    #expect(button.title == "Open in Work")
+    try await harness.store.renameSpace(work.id, to: "Office")
+    await waitFor { button.title == "Open in Office" }
+    #expect(button.title == "Open in Office")
+
+    // Choosing another space moves the page there and switches to it.
+    button.menu.performActionForItem(at: try #require(button.menu.items.lastIndex { $0.title == home.name }))
+    await waitFor { harness.tabs.activeSpaceID == home.id && harness.tabs.activeTab === controller.tab }
+    #expect(harness.tabs.activeSpaceID == home.id)
+    #expect(harness.tabs.activeTab === controller.tab)
+    #expect(harness.components.windows.isEmpty)
+    harness.tabs.stop()
+}
+
+@MainActor
 @Test(arguments: [NSEvent.ModifierFlags.command, [.command, .capsLock]])
 func commandWClosesOnlyItsLittleArc(modifiers: NSEvent.ModifierFlags) async throws {
     let harness = try await Harness()
