@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import DesignSystem
+import EngineKit
 import SwiftUI
 
 /// Traffic-light row with back/forward/reload, then the URL bar.
@@ -22,10 +23,8 @@ struct SidebarHeader: View {
             HStack(spacing: 2) {
                 Spacer().frame(width: Self.windowButtonsWidth)
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
-                navButton("chevron.left", "Back", enabled: tabs.activeTab?.state.canGoBack == true) {
-                    tabs.activeTab?.goBack()
-                }
-                navButton("chevron.right", "Forward", enabled: tabs.activeTab?.state.canGoForward == true) {
+                BackButton(tabs: tabs).disabled(activeState?.canGoBack != true)
+                navButton("chevron.right", "Forward", enabled: activeState?.canGoForward == true) {
                     tabs.activeTab?.goForward()
                 }
                 navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
@@ -49,6 +48,10 @@ struct SidebarHeader: View {
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
         }
     }
+
+    /// The active tab's state from `tabStates`, which is observed; `activeTab.state`
+    /// is not, so reading that would leave the header on the state it first saw.
+    private var activeState: TabState? { tabs.activeItemID.flatMap { tabs.tabStates[$0] } }
 
     private func navButton(_ symbol: String, _ label: String, enabled: Bool,
                            action: @escaping () -> Void) -> some View {

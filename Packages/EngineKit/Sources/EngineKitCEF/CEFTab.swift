@@ -78,6 +78,26 @@ public final class CEFTab: NSObject, EngineTab {
     public func goBack() { browserView.goBack() }
     public func goForward() { browserView.goForward() }
 
+    public func backHistory() async -> [NavigationEntry] {
+        // Without a browser `devTools` would wait for one that is still being created.
+        guard browserView.hasBrowser,
+              let history = try? await devTools("Page.getNavigationHistory"),
+              let currentIndex = history["currentIndex"] as? Int,
+              let entries = history["entries"] as? [[String: Any]],
+              entries.indices.contains(currentIndex) else { return [] }
+        return entries[..<currentIndex].reversed().compactMap { entry in
+            guard let id = entry["id"] as? Int,
+                  let address = entry["url"] as? String, let url = URL(string: address) else { return nil }
+            return NavigationEntry(id: id, url: url, title: entry["title"] as? String ?? "")
+        }
+    }
+
+    public func goBack(to entry: NavigationEntry) {
+        guard browserView.hasBrowser else { return }
+        if state.isCrashed { update { $0.isCrashed = false } }
+        Task { _ = try? await devTools("Page.navigateToHistoryEntry", ["entryId": entry.id]) }
+    }
+
     public func reload(ignoringCache: Bool) {
         if state.isCrashed { update { $0.isCrashed = false } }
         browserView.reloadIgnoringCache(ignoringCache)

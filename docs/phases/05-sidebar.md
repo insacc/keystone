@@ -7,6 +7,7 @@ The real sidebar replaces Phase 3's temporary list. It is supplied through AppSh
 
 The sidebar, top to bottom:
 1. **Navigation row**: back, forward and reload on the right of the traffic lights.
+   - Holding Back (`BackButton`) for 0.35 s lists up to 10 of the tab's previous pages, nearest first. Drag to one and release, or click it, to go straight there.
 2. **URL bar** (`URLField`):
    - Shows the domain only, centred.
    - Clicking it runs `address.focus`: the command bar opens with the full URL and lists history and web matches.
@@ -73,7 +74,7 @@ Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 1
 ## How to test
 
 ```sh
-cd Packages/Sidebar && swift test   # 48 tests
+cd Packages/Sidebar && swift test   # 56 tests
 scripts/check.sh
 ```
 
@@ -99,6 +100,7 @@ Manual checks:
 - Collapse a folder with one of its tabs open: that tab stays visible. Open another of its tabs from the command bar, then close both.
 - Do the same with the arrow keys: select the folder's row, press Left, then Right.
 - Rename with a double-click, then quit and relaunch: everything is kept.
+- Visit four pages in one tab and hold Back: the three earlier pages are listed. Keep holding, drag to the last one and release; Forward then leads through the others. Repeat with Escape (nothing changes), with a quick click (one page back), in the sidebar revealed at the window's edge, and in a pinned tab with a page on another site (it loads in the tab, not in a Peek).
 - ⌘S hides the sidebar; moving the pointer to the left edge reveals it, and it hides again when the pointer leaves.
 
 The app was smoke-tested here: it launched with the new sidebar, loaded two sites and quit cleanly. Screen capture is blocked on this Mac, so I could not see or drag the sidebar.
