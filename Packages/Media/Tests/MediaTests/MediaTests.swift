@@ -231,6 +231,43 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     harness.tabs.stop()
 }
 
+@MainActor
+@Test func backToTabShowsTheVideosTab() async throws {
+    let harness = try await Harness()
+    let pip = harness.media.pip
+    var calls: [Bool] = []
+    pip.setPictureInPicture = { _, enter in
+        calls.append(enter)
+        return true
+    }
+    let (video, videoTab) = try await harness.open("https://youtube.example/watch")
+    videoTab.simulateMedia(audible: true, videoPlaying: true)
+    try await harness.settle(video) { $0.hasVideoPlaying }
+    let videoSpace = harness.tabs.activeSpaceID
+
+    // The video's tab is in another space by the time the button is clicked.
+    let space = try await harness.shell.store.createSpace(name: "Other")
+    await harness.tabs.switchToSpace(space.id)
+    let (other, _) = try await harness.open("https://docs.example/")
+    await harness.media.tabsChanged()
+    #expect(pip.poppedOut == [video])
+
+    videoTab.delegate?.tabDidRequestActivation(videoTab)
+    for _ in 0..<100 where harness.tabs.activeItemID != video { try await Task.sleep(for: .milliseconds(10)) }
+    await harness.media.tabsChanged()
+    #expect(harness.tabs.activeItemID == video)
+    #expect(harness.tabs.activeSpaceID == videoSpace)
+    #expect(pip.poppedOut.isEmpty)
+    #expect(calls == [true], "the window already closed; nothing left to exit")
+
+    // Leaving again pops it out as before.
+    await harness.tabs.activate(other)
+    await harness.media.tabsChanged()
+    #expect(calls == [true, true])
+    #expect(pip.poppedOut == [video])
+    harness.tabs.stop()
+}
+
 // MARK: Developer mode
 
 @Test func localSitesAreRecognised() {
