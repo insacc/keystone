@@ -94,6 +94,21 @@ private struct HoverList {
     #expect(list.closableRows.isEmpty)
 }
 
+/// The highlight leaves the whole gap free between two neighbouring rows.
+@MainActor
+@Test func rowsKeepAGapBetweenTheirHighlights() throws {
+    let list = try HoverList()
+    let rows = (0..<list.view.numberOfRows).filter { list.view.rect(ofRow: $0).maxY < 300 }
+    let tabRows = rows.filter { list.view.view(atColumn: 0, row: $0, makeIfNecessary: true) is ItemCellView }
+    let first = try #require(tabRows.first)
+    let pitch = list.view.rect(ofRow: first + 1).minY - list.view.rect(ofRow: first).minY
+    #expect(pitch == SidebarOutline.rowHeight + SidebarOutline.rowSpacing)
+    let rowView = try #require(list.view.rowView(atRow: first, makeIfNecessary: true) as? SidebarRowView)
+    rowView.layoutSubtreeIfNeeded()
+    #expect(rowView.highlightRect.height == SidebarOutline.rowHeight)
+    #expect(rowView.highlightRect.midY == rowView.bounds.midY)
+}
+
 @MainActor
 @Test func recycledCellsStartUnhovered() {
     let cell = ItemCellView()

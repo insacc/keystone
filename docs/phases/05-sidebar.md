@@ -58,6 +58,7 @@ Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
   - `DropResolver` maps the outline's proposed drop to a BrowserCore section, parent and placement. It is unit-tested.
   - The local model moves first so the outline can animate; the store write follows.
 - **Rows**:
+  - Rows are 36 pt tall with a 4 pt gap (`SidebarOutline.rowHeight`, `rowSpacing`), so 40 pt apart. Arc's rows measured 41 pt apart in December 2026; how Arc splits that between row and gap is estimated, not measured.
   - Each row shows the favicon (live tab image, else a fetched and cached `favicon_url`) and the title.
   - The close button appears on hover.
   - A speaker icon on audible or muted tabs toggles mute.
@@ -73,7 +74,7 @@ Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 1
 ## How to test
 
 ```sh
-cd Packages/Sidebar && swift test   # 48 tests
+cd Packages/Sidebar && swift test   # 53 tests
 scripts/check.sh
 ```
 
