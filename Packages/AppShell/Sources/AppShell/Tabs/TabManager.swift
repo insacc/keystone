@@ -114,6 +114,10 @@ public final class TabManager {
 
     public var activeSpace: Space? { spaces.first { $0.id == activeSpaceID } }
 
+    /// Latest state of the active tab. Views read this, not `activeTab?.state`:
+    /// `tabStates` is observed, the engine tab's own state is not.
+    public var activeTabState: TabState? { activeItemID.flatMap { tabStates[$0] } }
+
     public func item(_ id: SidebarItemID) -> SidebarItem? { itemsByID[id] }
 
     /// The live engine tab of an item, if it has one.
@@ -244,6 +248,7 @@ public final class TabManager {
         liveTabs[item.id] = tab
         itemByTab[ObjectIdentifier(tab)] = item.id
         tabStates[item.id] = tab.state
+        rememberFavicon(tab.state, previous: nil)  // an adopted tab may already have its icon
         tasks["tab-\(item.id)"] = Task { [weak self, weak tab] in
             guard let stream = tab?.stateUpdates() else { return }
             for await state in stream { self?.tabStateChanged(item.id, state) }

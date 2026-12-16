@@ -71,6 +71,16 @@ import Testing
     #expect(read.spaces[1].today.map(\.url) == ["https://side.example/"])
 }
 
+@Test func zenKeepsEmbeddedIcons() throws {
+    func favicon(image: String) throws -> String? {
+        let tab: [String: Any] = ["entries": [["url": "https://a.example/"]], "index": 1, "zenEssential": true, "image": image]
+        return try ZenSessionReader.read(Fixtures.json(["tabs": [tab]])).favorites.first?.faviconURL
+    }
+    #expect(try favicon(image: "data:image/png;base64,AAAA") == "data:image/png;base64,AAAA")
+    #expect(try favicon(image: "data:text/html,x") == nil)
+    #expect(try favicon(image: "chrome://branding/icon.png") == nil)
+}
+
 @Test func chromiumBookmarksAndHistory() throws {
     let bookmarks = try ChromiumReader.bookmarks(from: Fixtures.chromeBookmarks)
     #expect(bookmarks == [

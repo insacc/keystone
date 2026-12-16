@@ -16,6 +16,8 @@ final class ThemeController {
     private var lastSpaceID: SpaceID?
     private var lastSpaces: [Space] = []
     private var observers: [NSObjectProtocol] = []
+    /// Follows the app's own appearance (`NSApp.appearance`), not only the system's.
+    private var appearanceObservation: NSKeyValueObservation?
     private var running = false
     /// Overridable in tests (NSApp is not running there).
     var systemIsDark: () -> Bool = {
@@ -40,12 +42,17 @@ final class ThemeController {
             forName: Notification.Name("AppleInterfaceThemeChangedNotification"), object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated { self?.apply(animated: true) }
         })
+        appearanceObservation = (NSApp as NSApplication?)?.observe(\.effectiveAppearance) { [weak self] _, _ in
+            MainActor.assumeIsolated { self?.apply(animated: true) }
+        }
     }
 
     func stop() {
         running = false
         observers.forEach(NotificationCenter.default.removeObserver)
         observers.removeAll()
+        appearanceObservation?.invalidate()
+        appearanceObservation = nil
     }
 
     // MARK: Palettes

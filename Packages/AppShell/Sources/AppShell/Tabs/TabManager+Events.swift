@@ -1,4 +1,5 @@
 import BrowserCore
+import DesignSystem
 import EngineKit
 import Foundation
 
@@ -87,14 +88,25 @@ extension TabManager {
         let previous = tabStates[id]
         tabStates[id] = state
         guard !state.isUnloaded else { return }
-        let url = state.url?.absoluteString
-        let favicon = state.faviconURL?.absoluteString
-        let changed = url != previous?.url?.absoluteString || state.title != previous?.title
-            || favicon != previous?.faviconURL?.absoluteString
-        if changed, !isFavoriteSession(id) {
-            store.updateTab(id, url: url, title: state.title.isEmpty ? nil : state.title, faviconURL: favicon)
-        }
+        rememberFavicon(state, previous: previous)
+        let changed = state.url?.absoluteString != previous?.url?.absoluteString || state.title != previous?.title
+            || state.faviconURL?.absoluteString != previous?.faviconURL?.absoluteString
+        if changed, !isFavoriteSession(id) { savePageDetails(state, for: id) }
         recordHistory(id, state)
+    }
+
+    /// Writes a page's URL, title and icon URL to its sidebar item.
+    func savePageDetails(_ state: TabState, for id: SidebarItemID) {
+        store.updateTab(id, url: state.url?.absoluteString, title: state.title.isEmpty ? nil : state.title,
+                        faviconURL: state.faviconURL?.absoluteString)
+    }
+
+    /// Keeps a page's icon for when the tab is not loaded. Only new bytes count: after a
+    /// navigation the state briefly pairs the new icon URL with the last page's image.
+    func rememberFavicon(_ state: TabState, previous: TabState?) {
+        guard let data = state.faviconData, data != previous?.faviconData,
+              let url = state.faviconURL?.absoluteString else { return }
+        FaviconCache.shared.store(data, for: url)
     }
 
     private func recordHistory(_ id: SidebarItemID, _ state: TabState) {

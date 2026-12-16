@@ -39,7 +39,7 @@ struct SidebarHeader: View {
                                  size: CGSize(width: 22, height: 22), pointSize: 12, action: onSearch)
                     .foregroundStyle(.secondary)
                 ForEach(accessories.accessories(in: .leading)) { $0.makeView() }
-                URLBar(tabs: tabs, address: address, onOpenLocation: onOpenLocation)
+                URLBar(tabs: tabs, state: tabs.activeTabState, address: address, onOpenLocation: onOpenLocation)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
             .padding(.leading, 4)
@@ -64,6 +64,8 @@ struct SidebarHeader: View {
 /// Rounded field showing the domain; clicking opens the command bar, or edits the full URL in place without one.
 struct URLBar: NSViewRepresentable {
     let tabs: TabManager
+    /// Passed as a value, so a navigation in the same tab updates the field.
+    let state: TabState?
     let address: AddressBarModel
     var onOpenLocation: () -> Bool = { false }
 
@@ -75,8 +77,8 @@ struct URLBar: NSViewRepresentable {
     }
 
     func updateNSView(_ field: URLField, context: Context) {
-        field.currentURL = tabs.activeTab?.state.url
-        field.isLoading = tabs.activeTab?.state.isLoading ?? false
+        field.currentURL = state?.url
+        field.isLoading = state?.isLoading ?? false
         field.address = address
         if field.handledFocusRequest != address.focusRequest {
             field.handledFocusRequest = address.focusRequest
