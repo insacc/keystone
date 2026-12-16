@@ -23,3 +23,19 @@
 - Proposed API: `TabState.isPictureInPicture: Bool`, fed by the `enterpictureinpicture` and `leavepictureinpicture` events.
 - Workaround in place: Media remembers the tabs it popped out and exits PiP only for those.
 - Status: open
+
+## A request to show a tab from outside its page
+
+- Module: EngineKit, AppShell
+- Needed by: 17-media. "Back to tab" on the picture-in-picture window should show the video's tab.
+- Proposed API:
+
+  ```swift
+  // EngineTabDelegate (empty default)
+  func tabDidRequestActivation(_ tab: any EngineTab)
+  // TabEventHooks
+  public var activationRequested: ((any EngineTab) -> Void)?
+  ```
+
+- Workaround in place: none needed. Both were added together with the feature, as an approved exception to the frozen-API rule.
+- Status: done

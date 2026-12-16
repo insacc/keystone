@@ -11,6 +11,8 @@
 #include "include/cef_application_mac.h"
 #include "include/cef_command_line.h"
 #include "include/cef_cookie.h"
+#include "include/cef_id_mappers.h"
+#include "include/cef_resource_bundle.h"
 #include "include/cef_version_info.h"
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_library_loader.h"
@@ -64,6 +66,27 @@ KSRequestFilterBlock CurrentRequestFilter() {
 
 }  // namespace ks
 
+#pragma mark - Picture-in-picture "Back to tab"
+
+/// When "Back to tab" was last clicked (NSEvent timestamp); 0 once consumed.
+static NSTimeInterval g_back_to_tab_click = 0;
+
+/// CEF has no callback for the picture-in-picture window's buttons, so recognise the
+/// button by Chromium's own (localized) label for it.
+static BOOL IsBackToTabClick(NSEvent *event) {
+    if (!g_running || event.type != NSEventTypeLeftMouseUp) return NO;
+    NSWindow *window = event.window;
+    if (![NSStringFromClass(window.class) hasPrefix:@"NativeWidgetMac"]) return NO;
+    int stringID = cef_id_for_pack_string_name("IDS_PICTURE_IN_PICTURE_BACK_TO_TAB_CONTROL_TEXT");
+    NSString *expected = ks::Str(CefResourceBundle::GetGlobal()->GetLocalizedString(stringID));
+    if (expected.length == 0) return NO;
+    NSPoint point = [window convertPointToScreen:event.locationInWindow];
+    id element = [window.contentView accessibilityHitTest:point];
+    NSString *label = [element respondsToSelector:@selector(accessibilityLabel)] ? [element accessibilityLabel] : nil;
+    NSString *title = [element respondsToSelector:@selector(accessibilityTitle)] ? [element accessibilityTitle] : nil;
+    return [label isEqualToString:expected] || [title isEqualToString:expected];
+}
+
 #pragma mark - KSApplication
 
 @interface KSApplication () <CefAppProtocol> {
@@ -83,6 +106,9 @@ KSRequestFilterBlock CurrentRequestFilter() {
 
 - (void)sendEvent:(NSEvent *)event {
     CefScopedSendingEvent sendingEventScoper;
+    // Here and not in a local event monitor: Chromium captures the mouse while a button is
+    // pressed, and the mouse-up then does not always reach other monitors.
+    if (IsBackToTabClick(event)) g_back_to_tab_click = event.timestamp;
     [super sendEvent:event];
 }
 
@@ -226,6 +252,13 @@ static void (^g_will_quit_handler)(void) = nil;
 
 + (NSInteger)liveBrowserCount {
     return (NSInteger)g_browsers.size();
+}
+
++ (BOOL)consumePictureInPictureBackToTabClick {
+    BOOL recent = g_back_to_tab_click > 0
+        && NSProcessInfo.processInfo.systemUptime - g_back_to_tab_click < 2;
+    g_back_to_tab_click = 0;
+    return recent;
 }
 
 + (void)setRequestFilter:(KSRequestFilterBlock)filter {
