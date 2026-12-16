@@ -32,6 +32,8 @@
 	<string>Web pages you allow can use the camera.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Web pages you allow can use the microphone.</string>
+	<key>NSBluetoothAlwaysUsageDescription</key>
+	<string>Web pages can use Bluetooth to sign you in with a passkey on your phone or a security key.</string>
 	<key>LSEnvironment</key>
 	<dict>
 		<key>MallocNanoZone</key>
