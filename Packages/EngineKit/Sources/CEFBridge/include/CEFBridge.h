@@ -46,6 +46,9 @@ NS_SWIFT_UI_ACTOR
 + (void)shutdown;
 + (NSString *)versionString;
 + (NSInteger)liveBrowserCount;
+/// YES once after a click on the picture-in-picture window's "Back to tab" button
+/// in the last two seconds.
++ (BOOL)consumePictureInPictureBackToTabClick;
 + (void)setRequestFilter:(nullable KSRequestFilterBlock)filter;
 /// Called before quitting, so the app can save state. Optional.
 @property (class, nonatomic, copy, nullable) void (^willQuitHandler)(void);
@@ -131,7 +134,9 @@ NS_SWIFT_UI_ACTOR
 @protocol KSBrowserViewDelegate <NSObject>
 - (void)browserViewDidCreateBrowser:(KSBrowserView *)view;
 - (void)browserViewDidClose:(KSBrowserView *)view;
-- (void)browserView:(KSBrowserView *)view addressChanged:(NSString *)url;
+/// Main-frame commits, including same-document ones (pushState, fragments).
+- (void)browserView:(KSBrowserView *)view addressChanged:(NSString *)url canGoBack:(BOOL)back
+       canGoForward:(BOOL)forward;
 - (void)browserView:(KSBrowserView *)view titleChanged:(NSString *)title;
 - (void)browserView:(KSBrowserView *)view faviconURLsChanged:(NSArray<NSString *> *)urls;
 - (void)browserView:(KSBrowserView *)view loadingChanged:(BOOL)isLoading canGoBack:(BOOL)back canGoForward:(BOOL)forward;

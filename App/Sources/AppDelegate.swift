@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 
 @MainActor
@@ -31,6 +32,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             NSApp.terminate(nil)
             return
         }
+        FaviconCache.shared.keepIcons(in: dataDirectory.appendingPathComponent("Favicons"))
         // Profiles must be direct children of CEF's root_cache_path (main.swift),
         // or CEF refuses them and falls back to its default profile.
         let tourFolder = UITour.folder
