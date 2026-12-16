@@ -23,7 +23,14 @@ rm -rf "$OUT"
 mkdir -p "$OUT"
 OUT=$(cd "$OUT" && pwd)
 
-KEYSTONE_DATA_DIR="$DATA" KEYSTONE_UI_TOUR="$OUT" "$APP/Contents/MacOS/Keystone" >"$OUT/app.log" 2>&1 &
+# The tour never comes to the front, so other windows can cover it. Chromium stops
+# drawing pages in covered windows, which would leave the page area blank in captures.
+#
+# ApplePersistenceIgnoreState skips macOS's "reopen windows?" alert, which appears
+# after an earlier copy was killed and blocks launch until someone answers it.
+KEYSTONE_DATA_DIR="$DATA" KEYSTONE_UI_TOUR="$OUT" "$APP/Contents/MacOS/Keystone" \
+    -ApplePersistenceIgnoreState YES \
+    --disable-backgrounding-occluded-windows >"$OUT/app.log" 2>&1 &
 PID=$!
 
 deadline=$((SECONDS + 300))
