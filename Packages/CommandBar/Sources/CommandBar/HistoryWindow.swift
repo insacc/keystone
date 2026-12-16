@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import SwiftUI
 
 /// History: entries grouped by day, search, delete one, clear a time range.
@@ -69,7 +70,9 @@ final class HistoryModel {
 
     func clear(_ range: ClearRange) async {
         guard let profile else { return }
-        try? await tabs.store.clearHistory(profile: profile, since: range.since(now()))
+        let start = range.since(now())
+        try? await tabs.store.clearHistory(profile: profile, since: start)
+        FaviconCache.shared.removeSavedIcons(since: start)
         await reload()
     }
 

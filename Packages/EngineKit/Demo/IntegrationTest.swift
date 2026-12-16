@@ -18,13 +18,43 @@ struct IntegrationTest {
 
     func run() async -> Bool {
         log("integration: start")
+        await sameDocumentHistory()
         await scripting()
         await pageActions()
         await navigation()
+        await popupsAndDialogs()
         await lifecycle()
         log("integration: \(results.passes) passed, \(results.failures.count) failed")
         for failure in results.failures { log("integration: FAIL \(failure)") }
         return results.failures.isEmpty
+    }
+
+    /// Runs first: it needs a tab with a single history entry.
+    private func sameDocumentHistory() async {
+        await check("pushState updates canGoBack and canGoForward") {
+            try await waitFor("first load") { tab.state.title == "EngineKit Fixture" && !tab.state.isLoading }
+            try expect(!tab.state.canGoBack && !tab.state.canGoForward, "fresh tab has history")
+            _ = try await tab.executeJavaScript("history.replaceState(null, '', '#zero')", userGesture: true)
+            try await waitFor("replaceState") { tab.state.url?.fragment() == "zero" }
+            try expect(!tab.state.canGoBack, "replaceState enabled back")
+            for fragment in ["one", "two"] {
+                _ = try await tab.executeJavaScript("history.pushState(null, '', '#\(fragment)')", userGesture: true)
+                try await waitFor("push \(fragment)") { tab.state.url?.fragment() == fragment && tab.state.canGoBack }
+                try expect(!tab.state.canGoForward, "forward at the newest entry")
+            }
+            tab.goBack()
+            try await waitFor("back to one") {
+                tab.state.url?.fragment() == "one" && tab.state.canGoBack && tab.state.canGoForward
+            }
+            tab.goBack()
+            try await waitFor("back to the oldest entry") {
+                tab.state.url?.fragment() == "zero" && !tab.state.canGoBack && tab.state.canGoForward
+            }
+            _ = try await tab.executeJavaScript("history.pushState(null, '', '#three')", userGesture: true)
+            try await waitFor("push drops forward entries") {
+                tab.state.url?.fragment() == "three" && tab.state.canGoBack && !tab.state.canGoForward
+            }
+        }
     }
 
     private func scripting() async {
@@ -112,13 +142,38 @@ struct IntegrationTest {
                 request.url.host() == "cancel.invalid" ? .cancel
                     : request.url.host() == "elsewhere.invalid" ? .openInNewTab(.background) : .allow
             }
-            defer { events.navigationDecider = nil }
+            let aborted = Flag()
+            events.onConsole = {
+                if $0.message.hasPrefix("Load failed (-3)"), $0.source.contains("elsewhere.invalid") { aborted.set() }
+            }
+            defer {
+                events.navigationDecider = nil
+                events.onConsole = nil
+            }
             let before = tab.state.url
             _ = try await tab.executeJavaScript("location.href = 'https://cancel.invalid/'")
             _ = try await tab.executeJavaScript("location.href = 'https://elsewhere.invalid/'")
             try await waitFor("new-tab request") { newTabs.contains { $0.host() == "elsewhere.invalid" } }
+            try await waitFor("cancelled load report") { aborted.value }
             try expect(tab.state.url == before, "navigated away")
         }
+        await check("a page that fails to load takes over the address and icon") {
+            let before = try required(tab.state.url)
+            let failed = URL(string: "https://failed.invalid/page")!
+            // With a gesture, like a clicked link: Back skips pages that navigated away without one.
+            _ = try await tab.executeJavaScript("location.href = '\(failed.absoluteString)'", userGesture: true)
+            try await waitFor("failed address") { tab.state.url == failed && !tab.state.isLoading }
+            try expect(tab.state.faviconData == nil, "old icon image kept")
+            let icon = tab.state.faviconURL
+            try expect(icon == nil || icon?.host() == failed.host(), "old icon address kept: \(String(describing: icon))")
+            tab.goBack()
+            try await waitFor("address after going back") {
+                tab.state.url == before && tab.state.title == "EngineKit Fixture" && !tab.state.isLoading
+            }
+        }
+    }
+
+    private func popupsAndDialogs() async {
         await check("window.open without features asks for a new tab") {
             var requested: URL?
             events.onNewTab = { url, _ in requested = url }

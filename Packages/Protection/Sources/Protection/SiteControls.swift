@@ -21,7 +21,7 @@ struct SiteControlsButton: View {
     @State private var showing = false
 
     var body: some View {
-        let url = tabs.activeTab?.state.url
+        let url = tabs.activeTabState?.url
         let secure = url?.scheme == "https"
         let label = url == nil ? "Settings" : "Site controls"
         Button(action: activate) {
@@ -35,14 +35,14 @@ struct SiteControlsButton: View {
         .accessibilityLabel(label)
         .popover(isPresented: $showing, arrowEdge: .bottom) {
             if let tab = tabs.activeTab {
-                SiteControlsView(protection: protection, tab: tab, commands: commands)
+                SiteControlsView(protection: protection, tabs: tabs, tab: tab, commands: commands)
             }
         }
     }
 
     /// Site controls need a page; without one the button opens Settings.
     private func activate() {
-        if tabs.activeTab?.state.url == nil {
+        if tabs.activeTabState?.url == nil {
             commands.perform("app.settings")
         } else {
             showing.toggle()
@@ -58,7 +58,7 @@ struct ShieldBadge: View {
     @State private var showing = false
 
     var body: some View {
-        let site = ContentBlocker.site(of: tabs.activeTab?.state.url)
+        let site = ContentBlocker.site(of: tabs.activeTabState?.url)
         let count = protection.blockedCount(for: tabs.activeTab)
         let active = site != nil && protection.isBlocking(site: site)
         if tabs.activeTab != nil, site != nil {
@@ -77,7 +77,7 @@ struct ShieldBadge: View {
             .accessibilityLabel(active ? "\(count) blocked" : "Ad blocking off")
             .popover(isPresented: $showing, arrowEdge: .bottom) {
                 if let tab = tabs.activeTab {
-                    SiteControlsView(protection: protection, tab: tab, commands: commands)
+                    SiteControlsView(protection: protection, tabs: tabs, tab: tab, commands: commands)
                 }
             }
         }
@@ -86,14 +86,23 @@ struct ShieldBadge: View {
 
 struct SiteControlsView: View {
     let protection: ProtectionController
+    let tabs: TabManager
     let tab: any EngineTab
     let commands: CommandRegistry
     @State private var permissionsVersion = 0
     @State private var cleared: Int?
 
+    /// Hit box of the zoom icon buttons; the percentage between them shares its height.
+    private static let zoomButtonSize = CGSize(width: 22, height: 22)
+
     private var url: URL? { tab.state.url }
     private var site: String? { ContentBlocker.site(of: url) }
     private var origin: String? { permissionOrigin(of: url) }
+    /// Reads `tabStates`, which is observed, so the label follows the zoom; `tab.state` is not.
+    private var zoomPercentage: Int {
+        let observed = tabs.tabStates.first { tabs.liveTab(for: $0.key) === tab }?.value
+        return Int(((observed ?? tab.state).zoomFactor * 100).rounded())
+    }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -175,12 +184,24 @@ struct SiteControlsView: View {
             HStack {
                 Text("Zoom")
                 Spacer()
-                Button { _ = commands.perform("zoom.out") } label: { Image(systemName: "minus") }
-                Button("\(Int((tab.state.zoomFactor * 100).rounded()))%") { _ = commands.perform("zoom.reset") }
-                    .frame(minWidth: 52)
-                Button { _ = commands.perform("zoom.in") } label: { Image(systemName: "plus") }
+                HStack(spacing: 2) {
+                    zoomButton("minus", label: "Zoom Out", command: "zoom.out")
+                    Button { _ = commands.perform("zoom.reset") } label: {
+                        Text("\(zoomPercentage)%")
+                            .font(.system(size: 11, weight: .medium).monospacedDigit())
+                            .frame(minWidth: 52, minHeight: Self.zoomButtonSize.height)
+                    }
+                    .buttonStyle(.chrome)
+                    .help("Actual Size")
+                    zoomButton("plus", label: "Zoom In", command: "zoom.in")
+                }
             }
-            .controlSize(.small)
+        }
+    }
+
+    private func zoomButton(_ symbol: String, label: String, command: String) -> some View {
+        ChromeIconButton(symbol, label: label, size: Self.zoomButtonSize, pointSize: 11) {
+            _ = commands.perform(command)
         }
     }
 }
