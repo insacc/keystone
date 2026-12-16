@@ -27,8 +27,9 @@ rules with a lower order.
 - A slim bar shows:
   - the domain, which doubles as an address field;
   - a copy-URL button;
-  - "Open in <Space>", a pull-down listing the current space and every
-    other space.
+  - "Open in <Space>", a split button. Clicking the label moves the page into
+    the current space straight away; the chevron opens a menu listing the
+    spaces. The label follows the active space's name.
 - ⌘O, handled by the window itself so the global Open File keeps ⌘O
   elsewhere, moves the live page into the current space as the top Today
   tab. The page is not reloaded.
@@ -36,6 +37,8 @@ rules with a lower order.
 - ⌘W, also handled by the window itself, closes the Little Arc window and
   leaves the main window's tabs alone.
 - ⌥⌘N opens an empty Little Arc with its address field focused.
+  - Until a page is loaded, "Open in <Space>" and ⌘O do nothing and the
+    window stays open.
   - New Folder moved to ⌥⇧⌘N (Phase 5 commit).
   - The address field stands in for the command bar inside Little Arc,
     because the command bar belongs to the main window and lives in
@@ -99,8 +102,10 @@ Manual (acceptance):
 1. Run the built app once from `/Applications` or the build folder, open
    Settings → General and click "Make Keystone my default browser". Confirm
    macOS's prompt.
-2. Click a link in Slack or Mail: a Little Arc window opens. Use "Open in"
-   or press ⌘O: the page appears at the top of Today in the current space.
+2. Click a link in Slack or Mail: a Little Arc window opens. Click the
+   "Open in <Space>" label or press ⌘O: the page appears at the top of Today
+   in the current space, and is visible and fills the page area in the main
+   window. Repeat with another space from the chevron's menu.
    Close another Little Arc: its page is in the archive.
 3. Pin a Gmail tab and click a link in an email to another site: a Peek
    card opens over Gmail. Press Esc, or click "Open as Tab".

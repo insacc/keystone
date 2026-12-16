@@ -2,6 +2,7 @@ import AppKit
 import AppShell
 import BrowserCore
 import EngineKit
+import Observation
 
 /// A small window for one link from another app: a slim bar (domain, copy URL,
 /// "Open in <Space>") over the page. It is an ordinary window, not a floating
@@ -41,6 +42,7 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
         bar.onAddress = { [weak self] input in self?.load(input) }
         bar.spaces = { [weak tabs] in tabs?.spaces ?? [] }
         bar.currentSpaceName = { [weak tabs] in tabs?.activeSpace?.name ?? "Space" }
+        observeSpaces()
         tab.setHidden(false)
         update(tab.state)
         stateTask = Task { [weak self, tab] in
@@ -71,6 +73,15 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
         window.contentView = content
     }
 
+    /// Keeps "Open in <Space>" in step with the main window's active space.
+    private func observeSpaces() {
+        withObservationTracking {
+            bar.updateSpaces()
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeSpaces() }
+        }
+    }
+
     private func update(_ state: TabState) {
         bar.show(url: state.url, title: state.title)
         window?.title = state.title.isEmpty ? (state.url?.host() ?? "Little Arc") : state.title
@@ -88,11 +99,20 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
     }
 
+    /// The page's address; nil while the window is empty (a new browser reports about:blank).
+    private var pageURL: URL? {
+        guard let url = tab.state.url, url.scheme != "about" else { return nil }
+        return url
+    }
+
     /// Moves the page into a space (nil: the current one) as a Today tab.
+    /// Does nothing while the window is empty.
     func moveToSpace(_ space: SpaceID?) {
-        guard let space = space ?? tabs.activeSpaceID, tab.state.url != nil else { return }
+        guard let space = space ?? tabs.activeSpaceID, pageURL != nil else { return }
         adopted = true
         tab.view.removeFromSuperview()
+        // The main window sizes pages by frame; undo the Auto Layout opt-in from layout(in:).
+        tab.view.translatesAutoresizingMaskIntoConstraints = true
         let tabs = tabs
         let tab = tab
         Task {
@@ -110,10 +130,10 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
 
     /// Closing keeps the page findable in the archive, like closing a Today tab.
     private func archiveAndClose() {
-        let url = tab.state.url
+        let url = pageURL
         let title = tab.state.title
         tab.close()
-        guard let url, url.scheme != "about", let space = tabs.activeSpaceID else { return }
+        guard let url, let space = tabs.activeSpaceID else { return }
         let store = tabs.store
         Task {
             guard let item = try? await store.createTab(in: space, url: url.absoluteString, title: title) else { return }
@@ -154,7 +174,9 @@ final class LittleArcBar: NSView, NSTextFieldDelegate {
 
     private let address = NSTextField()
     private let copy = NSButton()
-    private let openIn = NSPopUpButton(frame: .zero, pullsDown: true)
+    /// The label moves the page into the current space; the chevron lists the spaces.
+    private let openIn = NSComboButton(title: "", menu: nil, target: nil, action: nil)
+    private let openInMenu = NSMenu()
     var onCopy: (() -> Void)?
     var onOpenIn: ((SpaceID?) -> Void)?
     var onAddress: ((String) -> Void)?
@@ -177,10 +199,13 @@ final class LittleArcBar: NSView, NSTextFieldDelegate {
         copy.toolTip = "Copy URL"
         copy.target = self
         copy.action = #selector(copyClicked)
-        openIn.bezelStyle = .accessoryBarAction
+        openIn.style = .split
         openIn.controlSize = .small
-        (openIn.cell as? NSPopUpButtonCell)?.arrowPosition = .arrowAtBottom
-        openIn.menu?.delegate = self
+        openIn.target = self
+        openIn.action = #selector(openInCurrentClicked)
+        openIn.menu = openInMenu
+        openIn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        openInMenu.delegate = self
         let stack = NSStackView(views: [address, copy, openIn])
         stack.orientation = .horizontal
         stack.spacing = 8
@@ -193,7 +218,7 @@ final class LittleArcBar: NSView, NSTextFieldDelegate {
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        rebuildMenu()
+        updateSpaces()
     }
 
     @available(*, unavailable)
@@ -232,25 +257,31 @@ final class LittleArcBar: NSView, NSTextFieldDelegate {
 
     @objc private func copyClicked() { onCopy?() }
 
+    @objc private func openInCurrentClicked() { onOpenIn?(nil) }
+
     @objc private func openInClicked(_ sender: NSMenuItem) {
         onOpenIn?(sender.representedObject as? SpaceID)
     }
 
+    /// Refreshes the button's title and menu from the current spaces.
+    func updateSpaces() {
+        openIn.title = "Open in \(currentSpaceName())"
+        rebuildMenu()
+    }
+
     fileprivate func rebuildMenu() {
-        let menu = openIn.menu ?? NSMenu()
-        menu.removeAllItems()
-        menu.addItem(withTitle: "Open in \(currentSpaceName())", action: nil, keyEquivalent: "")  // the title
+        openInMenu.removeAllItems()
         let current = NSMenuItem(title: "Open in \(currentSpaceName())", action: #selector(openInClicked(_:)),
                                  keyEquivalent: "o")
         current.target = self
-        menu.addItem(current)
+        openInMenu.addItem(current)
         let others = spaces()
-        if !others.isEmpty { menu.addItem(.separator()) }
+        if !others.isEmpty { openInMenu.addItem(.separator()) }
         for space in others {
             let item = NSMenuItem(title: space.name, action: #selector(openInClicked(_:)), keyEquivalent: "")
             item.representedObject = space.id
             item.target = self
-            menu.addItem(item)
+            openInMenu.addItem(item)
         }
     }
 }

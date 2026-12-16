@@ -231,6 +231,62 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     harness.tabs.stop()
 }
 
+@MainActor
+@Test func floatingVideoGoesToTheNearestCorner() {
+    // A second display, so the origin isn't zero. Free space is 800 x 600: a margin of 14.
+    let screen = NSRect(x: 1000, y: 100, width: 1200, height: 800)
+    func corner(_ x: CGFloat, _ y: CGFloat) -> NSRect {
+        PictureInPictureCorners.cornerFrame(for: NSRect(x: x, y: y, width: 400, height: 200), in: screen)
+    }
+    let left: CGFloat = 1014, right: CGFloat = 1786, bottom: CGFloat = 114, top: CGFloat = 686
+    func frame(_ x: CGFloat, _ y: CGFloat) -> NSRect { NSRect(x: x, y: y, width: 400, height: 200) }
+
+    #expect(corner(1300, 300) == frame(left, bottom))
+    #expect(corner(1500, 300) == frame(right, bottom))
+    #expect(corner(1300, 500) == frame(left, top))
+    #expect(corner(1500, 500) == frame(right, top))
+    #expect(corner(1400, 400) == frame(right, top), "the exact middle still picks a corner")
+    #expect(corner(900, 50) == frame(left, bottom), "partly off screen comes back")
+    #expect(corner(right, top) == frame(right, top), "a window in its corner stays")
+}
+
+@MainActor
+@Test func backToTabShowsTheVideosTab() async throws {
+    let harness = try await Harness()
+    let pip = harness.media.pip
+    var calls: [Bool] = []
+    pip.setPictureInPicture = { _, enter in
+        calls.append(enter)
+        return true
+    }
+    let (video, videoTab) = try await harness.open("https://youtube.example/watch")
+    videoTab.simulateMedia(audible: true, videoPlaying: true)
+    try await harness.settle(video) { $0.hasVideoPlaying }
+    let videoSpace = harness.tabs.activeSpaceID
+
+    // The video's tab is in another space by the time the button is clicked.
+    let space = try await harness.shell.store.createSpace(name: "Other")
+    await harness.tabs.switchToSpace(space.id)
+    let (other, _) = try await harness.open("https://docs.example/")
+    await harness.media.tabsChanged()
+    #expect(pip.poppedOut == [video])
+
+    videoTab.delegate?.tabDidRequestActivation(videoTab)
+    for _ in 0..<100 where harness.tabs.activeItemID != video { try await Task.sleep(for: .milliseconds(10)) }
+    await harness.media.tabsChanged()
+    #expect(harness.tabs.activeItemID == video)
+    #expect(harness.tabs.activeSpaceID == videoSpace)
+    #expect(pip.poppedOut.isEmpty)
+    #expect(calls == [true], "the window already closed; nothing left to exit")
+
+    // Leaving again pops it out as before.
+    await harness.tabs.activate(other)
+    await harness.media.tabsChanged()
+    #expect(calls == [true, true])
+    #expect(pip.poppedOut == [video])
+    harness.tabs.stop()
+}
+
 // MARK: Developer mode
 
 @Test func localSitesAreRecognised() {
