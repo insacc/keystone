@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import DesignSystem
+import EngineKit
 import SwiftUI
 
 /// Traffic-light row with back/forward/reload, then the URL bar.
@@ -15,6 +16,11 @@ struct SidebarHeader: View {
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
 
+    /// Reads `tabStates`, which is observed; `activeTab.state` is not.
+    private var activeState: TabState? {
+        tabs.activeItemID.flatMap { tabs.tabStates[$0] }
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             // One row with the window buttons, like Arc: toggle and the nav arrows
@@ -22,10 +28,10 @@ struct SidebarHeader: View {
             HStack(spacing: 2) {
                 Spacer().frame(width: Self.windowButtonsWidth)
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
-                navButton("chevron.left", "Back", enabled: tabs.activeTab?.state.canGoBack == true) {
+                navButton("chevron.left", "Back", enabled: activeState?.canGoBack == true) {
                     tabs.activeTab?.goBack()
                 }
-                navButton("chevron.right", "Forward", enabled: tabs.activeTab?.state.canGoForward == true) {
+                navButton("chevron.right", "Forward", enabled: activeState?.canGoForward == true) {
                     tabs.activeTab?.goForward()
                 }
                 navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }

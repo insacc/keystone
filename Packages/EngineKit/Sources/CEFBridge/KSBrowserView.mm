@@ -151,6 +151,23 @@ class ImageDone : public CefDownloadImageCallback {
     IMPLEMENT_REFCOUNTING(ImageDone);
 };
 
+/// Reads where the current entry sits in a browser's history.
+class HistoryPositionVisitor : public CefNavigationEntryVisitor {
+ public:
+    bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index, int total) override {
+        if (!current) return true;
+        can_go_back = index > 0;
+        can_go_forward = index < total - 1;
+        return false;
+    }
+
+    bool can_go_back = false;
+    bool can_go_forward = false;
+
+ private:
+    IMPLEMENT_REFCOUNTING(HistoryPositionVisitor);
+};
+
 /// Client for a DevTools browser docked in its page's KSBrowserView.
 class DevToolsClient : public CefClient, public CefLifeSpanHandler {
  public:
@@ -271,7 +288,13 @@ class KSClient : public CefClient,
     // Display -----------------------------------------------------------------
 
     void OnAddressChange(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, const CefString &url) override {
-        if (frame->IsMain()) [owner_.delegate browserView:owner_ addressChanged:ks::Str(url)];
+        if (!frame->IsMain()) return;
+        // Not browser->CanGoBack(): CEF caches it until the next loading-state
+        // change, so it is stale after pushState.
+        CefRefPtr<HistoryPositionVisitor> history = new HistoryPositionVisitor();
+        browser->GetHost()->GetNavigationEntries(history, false);
+        [owner_.delegate browserView:owner_ addressChanged:ks::Str(url) canGoBack:history->can_go_back
+                        canGoForward:history->can_go_forward];
     }
 
     void OnTitleChange(CefRefPtr<CefBrowser> browser, const CefString &title) override {
