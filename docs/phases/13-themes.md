@@ -34,6 +34,9 @@ theme to the DesignSystem `ThemePalette`:
   - At full intensity it is solid.
   - The window's appearance switches to dark or light, so system text
     colours stay readable.
+- **Auto themes** follow the app's effective appearance, so they update when
+  macOS switches or when `NSApp.appearance` is set (the UI tour's
+  `light-mode` step).
 - **Film grain:** a Core Image noise tile blended (overlay) over the
   sidebar.
 - **Command bar:** the selected row uses the space's accent.
