@@ -55,6 +55,8 @@ enum PageScripts {
           window.__ksMedia = report;
           for (const type of ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadeddata'])
             document.addEventListener(type, report, true);
+          document.addEventListener('leavepictureinpicture',
+            () => console.debug(token + JSON.stringify({ pictureInPictureLeft: true })), true);
           report();
         })();
         """
