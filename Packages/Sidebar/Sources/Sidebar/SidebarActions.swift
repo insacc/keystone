@@ -167,7 +167,8 @@ extension SidebarActions {
         if let session = tabs.favoriteSessionID(for: favorite.id), let page = tabs.tabStates[session],
            !page.isUnloaded, let item = tabs.item(session) { return item }
         func isMatch(_ item: SidebarItem) -> Bool {
-            guard item.kind == .tab, !tabs.isFavoriteSession(item.id), let state = tabs.tabStates[item.id], !state.isUnloaded else { return false }
+            guard item.kind == .tab, !tabs.isFavoriteSession(item.id),
+                  let state = tabs.tabStates[item.id], !state.isUnloaded else { return false }
             return FavoriteMatching.matches(favorite, url: state.url)
         }
         if let active = tabs.activeItemID.flatMap({ tabs.item($0) }), isMatch(active) { return active }
