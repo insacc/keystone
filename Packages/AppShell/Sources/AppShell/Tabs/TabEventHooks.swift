@@ -19,6 +19,8 @@ public final class TabEventHooks {
     public var fullscreenChanged: ((any EngineTab, Bool) -> Void)?
     /// The page's media session (title, artist, artwork, playing) changed or ended (nil).
     public var mediaSessionChanged: ((any EngineTab, MediaSessionInfo?) -> Void)?
+    /// The user asked to see this tab from outside its page (picture-in-picture's "Back to tab").
+    public var activationRequested: ((any EngineTab) -> Void)?
     /// A console message from the page.
     public var consoleMessage: ((any EngineTab, ConsoleMessage) -> Void)?
     /// A page asked for a new tab (link with target=_blank, ⌘-click). Return

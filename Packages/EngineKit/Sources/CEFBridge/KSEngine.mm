@@ -68,18 +68,20 @@ KSRequestFilterBlock CurrentRequestFilter() {
 
 }  // namespace ks
 
-#pragma mark - Picture-in-picture close button
+#pragma mark - Picture-in-picture window buttons
 
 /// Set while a press on the picture-in-picture X is handled with Keystone in the background.
 static bool g_keep_in_background = false;
 
-/// CEF has no callback for the picture-in-picture window's buttons, so recognise X by
-/// Chromium's own (localized) label for it.
-static BOOL IsPictureInPictureClosePress(NSEvent *event) {
-    if (!g_running || event.type != NSEventTypeLeftMouseDown) return NO;
+/// When "Back to tab" was last clicked (NSEvent timestamp); 0 once consumed.
+static NSTimeInterval g_back_to_tab_click = 0;
+
+/// CEF has no callback for the picture-in-picture window's buttons, so recognise a
+/// button by Chromium's own (localized) label for it. `label_name` is its string's pack name.
+static BOOL IsOverPictureInPictureButton(NSEvent *event, const char *label_name) {
     NSWindow *window = event.window;
     if (![NSStringFromClass(window.class) hasPrefix:@"NativeWidgetMac"]) return NO;
-    int stringID = cef_id_for_pack_string_name("IDS_PICTURE_IN_PICTURE_CLOSE_CONTROL_TEXT");
+    int stringID = cef_id_for_pack_string_name(label_name);
     if (stringID < 0) return NO;
     NSString *expected = ks::Str(CefResourceBundle::GetGlobal()->GetLocalizedString(stringID));
     if (expected.length == 0) return NO;
@@ -90,6 +92,16 @@ static BOOL IsPictureInPictureClosePress(NSEvent *event) {
     NSString *title = [element respondsToSelector:@selector(accessibilityTitle)]
         ? [element accessibilityTitle] : nil;
     return [label isEqualToString:expected] || [title isEqualToString:expected];
+}
+
+static BOOL IsPictureInPictureClosePress(NSEvent *event) {
+    return g_running && event.type == NSEventTypeLeftMouseDown
+        && IsOverPictureInPictureButton(event, "IDS_PICTURE_IN_PICTURE_CLOSE_CONTROL_TEXT");
+}
+
+static BOOL IsBackToTabClick(NSEvent *event) {
+    return g_running && event.type == NSEventTypeLeftMouseUp
+        && IsOverPictureInPictureButton(event, "IDS_PICTURE_IN_PICTURE_BACK_TO_TAB_CONTROL_TEXT");
 }
 
 static BOOL ShouldDelayWindowOrdering(NSView *view, SEL selector, NSEvent *event) {
@@ -129,6 +141,9 @@ static void InstallPictureInPictureCloseHook() {
 
 - (void)sendEvent:(NSEvent *)event {
     CefScopedSendingEvent sendingEventScoper;
+    // Here and not in a local event monitor: Chromium captures the mouse while a button is
+    // pressed, and the mouse-up then does not always reach other monitors.
+    if (IsBackToTabClick(event)) g_back_to_tab_click = event.timestamp;
     [super sendEvent:event];
     if (g_keep_in_background) {
         // Delaying alone would still activate Keystone on mouse-up.
@@ -278,6 +293,13 @@ static void (^g_will_quit_handler)(void) = nil;
 
 + (NSInteger)liveBrowserCount {
     return (NSInteger)g_browsers.size();
+}
+
++ (BOOL)consumePictureInPictureBackToTabClick {
+    BOOL recent = g_back_to_tab_click > 0
+        && NSProcessInfo.processInfo.systemUptime - g_back_to_tab_click < 2;
+    g_back_to_tab_click = 0;
+    return recent;
 }
 
 + (void)setRequestFilter:(KSRequestFilterBlock)filter {

@@ -1,9 +1,12 @@
 import AppKit
+import CryptoKit
+import Network
 import Observation
 
 /// Favicon images by URL, fetched once and shared by everything that shows a
-/// page (sidebar rows, Favorites, command bar results). Observable, so SwiftUI
-/// views redraw when an image arrives.
+/// page (sidebar rows, Favorites, command bar results). Kept on disk between
+/// launches, so tabs show their icon before they are opened. Observable, so
+/// SwiftUI views redraw when an image arrives.
 @MainActor
 @Observable
 public final class FaviconCache {
@@ -14,12 +17,27 @@ public final class FaviconCache {
     /// that got nil while `/favicon.ico` was pending asks again and starts discovery.
     /// Only the fetch task writes it, never a view update, so observing it can't loop.
     private var failed: Set<String> = []
-    /// Site origin (`https://host`) -> icon URL declared by its page. Observed so tiles redraw.
+    /// Site origin (`https://host[:port]`) -> icon URL declared by its page. Observed so tiles redraw.
     private var discoveredIcons: [String: String] = [:]
     @ObservationIgnored private var discovering: Set<String> = []
     @ObservationIgnored private var undiscoverable: Set<String> = []
     /// Called when an image arrives (AppKit views that redraw by hand).
     @ObservationIgnored public var onLoad: (() -> Void)?
+    /// Where icons are kept between launches; nil (tests) keeps them in memory only.
+    @ObservationIgnored private var directory: URL?
+    /// Icons read back from `directory`. Not observed: filled during view updates.
+    @ObservationIgnored private var savedImages: [String: NSImage] = [:]
+    /// Seconds to wait before each new try after a connection failure.
+    @ObservationIgnored private let retryDelays: [Double]
+    /// Icon URLs and site origins still out of reach after the retries; see `networkChanged()`.
+    @ObservationIgnored private(set) var unreachable: Set<String> = []
+    @ObservationIgnored private var unreachableOrigins: Set<String> = []
+    @ObservationIgnored private var networkChanges = 0
+    @ObservationIgnored private var pathMonitor: NWPathMonitor?
+
+    init(retryDelays: [Double] = [5, 30]) {
+        self.retryDelays = retryDelays
+    }
 
     /// The icon for a page: its stored favicon URL, else the site's /favicon.ico,
     /// so pages that haven't loaded this session still show their site. When that
@@ -32,16 +50,17 @@ public final class FaviconCache {
         return discoveredImage(forPage: page)
     }
 
-    /// `https://host/favicon.ico` for a web page; nil for anything else.
+    /// `https://host[:port]/favicon.ico` for a web page; nil for anything else.
     public nonisolated static func fallbackURL(forPage page: String?) -> String? {
         origin(ofPage: page).map { "\($0)/favicon.ico" }
     }
 
-    /// `scheme://host` for an http(s) page; nil for anything else.
+    /// `scheme://host[:port]` for an http(s) page; nil for anything else.
     nonisolated static func origin(ofPage page: String?) -> String? {
         guard let page, let url = URL(string: page), let host = url.host(),
               let scheme = url.scheme, ["http", "https"].contains(scheme) else { return nil }
-        return "\(scheme)://\(host)"
+        let port = url.port.map { ":\($0)" } ?? ""
+        return "\(scheme)://\(host)\(port)"
     }
 
     /// The image of the icon the site declares; starts discovering it on first ask.
@@ -49,22 +68,27 @@ public final class FaviconCache {
     /// which can be one-time links (login, reset, unsubscribe, signed downloads) that a
     /// background GET would use up, and the result is keyed by origin anyway.
     private func discoveredImage(forPage page: String) -> NSImage? {
-        guard let origin = Self.origin(ofPage: page), let rootURL = URL(string: "\(origin)/") else { return nil }
+        guard let origin = Self.origin(ofPage: page) else { return nil }
         if let icon = discoveredIcons[origin] { return image(for: icon) }
         guard !discovering.contains(origin), !undiscoverable.contains(origin) else { return nil }
-        discovering.insert(origin)
+        discoverIcon(of: origin)
+        return nil
+    }
+
+    private func discoverIcon(of origin: String) {
+        guard let rootURL = URL(string: "\(origin)/"), discovering.insert(origin).inserted else { return }
         Task {
             defer { discovering.remove(origin) }
-            let fetched = try? await URLSession.shared.data(from: rootURL)
-            if let fetched, let html = Self.decodeHTML(fetched.0),
-               let icon = Self.iconURL(inHTML: html, base: fetched.1.url ?? rootURL) {
+            let result = await fetch(rootURL)
+            if case .loaded(let data, let response) = result, let html = Self.decodeHTML(data),
+               let icon = Self.iconURL(inHTML: html, base: response.url ?? rootURL) {
                 discoveredIcons[origin] = icon.absoluteString
                 onLoad?()
-            } else {
-                undiscoverable.insert(origin)  // don't ask again this session
+                return
             }
+            if case .unreachable = result { unreachableOrigins.insert(origin) }
+            undiscoverable.insert(origin)  // don't ask again, unless the network changes
         }
-        return nil
     }
 
     private nonisolated static let maxHTMLBytes = 512 * 1024
@@ -115,31 +139,172 @@ public final class FaviconCache {
         return nil
     }
 
-    /// The image for `url` if cached; otherwise starts a fetch and calls `onLoad` later.
+    /// The image for `url` if in memory or on disk; otherwise starts a fetch and calls `onLoad` later.
     public func image(for url: String?) -> NSImage? {
         guard let url else { return nil }
-        if let image = images[url] { return image }
+        if let image = images[url] ?? savedImages[url] { return image }
         guard !pending.contains(url), !failed.contains(url), let remote = URL(string: url),
-              ["http", "https"].contains(remote.scheme ?? "")
+              ["http", "https", "data"].contains(remote.scheme?.lowercased() ?? "")
         else { return nil }
-        pending.insert(url)
-        Task {
-            let data = try? await URLSession.shared.data(from: remote).0
-            pending.remove(url)
-            if let data, let image = NSImage(data: data), image.isValid {
-                images[url] = image
-                onLoad?()
-            } else {
-                failed.insert(url)  // don't ask again this session
-                onLoad?()  // callers ask again; a failed /favicon.ico moves on to discovery
-            }
-        }
+        if let image = savedImage(for: url) { return image }
+        load(url, from: remote)
         return nil
+    }
+
+    private func load(_ url: String, from remote: URL) {
+        guard pending.insert(url).inserted else { return }
+        Task {
+            let result = await fetch(remote)
+            pending.remove(url)
+            if case .loaded(let data, _) = result, store(data, for: url) { return }
+            if case .unreachable = result { unreachable.insert(url) }
+            failed.insert(url)  // don't ask again, unless the network changes
+            onLoad?()  // callers ask again; a failed /favicon.ico moves on to discovery
+        }
     }
 
     /// Remembers an image the app already has (a live tab's favicon).
     public func store(_ image: NSImage, for url: String) {
         guard images[url] !== image else { return }
         images[url] = image
+    }
+
+    /// Remembers an icon's bytes, now and for later launches. False if they are not an image.
+    @discardableResult
+    public func store(_ data: Data, for url: String) -> Bool {
+        guard let image = NSImage(data: data), image.isValid else { return false }
+        images[url] = image
+        save(data, for: url)
+        onLoad?()
+        return true
+    }
+
+    // MARK: Downloads
+
+    private nonisolated static let session: URLSession = {
+        let configuration = URLSessionConfiguration.default
+        // Waiting would also cover refused connections and failed lookups, which then
+        // never throw: `fetch` could not retry them, and they would hang until the timeout.
+        configuration.waitsForConnectivity = false
+        configuration.timeoutIntervalForRequest = 30
+        configuration.timeoutIntervalForResource = 60
+        return URLSession(configuration: configuration)
+    }()
+
+    private nonisolated static let transientErrors: Set<URLError.Code> = [
+        .timedOut, .networkConnectionLost, .notConnectedToInternet,
+        .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed,
+    ]
+
+    private enum FetchResult {
+        case loaded(Data, URLResponse)
+        /// No connection, even after the retries: worth another try when the network changes.
+        case unreachable
+        case failed
+    }
+
+    /// Loads `url`, trying again when the connection (not the server) fails. A network
+    /// change meanwhile starts the retries over.
+    private func fetch(_ url: URL) async -> FetchResult {
+        var delays = retryDelays[...]
+        var seenChanges = networkChanges
+        while true {
+            do {
+                let (data, response) = try await Self.session.data(from: url)
+                return .loaded(data, response)
+            } catch {
+                guard let code = (error as? URLError)?.code, Self.transientErrors.contains(code)
+                else { return .failed }
+                watchNetwork()
+                if seenChanges != networkChanges {
+                    seenChanges = networkChanges
+                    delays = retryDelays[...]
+                }
+                guard let delay = delays.popFirst() else { return .unreachable }
+                try? await Task.sleep(for: .seconds(delay))
+            }
+        }
+    }
+
+    /// Starts watching for network changes, once something could not be reached.
+    private func watchNetwork() {
+        guard pathMonitor == nil else { return }
+        let monitor = NWPathMonitor()
+        monitor.pathUpdateHandler = { [weak self] path in
+            guard path.status == .satisfied else { return }
+            Task { @MainActor in self?.networkChanged() }
+        }
+        monitor.start(queue: .main)
+        pathMonitor = monitor
+    }
+
+    /// Asks again for everything that could not be reached. The URLs stay in `failed`
+    /// until then, so an icon found another way doesn't flicker.
+    func networkChanged() {
+        networkChanges += 1
+        let urls = unreachable
+        let origins = unreachableOrigins
+        unreachable = []
+        unreachableOrigins = []
+        for url in urls where images[url] == nil {
+            if let remote = URL(string: url) { load(url, from: remote) }
+        }
+        for origin in origins { discoverIcon(of: origin) }
+    }
+
+    // MARK: Icons on disk
+
+    private nonisolated static let maxSavedBytes = 1024 * 1024
+    private nonisolated static let maxSavedAge: TimeInterval = 180 * 86400
+
+    /// Keeps icons in `directory` from now on and drops files not written for 180 days.
+    public func keepIcons(in directory: URL) {
+        self.directory = directory
+        let cutoff = Date().addingTimeInterval(-Self.maxSavedAge)
+        Self.removeFiles(in: directory) { $0 < cutoff }
+    }
+
+    /// Deletes icons saved since `date` (nil: all). Icons on screen stay until relaunch.
+    public func removeSavedIcons(since date: Date?) {
+        guard let directory else { return }
+        Self.removeFiles(in: directory) { modified in date.map { modified >= $0 } ?? true }
+    }
+
+    /// Deletes the files whose modification date `matches`, in the background.
+    private nonisolated static func removeFiles(in directory: URL,
+                                                where matches: @escaping @Sendable (Date) -> Bool) {
+        Task.detached(priority: .utility) {
+            let files = (try? FileManager.default.contentsOfDirectory(
+                at: directory, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+            for file in files {
+                let values = try? file.resourceValues(forKeys: [.contentModificationDateKey])
+                if matches(values?.contentModificationDate ?? .distantPast) {
+                    try? FileManager.default.removeItem(at: file)
+                }
+            }
+        }
+    }
+
+    /// The file for an icon URL; nil for `data:` URLs, which already hold their image.
+    private func file(for url: String) -> URL? {
+        guard let directory, !url.lowercased().hasPrefix("data:") else { return nil }
+        let name = SHA256.hash(data: Data(url.utf8)).map { String(format: "%02x", $0) }.joined()
+        return directory.appendingPathComponent(name)
+    }
+
+    private func savedImage(for url: String) -> NSImage? {
+        guard let file = file(for: url), let data = try? Data(contentsOf: file),
+              let image = NSImage(data: data), image.isValid else { return nil }
+        savedImages[url] = image
+        return image
+    }
+
+    private func save(_ data: Data, for url: String) {
+        guard data.count <= Self.maxSavedBytes, let file = file(for: url) else { return }
+        Task.detached(priority: .utility) {
+            try? FileManager.default.createDirectory(at: file.deletingLastPathComponent(),
+                                                     withIntermediateDirectories: true)
+            try? data.write(to: file, options: .atomic)
+        }
     }
 }

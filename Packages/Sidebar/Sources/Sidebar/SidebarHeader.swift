@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import DesignSystem
+import EngineKit
 import SwiftUI
 
 /// Traffic-light row with back/forward/reload, then the URL bar.
@@ -15,6 +16,11 @@ struct SidebarHeader: View {
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
 
+    /// Reads `tabStates`, which is observed; `activeTab.state` is not.
+    private var activeState: TabState? {
+        tabs.activeItemID.flatMap { tabs.tabStates[$0] }
+    }
+
     var body: some View {
         VStack(spacing: 8) {
             // One row with the window buttons, like Arc: toggle and the nav arrows
@@ -22,10 +28,10 @@ struct SidebarHeader: View {
             HStack(spacing: 2) {
                 Spacer().frame(width: Self.windowButtonsWidth)
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
-                navButton("chevron.left", "Back", enabled: tabs.activeTab?.state.canGoBack == true) {
+                navButton("chevron.left", "Back", enabled: activeState?.canGoBack == true) {
                     tabs.activeTab?.goBack()
                 }
-                navButton("chevron.right", "Forward", enabled: tabs.activeTab?.state.canGoForward == true) {
+                navButton("chevron.right", "Forward", enabled: activeState?.canGoForward == true) {
                     tabs.activeTab?.goForward()
                 }
                 navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
@@ -40,7 +46,7 @@ struct SidebarHeader: View {
                                  size: CGSize(width: 22, height: 22), pointSize: 12, action: onSearch)
                     .foregroundStyle(.secondary)
                 ForEach(accessories.accessories(in: .leading)) { $0.makeView() }
-                URLBar(tabs: tabs, address: address, onOpenLocation: onOpenLocation)
+                URLBar(tabs: tabs, state: tabs.activeTabState, address: address, onOpenLocation: onOpenLocation)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
             .padding(.leading, 4)
@@ -61,6 +67,8 @@ struct SidebarHeader: View {
 /// Rounded field showing the domain; clicking opens the command bar, or edits the full URL in place without one.
 struct URLBar: NSViewRepresentable {
     let tabs: TabManager
+    /// Passed as a value, so a navigation in the same tab updates the field.
+    let state: TabState?
     let address: AddressBarModel
     var onOpenLocation: () -> Bool = { false }
 
@@ -72,8 +80,8 @@ struct URLBar: NSViewRepresentable {
     }
 
     func updateNSView(_ field: URLField, context: Context) {
-        field.currentURL = tabs.activeTab?.state.url
-        field.isLoading = tabs.activeTab?.state.isLoading ?? false
+        field.currentURL = state?.url
+        field.isLoading = state?.isLoading ?? false
         field.address = address
         if field.handledFocusRequest != address.focusRequest {
             field.handledFocusRequest = address.focusRequest

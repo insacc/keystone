@@ -16,6 +16,8 @@ struct PageContextMenu {
 
     func menu(for tab: any EngineTab, params: ContextMenuParams) -> NSMenu {
         let menu = NSMenu()
+        // Keep the items' own enabled flags; AppKit would otherwise enable every item that has a target.
+        menu.autoenablesItems = false
         if let link = params.linkURL { addLinkItems(link, to: menu) }
         if params.mediaKind == .image, let image = params.mediaURL { addImageItems(image, tab: tab, to: menu) }
         if params.isEditable {

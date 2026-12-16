@@ -27,7 +27,7 @@ Top-level keys: `tabs`, `folders`, `groups`, `spaces`, `splitViewData`, `lastCol
     current page;
   - `_zenPinnedInitialState.entry`: the page the tab was pinned with. Pinned
     tabs import that, like Arc's "back to pinned URL";
-  - `image`: the favicon URL;
+  - `image`: the favicon URL, or the icon itself as a `data:image/` URL;
   - `zenIsGlance`: Glance (peek) tabs are skipped;
   - `zenIsEmpty`: the `about:blank` placeholders Zen keeps inside folders are
     skipped.
