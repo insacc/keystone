@@ -231,6 +231,25 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     harness.tabs.stop()
 }
 
+@MainActor
+@Test func floatingVideoGoesToTheNearestCorner() {
+    // A second display, so the origin isn't zero. Free space is 800 x 600: a margin of 14.
+    let screen = NSRect(x: 1000, y: 100, width: 1200, height: 800)
+    func corner(_ x: CGFloat, _ y: CGFloat) -> NSRect {
+        PictureInPictureCorners.cornerFrame(for: NSRect(x: x, y: y, width: 400, height: 200), in: screen)
+    }
+    let left: CGFloat = 1014, right: CGFloat = 1786, bottom: CGFloat = 114, top: CGFloat = 686
+    func frame(_ x: CGFloat, _ y: CGFloat) -> NSRect { NSRect(x: x, y: y, width: 400, height: 200) }
+
+    #expect(corner(1300, 300) == frame(left, bottom))
+    #expect(corner(1500, 300) == frame(right, bottom))
+    #expect(corner(1300, 500) == frame(left, top))
+    #expect(corner(1500, 500) == frame(right, top))
+    #expect(corner(1400, 400) == frame(right, top), "the exact middle still picks a corner")
+    #expect(corner(900, 50) == frame(left, bottom), "partly off screen comes back")
+    #expect(corner(right, top) == frame(right, top), "a window in its corner stays")
+}
+
 // MARK: Developer mode
 
 @Test func localSitesAreRecognised() {
