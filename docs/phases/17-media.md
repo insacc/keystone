@@ -9,6 +9,7 @@
 - Muted or silent autoplaying videos are skipped.
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.
+- After the floating window is dragged or resized, it slides to the nearest corner of its screen (`PictureInPictureCorners`). Chromium owns that window and CEF doesn't expose it, so it is recognised by Chromium's window class name, `NativeWidgetMacFramelessNSWindow`. Recheck the name whenever `cef.version` changes: if it no longer matches, the window just stays where it is dropped.
 
 **Media controls** (`MediaCenter`, `MediaCard`, `NowPlayingBridge`)
 - Fed by tab state (audible, video playing, muted) and EngineKit's media session events. These come through a new AppShell hook, `TabEventHooks.mediaSessionChanged` (Phase 3 commit 923f5fb).
@@ -35,7 +36,7 @@
 ## How to test
 
 ```sh
-cd Packages/Media && swift test   # 6 tests
+cd Packages/Media && swift test   # 9 tests
 scripts/check.sh
 ```
 
@@ -44,6 +45,7 @@ The tests cover:
 - Media from two tabs: the card picks the latest, Now Playing is published, media keys pause, mute works, and closing removes the entry.
 - A paused entry stays, then leaves when the tab navigates elsewhere, and Now Playing clears.
 - Auto PiP: switching away pops out, returning restores, and muted video, site exceptions and the global switch are all skipped.
+- The corner the floating window goes to, from each quarter of the screen and from the exact middle.
 - Local-site detection and the port label.
 - Console error counting, clear site data, DevTools and hiding on remote pages.
 
@@ -51,6 +53,7 @@ Manual acceptance (real window):
 1. Play a YouTube video and switch to another tab: the video pops out. Switch back: it returns.
 2. Play Spotify Web: the sidebar card appears and Control Center shows the track. Play/pause media keys pause and resume it.
 3. Turn the developer toolbar on in Settings › Media › Developer, then open a local dev server (for example `python3 -m http.server 8000`, then http://localhost:8000): the toolbar shows `localhost:8000`. Errors logged in the console bump the count.
+4. Drag the floating video window to the middle of the screen and release: it slides to the nearest corner.
 
 ## Left for later / requests
 
