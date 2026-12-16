@@ -66,8 +66,8 @@ private struct Harness {
     harness.registry.externalLinks.register("air-traffic", order: 10) { _ in .littleArc }
     #expect(harness.registry.externalLinks.destination(for: link) == .littleArc)
 
-    // The setting persists.
-    try await Task.sleep(for: .milliseconds(50))
+    // The setting persists, and the last of several quick changes wins.
+    await harness.components.settingsSave?.value
     let saved = try await harness.store.setting(ExternalLinkTarget.settingKey, as: ExternalLinkTarget.self)
     #expect(saved == .space(harness.space))
     #expect(harness.registry.commands.command("littleArc.new")?.shortcut
@@ -84,7 +84,7 @@ private struct Harness {
     let controller = try #require(harness.components.open(URL(string: "https://slack-link.example/thread")!))
     #expect(harness.components.windows.count == 1)
     #expect(controller.window?.frame.size == LittleArcWindowController.size)
-    #expect(controller.window?.level == .floating)
+    #expect(controller.window?.level == .normal, "other apps can come in front")
     #expect(harness.tabs.contents.flattened.isEmpty, "Little Arc pages are not in the sidebar")
 
     controller.moveToSpace(nil)
@@ -108,6 +108,34 @@ private struct Harness {
     let empty = try #require(harness.components.open(nil))
     #expect(empty.tab.state.url == nil)
     empty.window?.close()
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test(arguments: [NSEvent.ModifierFlags.command, [.command, .capsLock]])
+func commandWClosesOnlyItsLittleArc(modifiers: NSEvent.ModifierFlags) async throws {
+    let harness = try await Harness()
+    let tabID = try #require(await harness.tabs.openTab(URL(string: "https://main.example/")!))
+    await waitFor { harness.tabs.contents.flattened.map(\.id) == [tabID] }
+    try #require(harness.tabs.contents.flattened.map(\.id) == [tabID])
+    try #require(harness.tabs.activeItemID == tabID)
+    let first = try #require(harness.components.open(URL(string: "https://first.example/")!))
+    let second = try #require(harness.components.open(URL(string: "https://second.example/")!))
+    let window = try #require(first.window)
+    let characters = modifiers.contains(.capsLock) ? "W" : "w"
+    let event = try #require(NSEvent.keyEvent(
+        with: .keyDown, location: .zero, modifierFlags: modifiers, timestamp: 0, windowNumber: window.windowNumber,
+        context: nil, characters: characters, charactersIgnoringModifiers: characters, isARepeat: false, keyCode: 13))
+
+    #expect(window.performKeyEquivalent(with: event), "the main menu's Close Tab must not see it")
+    #expect(harness.components.windows.count == 1)
+    #expect(harness.components.windows.first === second)
+    #expect((first.tab as? FakeTab)?.isClosed == true)
+    #expect(harness.tabs.activeItemID == tabID)
+    #expect(harness.tabs.liveTab(for: tabID) != nil)
+    #expect(harness.tabs.contents.flattened.contains { $0.id == tabID })
+
+    second.window?.close()
     harness.tabs.stop()
 }
 
