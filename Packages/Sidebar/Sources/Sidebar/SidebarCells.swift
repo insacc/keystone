@@ -30,11 +30,16 @@ final class SidebarRowView: NSTableRowView {
     /// The wash's current opacity (tests).
     var washOpacity: Double { isActive ? 0 : Interaction.washOpacity(hovered: isHovered, pressed: false) }
 
+    /// The highlight's area: the row without its share of the gap to its neighbours.
+    var highlightRect: NSRect {
+        bounds.insetBy(dx: 0, dy: SidebarOutline.rowSpacing / 2)
+    }
+
     override func layout() {
         super.layout()
         CATransaction.begin()
         CATransaction.setDisableActions(true)
-        wash.layer.frame = bounds.insetBy(dx: 0, dy: 1)
+        wash.layer.frame = highlightRect
         CATransaction.commit()
     }
 
@@ -57,9 +62,8 @@ final class SidebarRowView: NSTableRowView {
     /// is the shared wash layer, not drawn here.
     override func drawBackground(in dirtyRect: NSRect) {
         guard isActive else { return }
-        let rect = bounds.insetBy(dx: 0, dy: 1)
         let radius = Interaction.rowCornerRadius
-        let path = NSBezierPath(roundedRect: rect, xRadius: radius, yRadius: radius)
+        let path = NSBezierPath(roundedRect: highlightRect, xRadius: radius, yRadius: radius)
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         NSGraphicsContext.saveGraphicsState()
         if !isDark {

@@ -55,7 +55,10 @@ enum ZenSessionReader {
         guard let url = source?["url"] as? String ?? current?["url"] as? String, ImportedLink.isImportable(url) else {
             return nil
         }
-        let favicon = (tab["image"] as? String).flatMap { ImportedLink.isImportable($0) ? $0 : nil }
+        // The session can hold the icon itself (`data:image/…`) instead of its address.
+        let favicon = (tab["image"] as? String).flatMap { image in
+            ImportedLink.isImportable(image) || image.hasPrefix("data:image/") ? image : nil
+        }
         return ImportedLink(url: url, title: source?["title"] as? String ?? "", faviconURL: favicon)
     }
 }
