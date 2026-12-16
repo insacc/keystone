@@ -21,7 +21,7 @@ struct SiteControlsButton: View {
     @State private var showing = false
 
     var body: some View {
-        let url = tabs.activeTab?.state.url
+        let url = tabs.activeTabState?.url
         let secure = url?.scheme == "https"
         let label = url == nil ? "Settings" : "Site controls"
         Button(action: activate) {
@@ -42,7 +42,7 @@ struct SiteControlsButton: View {
 
     /// Site controls need a page; without one the button opens Settings.
     private func activate() {
-        if tabs.activeTab?.state.url == nil {
+        if tabs.activeTabState?.url == nil {
             commands.perform("app.settings")
         } else {
             showing.toggle()
@@ -58,7 +58,7 @@ struct ShieldBadge: View {
     @State private var showing = false
 
     var body: some View {
-        let site = ContentBlocker.site(of: tabs.activeTab?.state.url)
+        let site = ContentBlocker.site(of: tabs.activeTabState?.url)
         let count = protection.blockedCount(for: tabs.activeTab)
         let active = site != nil && protection.isBlocking(site: site)
         if tabs.activeTab != nil, site != nil {
