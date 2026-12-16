@@ -6,6 +6,10 @@
 - When you switch away from a tab whose video is playing with sound, Media asks the page for picture-in-picture (`EngineTab.requestPictureInPicture`). That picks the largest playing video.
 - Switching to another app does the same for the active tab.
 - Returning to the tab (or to the browser window) ends it. A video the user popped out by hand is left alone.
+- Closing the floating window with X leaves the current tab alone. If another app is in front, that app stays in front. The hook is in EngineKit (`KSEngine.mm`), because the window belongs to Chromium.
+- "Back to tab" on the floating window shows the video's tab, switching space if needed, and brings its window to the front. The video keeps playing in the page.
+  - CEF has no callback for the floating window's buttons. The bridge recognises the click by the button's accessibility label (Chromium's own localized string), and the page's `leavepictureinpicture` event says which tab it was. Both are needed: the event also fires for X, for Keystone ending it, and for another video taking over.
+  - Not covered: pressing the button with the keyboard, and possibly videos in cross-origin iframes. There it only closes the window.
 - Muted or silent autoplaying videos are skipped.
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.
@@ -36,7 +40,7 @@
 ## How to test
 
 ```sh
-cd Packages/Media && swift test   # 9 tests
+cd Packages/Media && swift test   # 10 tests
 scripts/check.sh
 ```
 
@@ -46,14 +50,17 @@ The tests cover:
 - A paused entry stays, then leaves when the tab navigates elsewhere, and Now Playing clears.
 - Auto PiP: switching away pops out, returning restores, and muted video, site exceptions and the global switch are all skipped.
 - The corner the floating window goes to, from each quarter of the screen and from the exact middle.
+- "Back to tab": the video's tab is shown from another space, and leaving it again pops the video out.
 - Local-site detection and the port label.
 - Console error counting, clear site data, DevTools and hiding on remote pages.
 
 Manual acceptance (real window):
 1. Play a YouTube video and switch to another tab: the video pops out. Switch back: it returns.
+   Pop it out again and click "Back to tab" on the floating window: its tab is shown and the video keeps playing. Click X instead: the current tab stays.
 2. Play Spotify Web: the sidebar card appears and Control Center shows the track. Play/pause media keys pause and resume it.
 3. Turn the developer toolbar on in Settings › Media › Developer, then open a local dev server (for example `python3 -m http.server 8000`, then http://localhost:8000): the toolbar shows `localhost:8000`. Errors logged in the console bump the count.
 4. Drag the floating video window to the middle of the screen and release: it slides to the nearest corner.
+5. Pop out a video, put another app in front and click X on the floating window once: it closes, the other app stays in front and typing goes to it, and Keystone's selected tab is unchanged. Repeat with "Back to tab": Keystone comes forward. With Keystone in front, X closes the window as before.
 
 ## Left for later / requests
 

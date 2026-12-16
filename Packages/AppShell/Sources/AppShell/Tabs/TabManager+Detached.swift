@@ -26,6 +26,8 @@ extension TabManager {
         guard let item = try? await store.createTab(in: space, url: url?.absoluteString ?? "about:blank",
                                                     placement: .top) else { return nil }
         itemsByID[item.id] = item
+        // The page may have finished loading already, so no later change would save these.
+        savePageDetails(tab.state, for: item.id)
         if tab.profile === engineProfile(for: space) {
             track(tab, as: item)
             tab.setHidden(true)

@@ -90,6 +90,10 @@ final class TabEventHandler: EngineTabDelegate {
         manager?.eventHooks.consoleMessage?(tab, message)
     }
 
+    func tabDidRequestActivation(_ tab: any EngineTab) {
+        manager?.eventHooks.activationRequested?(tab)
+    }
+
     func tabDidClose(_ tab: any EngineTab) {
         manager?.eventHooks.tabClosed?(tab)
         manager?.tabClosedByEngine(tab)

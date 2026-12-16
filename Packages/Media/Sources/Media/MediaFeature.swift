@@ -44,6 +44,9 @@ final class MediaComponents {
         hooks.mediaSessionChanged = { [center] tab, session in center.sessionChanged(tab, session) }
         hooks.consoleMessage = { [devToolbar] tab, message in devToolbar.consoleMessage(tab, message) }
         hooks.tabClosed = { [center] tab in center.tabClosed(tab) }
+        hooks.activationRequested = { [weak self, weak shell = registry.shell] tab in
+            Task { await self?.returnToTab(tab, shell: shell) }
+        }
 
         let center = center
         registry.sidebarSections.register(SidebarSection(id: "media.card", placement: .bottom, order: 90) {
@@ -116,6 +119,25 @@ final class MediaComponents {
                 }
             },
         ]
+    }
+
+    /// Shows the tab whose picture-in-picture window asked to go back to it.
+    func returnToTab(_ tab: any EngineTab, shell: Shell?) async {
+        guard let id = tabs.sidebarItemID(for: tab) else {
+            bringForward(tab.view.window) // Little Arc, Peek or a popup
+            return
+        }
+        pip.didLeave(id)
+        // Before raising the window, so it never shows the wrong tab first.
+        await center.goTo(id)
+        bringForward(shell?.windowController?.window)
+    }
+
+    private func bringForward(_ window: NSWindow?) {
+        guard let window else { return }
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
+        (NSApp as NSApplication?)?.activate()
     }
 
     func tabsChanged() async {
