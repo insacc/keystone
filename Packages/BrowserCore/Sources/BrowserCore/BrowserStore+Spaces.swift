@@ -48,14 +48,21 @@ public extension BrowserStore {
         observe(Self.fetchSpaces)
     }
 
-    /// Creates a space; `profileID` nil uses the first profile.
+    /// Creates a space; `profileID` nil uses the first profile. It takes over the
+    /// archive limit when every existing space has the same one.
     func createSpace(name: String, icon: String? = nil, profileID: ProfileID? = nil,
                      placement: Placement<SpaceID> = .bottom) async throws -> Space {
         try await write { db in
             let profile = try profileID ?? Profile.order(Column("name")).fetchOne(db)?.id
             guard let profile else { throw BrowserStoreError.notFound("profile") }
-            let key = try Ordering.key(for: placement, in: try Self.fetchSpaces(db).map { ($0.id, $0.sortKey) })
-            let space = Space(name: name, icon: icon, profileID: profile, sortKey: key)
+            let existing = try Self.fetchSpaces(db)
+            let key = try Ordering.key(for: placement, in: existing.map { ($0.id, $0.sortKey) })
+            var space = Space(name: name, icon: icon, profileID: profile, sortKey: key)
+            // One limit everywhere reads as a global setting, so a new space follows it.
+            if let first = existing.first,
+               existing.allSatisfy({ $0.archiveAfterHours == first.archiveAfterHours }) {
+                space.archiveAfterHours = first.archiveAfterHours
+            }
             try space.insert(db)
             return space
         }

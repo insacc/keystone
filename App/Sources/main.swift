@@ -1,5 +1,6 @@
 import AppKit
 import EngineKitCEF
+import Protection
 
 // Programmatic entry point: no storyboard, no nib. Top-level code runs on the main actor.
 //
@@ -13,10 +14,13 @@ let dataDirectory = ProcessInfo.processInfo.environment["KEYSTONE_DATA_DIR"].map
     ?? FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("Keystone")
 let engineStorage = dataDirectory.appendingPathComponent("Engine")
+// Chromium reads extensions only while starting; also clears out removed ones.
+let extensionPaths = ExtensionLibrary(dataDirectory: dataDirectory).prepareForLaunch()
 do {
     // Mock keychain until signing is set up: the real one prompts for
     // "Chromium Safe Storage" on every ad-hoc-signed build.
-    try engine.start(EngineConfig(rootStorageURL: engineStorage, useMockKeychain: true))
+    try engine.start(EngineConfig(rootStorageURL: engineStorage, useMockKeychain: true,
+                                  extensionPaths: extensionPaths))
 } catch {
     FileHandle.standardError.write(Data("Keystone: engine failed to start: \(error)\n".utf8))
     exit(1)

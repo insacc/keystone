@@ -78,7 +78,7 @@ private struct Harness {
 @Test func idleTodayTabsMoveToTheArchiveAndRestore() async throws {
     let harness = try await Harness()
     let tabs = harness.tabs
-    await harness.archiver.setDebugMinutes(1)
+    harness.archiver.setDebugMinutes(1)
     let idle = try await harness.open("https://idle.example/")
     let pinned = try await harness.open("https://pinned.example/")
     try await harness.store.pin(pinned)
@@ -112,13 +112,87 @@ private struct Harness {
     #expect(today.first?.currentURL?.contains("idle.example") == true, "top of Today")
 
     // Back to the spaces' own setting (24 hours by default).
-    await harness.archiver.setDebugMinutes(nil)
+    harness.archiver.setDebugMinutes(nil)
     harness.clock.advance(minutes: 60)
     #expect(await harness.archiver.runOnce().isEmpty)
     await harness.archiver.setInterval(.never, for: space)
     harness.clock.advance(minutes: 60 * 48)
     #expect(await harness.archiver.runOnce().isEmpty, "never")
     tabs.stop()
+}
+
+/// Time on screen counts as use: the limit starts when the tab is left, not when it was opened.
+@MainActor
+@Test func tabKeptOnScreenIsIdleOnlyAfterLeavingIt() async throws {
+    let harness = try await Harness()
+    harness.archiver.setDebugMinutes(1)
+    let other = try await harness.open("https://other.example/")
+    let watched = try await harness.open("https://watched.example/")
+    try await harness.store.pin(other)
+    harness.clock.advance(minutes: 3)
+    await harness.tabs.activate(other)
+    #expect(await harness.archiver.runOnce().isEmpty, "just left the screen")
+    harness.clock.advance(minutes: 1.5)
+    #expect(await harness.archiver.runOnce() == [watched])
+    harness.tabs.stop()
+}
+
+/// The launch sweep runs before TabManager has restored the selection.
+@MainActor
+@Test func launchSweepKeepsTheRememberedTab() async throws {
+    let harness = try await Harness()
+    let idle = try await harness.open("https://idle.example/")
+    let last = try await harness.open("https://last.example/")
+    await harness.tabs.saveNow()
+    harness.tabs.stop()
+    harness.clock.advance(minutes: 60 * 25)
+
+    let clock = harness.clock
+    let relaunched = TabManager(store: harness.store, engine: FakeEngine(),
+                                engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-archive"), now: { clock.now })
+    let archiver = AutoArchiver(tabs: relaunched)
+    archiver.now = { clock.now }
+    #expect(relaunched.activeItemID == nil)
+    #expect(await archiver.runOnce() == [idle])
+    await relaunched.start()
+    #expect(relaunched.activeItemID == last)
+    relaunched.stop()
+}
+
+@MainActor
+@Test func savedDebugIntervalIsIgnoredAndRemoved() async throws {
+    let harness = try await Harness()
+    try await harness.store.setSetting(AutoArchiver.debugMinutesKey, to: 1)
+    await harness.archiver.load()
+    #expect(harness.archiver.debugMinutes == nil)
+    #expect(try await harness.store.setting(AutoArchiver.debugMinutesKey, as: Int.self) == nil)
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func allSpacesSetterChangesEverySpace() async throws {
+    let harness = try await Harness()
+    let work = try await harness.store.createSpace(name: "Work")
+    await harness.archiver.setInterval(.never, for: work.id)
+    await harness.archiver.setIntervalForAllSpaces(.week)
+    #expect(try await harness.store.spaces().map(\.archiveAfterHours) == [168, 168])
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func newSpacesTakeOverTheSharedArchiveLimit() async throws {
+    let store = try BrowserStore.inMemory()
+    let home = try #require(try await store.spaces().first)
+    try await store.updateSpace(home.id) { $0.archiveAfterHours = 168 }
+    let work = try await store.createSpace(name: "Work")
+    #expect(work.archiveAfterHours == 168)
+    #expect(try await store.space(work.id)?.archiveAfterHours == 168)
+
+    try await store.updateSpace(work.id) { $0.archiveAfterHours = nil }
+    #expect(try await store.createSpace(name: "Mixed").archiveAfterHours == 24, "limits differ: the default")
+
+    for space in try await store.spaces() { try await store.updateSpace(space.id) { $0.archiveAfterHours = nil } }
+    #expect(try await store.createSpace(name: "Never").archiveAfterHours == nil)
 }
 
 @MainActor
