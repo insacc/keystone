@@ -25,16 +25,17 @@ working popup blocker. Nothing found blocks Phases 2-11.
 
 Two capabilities do **not** come with the stock CEF build and must be decided:
 
-1. **No Chrome Web Store extensions in embedded tabs.** On macOS CEF forces the
-   Alloy runtime style for any browser that has a parent `NSView`, and CEF 158
-   has no extension API for Alloy. Extensions only exist in Chrome-style browsers,
-   which CEF draws in its own top-level windows with Chrome's UI. Recommendation:
-   plan Phase 14 as **built-in content blocking** (filter lists applied in
-   EngineKit's request handling), and treat Web Store extensions as out of scope
-   unless we later move to a custom Chromium build.
+1. **Extensions in embedded tabs: partly, through `--load-extension`.** *(Corrected
+   2026-12-15. The spike said no without trying it; see "Extensions, tested" below.)*
+   On macOS CEF forces the Alloy runtime style for any browser that has a parent
+   `NSView`, and CEF 158 has no extension API of its own. But Chromium's
+   `--load-extension` switch loads unpacked extensions into every profile, and they
+   run in our tabs. Extension UI (toolbar buttons, popups) does not exist there.
 2. **No H.264/AAC and no Widevine.** Standard CEF builds ship only open codecs.
-   YouTube works (VP9/AV1/Opus), but plain MP4 video, many social and news sites,
-   and every DRM service (Netflix, Spotify Web, Disney+, Prime Video) do not.
+   Ordinary YouTube uploads work (VP9/AV1/Opus), but YouTube live streams that
+   offer only AAC audio ("Your browser can't play this video"), plain MP4 video,
+   many social and news sites, and every DRM service (Netflix, Spotify Web,
+   Disney+, Prime Video) do not.
    Recommendation: build CEF from source with proprietary codecs before any public
    release (Phase 17 or earlier); for DRM, offer "Open in Safari/Chrome" until a
    Widevine licence is obtained (see options below).
@@ -50,7 +51,7 @@ Two capabilities do **not** come with the stock CEF build and must be decided:
 | Separate profiles (two `CefRequestContext`s, separate cache paths) | **works** | Cookie + localStorage set in A on an origin are invisible to B on the same origin. Two Google accounts: not done automatically (needs a human sign-in), but this is the same mechanism. |
 | Runtime style: Alloy, embedded | **works** | Forced: requesting Chrome style for a child view logs `Chrome style is not supported for this browser` and yields Alloy. |
 | Runtime style: Chrome, top-level CEF window | **works** | Opens a CEF-owned window with Chrome UI; cannot be embedded in our window. |
-| Chrome Web Store extensions (1Password, uBlock Origin Lite, Dark Reader) | **no** (embedded) / **manual** (Chrome-style window) | No extension API in CEF 158; Alloy has none. Installing in the Chrome-style window is a manual check (button in the spike). Either way they would not run in our tabs. |
+| Chrome Web Store extensions (1Password, uBlock Origin Lite, Dark Reader) | **partial** (embedded, via `--load-extension`) | uBlock Origin Lite and Dark Reader work in our tabs. No toolbar buttons or popups, so 1Password is not fully usable. See "Extensions, tested". |
 | Picture-in-picture | **partial** | `pictureInPictureEnabled` and Document PiP APIs are present. Actually entering PiP needs a user gesture; synthetic clicks did not reach the page from a background-launched app. **Manual:** play a YouTube video, right-click twice, Picture in Picture. |
 | Media keys / Now Playing | **manual** | `navigator.mediaSession` exists. Check play/pause keys and Control Center while a YouTube tab plays. |
 | DevTools | **works** | `ShowDevTools` opens a CEF-owned window. Docked DevTools would need our own view. |
@@ -59,11 +60,33 @@ Two capabilities do **not** come with the stock CEF build and must be decided:
 | `window.open` with a gesture, Google OAuth popups | **manual** | Default CEF popup windows are allowed in `OnBeforePopup` and keep `window.opener`. Click any "Sign in with Google" button to check. |
 | File upload | **manual** | Alloy uses CEF's default `NSOpenPanel`. |
 | Camera / microphone | **partial** | `getUserMedia` present; permission callbacks implemented (spike grants all and logs). Info.plist has usage strings. **Manual:** https://webcamtests.com or a Meet test call. |
-| VP9, AV1, Opus, MP3, MSE (VP9) | **works** | `canPlayType` "probably"; YouTube plays. |
+| VP9, AV1, Opus, MP3, MSE (VP9) | **works** | `canPlayType` "probably"; ordinary YouTube uploads play. Live streams with AAC-only audio do not (next row). |
 | H.264, AAC, HEVC | **no** | `canPlayType` "" and an H.264 MP4 does not play. Needs a proprietary-codec build. |
 | Widevine DRM (Netflix, Spotify Web) | **no** | `requestMediaKeySystemAccess('com.widevine.alpha')` → `NotSupportedError`. |
 | Memory, 20 tabs + 2 | **measured** | Baseline (2 tabs + Chrome window + DevTools) 11 processes, ~1.4 GB. With 20 more tabs: 59-82 processes (53-76 renderers), summed RSS 7.7-9.0 GB across runs. Summed RSS overcounts shared pages; the shape matters more: site isolation gives every cross-site iframe its own renderer. |
 | Quit with many browsers | **works** (after fixes) | See gotchas 4 and 5. |
+
+### Extensions, tested (2026-12-15)
+
+Keystone's Debug build, CEF 158.0.7, macOS 27, started with
+`--load-extension=<folder>`. The probe was a Manifest V3 extension whose content
+script messages its service worker, which replies with `sender.tab.id`; the content
+script then puts that number in the page title. **Pass:**
+
+| Check | Result |
+|---|---|
+| Embedded tab, default profile | title `KS-EXT-503675492` |
+| Embedded tab, space with a second profile | title `KS-EXT-503675544`; each profile runs its own service worker |
+| Dark Reader 4.9.135 from the Web Store | darkens a white page in both profiles |
+| uBlock Origin Lite 2026.1214.1444 from the Web Store, Keystone's blocker off | blocks ad requests on a test page and theverge.com; the same requests load with it off |
+
+Limits:
+
+- `chrome.tabs.query({})` returns an empty list, although `sender.tab` is set.
+  Extensions that look for open tabs (to message or update them) won't find any.
+- No toolbar buttons or popups.
+- The switch is read once at startup, so changes need a relaunch.
+- The switch separates folders with commas and has no escape for one in a path.
 
 ## Choices
 
@@ -165,11 +188,11 @@ CEFSpike.app/Contents/
 
 | Gap | Option | Rough effort |
 |---|---|---|
-| H.264 / AAC / HEVC | Build CEF from source with `proprietary_codecs=true ffmpeg_branding=Chrome` (VideoToolbox decode) | 1-2 days to set up; each build ~4-6 h on an M-series Mac, ~150 GB disk; then a CI job per CEF bump. Patent licensing for distributing H.264/AAC decoders needs a check. |
+| H.264 / AAC / HEVC | Build CEF from source with `proprietary_codecs=true ffmpeg_branding=Chrome` (VideoToolbox decode) | 1-2 days to set up; each build ~4-6 h on an M-series Mac, ~150 GB disk; then a CI job per CEF bump. `scripts/codecs.sh` drives this build and `KEYSTONE_CEF_ARCHIVE` in `scripts/fetch-cef.sh` installs it; neither has been run end to end yet. Patent licensing for distributing H.264/AAC decoders needs a check. |
 | Widevine (Netflix, Spotify, Disney+) | Apply for a Widevine licence from Google, build CEF with `enable_widevine=true`, VMP-sign releases | Weeks to months of paperwork; Google may decline small or open-source projects. |
 | Widevine, short term | "Open in Safari/Chrome" for DRM sites (detect `requestMediaKeySystemAccess` failure or a site list) | ~1 day in Phase 17. |
 | Extensions | Built-in content blocker in EngineKit: EasyList/uBlock filter lists compiled to a matcher, applied in `CefResourceRequestHandler` | Phase 14 as planned, ~1-2 weeks for a solid blocker. |
-| Extensions (full) | Custom Chromium build (as Arc did) instead of CEF | Months; out of scope. |
+| Extensions (toolbar buttons, popups, full `chrome.tabs`) | Custom Chromium build (as Arc did) instead of CEF | Months; out of scope. |
 | Password managers without extensions | macOS Passwords/iCloud Keychain AutoFill is not available to Chromium views; Chromium's own password manager in Alloy is limited. Native integration with 1Password's app needs research. | Research task in Phase 14. |
 
 ## Manual checklist (for the human)

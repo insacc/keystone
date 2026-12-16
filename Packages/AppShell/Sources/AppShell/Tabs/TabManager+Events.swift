@@ -22,12 +22,20 @@ extension TabManager {
         return unloaded
     }
 
+    /// Items on screen count as used until they leave it, not only when opened.
+    func markVisibleItemsActive() {
+        for id in visibleItemIDs where !closedItems.contains(id) {
+            store.markActive(id, at: now())
+        }
+    }
+
     /// Archives stale Today tabs (BrowserCore rules) except the active and audible
     /// ones, and closes their engine tabs.
     public func archiveStaleTabs() async {
         let keep = Set(liveTabs.filter { $0.key == activeItemID || $0.value.state.isAudible }.keys)
         guard (try? await store.archiveStaleTabs(at: now(), keeping: keep)) != nil else { return }
-        for id in Array(liveTabs.keys) where (try? await store.item(id)) == nil {
+        for id in Array(liveTabs.keys) where !isFavoriteSession(id) {
+            guard (try? await store.item(id)) == nil else { continue }
             discardTab(id)
             itemsByID[id] = nil
             closedItems.insert(id)
@@ -51,7 +59,8 @@ extension TabManager {
         }
     }
 
-    /// Runs unloading every minute and archiving every ten minutes.
+    /// Runs unloading every minute; every ten minutes records use of the items on
+    /// screen and archives.
     public func startHousekeeping() {
         tasks["housekeeping"] = Task { [weak self] in
             var minute = 0
@@ -60,7 +69,10 @@ extension TabManager {
                 guard let self else { return }
                 self.unloadIdleTabs()
                 minute += 1
-                if minute % 10 == 0, self.archivesStaleTabsAutomatically { await self.archiveStaleTabs() }
+                if minute % 10 == 0 {
+                    self.markVisibleItemsActive()
+                    if self.archivesStaleTabsAutomatically { await self.archiveStaleTabs() }
+                }
             }
         }
     }
@@ -70,13 +82,16 @@ extension TabManager {
     func itemID(for tab: any EngineTab) -> SidebarItemID? { itemByTab[ObjectIdentifier(tab)] }
 
     func tabStateChanged(_ id: SidebarItemID, _ state: TabState) {
+        // A closed page's last updates can arrive after it closed; they must not bring its state back.
+        guard liveTabs[id] != nil else { return }
         let previous = tabStates[id]
         tabStates[id] = state
-        guard liveTabs[id] != nil, !state.isUnloaded else { return }
+        guard !state.isUnloaded else { return }
         let url = state.url?.absoluteString
         let favicon = state.faviconURL?.absoluteString
-        if url != previous?.url?.absoluteString || state.title != previous?.title
-            || favicon != previous?.faviconURL?.absoluteString {
+        let changed = url != previous?.url?.absoluteString || state.title != previous?.title
+            || favicon != previous?.faviconURL?.absoluteString
+        if changed, !isFavoriteSession(id) {
             store.updateTab(id, url: url, title: state.title.isEmpty ? nil : state.title, faviconURL: favicon)
         }
         recordHistory(id, state)
@@ -121,6 +136,7 @@ extension TabManager {
             // window.close() or a crash at quit: keep the item, drop the engine tab.
             liveTabs[id] = nil
             itemByTab[ObjectIdentifier(tab)] = nil
+            tasks.removeValue(forKey: "tab-\(id)")?.cancel()
             tabStates[id] = nil
             if activeItemID == id { activeTab = nil }
         }
@@ -151,6 +167,7 @@ extension TabManager {
     public func saveNow() async {
         tasks["window-state"]?.cancel()
         try? await store.saveWindowState(windowState)
+        markVisibleItemsActive()
         await store.flush()
     }
 }

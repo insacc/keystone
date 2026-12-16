@@ -111,14 +111,38 @@ final class ArchiveWindowController: NSWindowController {
     }
 }
 
-/// Settings › Archive: per-space "Archive Today tabs after".
+enum ArchiveSettingsText {
+    static let allSpaces = "All Spaces"
+    static let mixed = "Mixed"
+}
+
+/// Settings › Archive: "Archive Today tabs after", for all spaces at once or per space.
 struct ArchiveSettingsView: View {
     let tabs: TabManager
     let archiver: AutoArchiver
 
+    /// The limit every space shares; nil when they differ.
+    private var sharedInterval: ArchiveInterval? {
+        let intervals = Set(tabs.spaces.map { ArchiveInterval.closest(to: $0.archiveAfterHours) })
+        return intervals.count == 1 ? intervals.first : nil
+    }
+
     var body: some View {
         Form {
             Section {
+                if tabs.spaces.count > 1 {
+                    Picker(ArchiveSettingsText.allSpaces, selection: Binding(
+                        get: { sharedInterval },
+                        set: { interval in
+                            guard let interval else { return }
+                            Task { await archiver.setIntervalForAllSpaces(interval) }
+                        })) {
+                        if sharedInterval == nil {
+                            Text(ArchiveSettingsText.mixed).tag(ArchiveInterval?.none)
+                        }
+                        ForEach(ArchiveInterval.allCases) { Text($0.title).tag(Optional($0)) }
+                    }
+                }
                 ForEach(tabs.spaces, id: \.id) { space in
                     Picker(space.name, selection: Binding(
                         get: { ArchiveInterval.closest(to: space.archiveAfterHours) },

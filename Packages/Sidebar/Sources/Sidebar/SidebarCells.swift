@@ -82,6 +82,8 @@ final class ItemCellView: NSTableCellView {
 
     let icon = NSImageView()
     let title = NSTextField(labelWithString: "")
+    /// A split's tabs, one tile each, in place of the icon and title.
+    let tiles = SplitRowTiles()
     let speaker = ChromeButton(symbol: "speaker.wave.2.fill", label: "Mute tab")
     let backToPinned = ChromeButton(symbol: "arrow.uturn.backward", label: "Back to pinned URL")
     let close = ChromeButton(symbol: "xmark", label: "Close tab")
@@ -106,7 +108,7 @@ final class ItemCellView: NSTableCellView {
         backToPinned.action = #selector(backClicked)
         close.target = self
         close.action = #selector(closeClicked)
-        let stack = NSStackView(views: [icon, title, speaker, backToPinned, close])
+        let stack = NSStackView(views: [icon, title, tiles, speaker, backToPinned, close])
         stack.orientation = .horizontal
         // The title takes the slack, so the hover buttons sit at the trailing edge (Arc).
         stack.distribution = .fill
@@ -115,6 +117,7 @@ final class ItemCellView: NSTableCellView {
         stack.translatesAutoresizingMaskIntoConstraints = false
         title.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
         title.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        tiles.isHidden = true
         addSubview(stack)
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
@@ -127,8 +130,14 @@ final class ItemCellView: NSTableCellView {
 
     private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: 16)
 
-    /// A split: its tabs' favicons side by side and their titles.
-    func configureSplit(item: SidebarItem, panes: [(title: String, image: NSImage?)]) {
+    /// A split: one tile per tab, or its favicons side by side and its name once renamed.
+    func configureSplit(item: SidebarItem, panes: [SplitRowTiles.Pane]) {
+        // A refresh while the name is edited must not take the field away.
+        // Without an open editor the edit is over, however it ended.
+        guard !title.isEditable || title.currentEditor() == nil else { return }
+        title.isEditable = false
+        showTiles(item.titleOverride == nil)
+        tiles.update(panes)
         title.stringValue = item.titleOverride ?? panes.map(\.title).joined(separator: " | ")
         title.textColor = .labelColor
         let images = panes.map { $0.image ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil) }
@@ -140,6 +149,19 @@ final class ItemCellView: NSTableCellView {
         close.isHidden = false
         updateAccessories()
         setAccessibilityLabel("Split View: " + panes.map(\.title).joined(separator: ", "))
+    }
+
+    /// Shows a split's tiles, or the icon and title.
+    private func showTiles(_ shows: Bool) {
+        tiles.isHidden = !shows
+        icon.isHidden = shows
+        title.isHidden = shows
+    }
+
+    /// Makes room for the title field while a split is renamed.
+    func showTitleForRenaming() {
+        tiles.isHidden = true
+        title.isHidden = false
     }
 
     /// 16-pt icons in a row, 2 pt apart.
@@ -161,6 +183,7 @@ final class ItemCellView: NSTableCellView {
         let isFolder = item.kind == .folder
         let isNote = item.kind == .note
         iconWidth.constant = 16
+        showTiles(false)
         title.stringValue = item.titleOverride ?? (state.map { $0.title.isEmpty ? item.displayTitle : $0.title }
             ?? item.displayTitle)
         // Pinned tabs without a loaded page read dimmer, like Arc's sleeping tabs.

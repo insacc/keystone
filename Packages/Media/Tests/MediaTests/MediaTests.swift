@@ -251,6 +251,8 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     let toolbar = harness.media.devToolbar
     let (id, tab) = try await harness.open("http://localhost:3000/")
     try await harness.settle(id) { $0.url != nil }
+    #expect(!toolbar.isShowing, "off by default")
+    await toolbar.setEnabled(true)
     #expect(toolbar.isShowing)
     tab.simulateConsole("Uncaught TypeError: x is undefined", level: .error)
     tab.simulateConsole("just info")
