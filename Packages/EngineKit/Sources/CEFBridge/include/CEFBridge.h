@@ -46,6 +46,9 @@ NS_SWIFT_UI_ACTOR
 + (void)shutdown;
 + (NSString *)versionString;
 + (NSInteger)liveBrowserCount;
+/// YES once after a click on the picture-in-picture window's "Back to tab" button
+/// in the last two seconds.
++ (BOOL)consumePictureInPictureBackToTabClick;
 + (void)setRequestFilter:(nullable KSRequestFilterBlock)filter;
 /// Called before quitting, so the app can save state. Optional.
 @property (class, nonatomic, copy, nullable) void (^willQuitHandler)(void);

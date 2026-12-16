@@ -344,6 +344,11 @@ extension CEFTab {
         guard message.hasPrefix(mediaToken) else { return false }
         let json = Data(message.dropFirst(mediaToken.count).utf8)
         guard let report = (try? JSONSerialization.jsonObject(with: json)) as? [String: Any] else { return true }
+        if report["pictureInPictureLeft"] as? Bool == true {
+            // The page cannot tell why it ended; only a click on "Back to tab" brings the tab forward.
+            if KSEngine.consumePictureInPictureBackToTabClick() { delegate?.tabDidRequestActivation(self) }
+            return true
+        }
         let audible = report["audible"] as? Bool ?? false
         let video = report["video"] as? Bool ?? false
         update {
