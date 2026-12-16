@@ -7,9 +7,13 @@ extension CEFTab: KSBrowserViewDelegate {
     public func browserViewDidCreateBrowser(_ view: KSBrowserView) { browserCreated() }
     public func browserViewDidClose(_ view: KSBrowserView) { browserClosed() }
 
-    public func browserView(_ view: KSBrowserView, addressChanged url: String) {
-        guard let url = URL(string: url) else { return }
-        update { $0.url = url }
+    public func browserView(_ view: KSBrowserView, addressChanged url: String, canGoBack back: Bool,
+                            canGoForward forward: Bool) {
+        update {
+            if let url = URL(string: url) { $0.url = url }
+            $0.canGoBack = back
+            $0.canGoForward = forward
+        }
     }
 
     public func browserView(_ view: KSBrowserView, titleChanged title: String) {

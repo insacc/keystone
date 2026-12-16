@@ -18,6 +18,7 @@ struct IntegrationTest {
 
     func run() async -> Bool {
         log("integration: start")
+        await sameDocumentHistory()
         await scripting()
         await pageActions()
         await navigation()
@@ -25,6 +26,34 @@ struct IntegrationTest {
         log("integration: \(results.passes) passed, \(results.failures.count) failed")
         for failure in results.failures { log("integration: FAIL \(failure)") }
         return results.failures.isEmpty
+    }
+
+    /// Runs first: it needs a tab with a single history entry.
+    private func sameDocumentHistory() async {
+        await check("pushState updates canGoBack and canGoForward") {
+            try await waitFor("first load") { tab.state.title == "EngineKit Fixture" && !tab.state.isLoading }
+            try expect(!tab.state.canGoBack && !tab.state.canGoForward, "fresh tab has history")
+            _ = try await tab.executeJavaScript("history.replaceState(null, '', '#zero')", userGesture: true)
+            try await waitFor("replaceState") { tab.state.url?.fragment() == "zero" }
+            try expect(!tab.state.canGoBack, "replaceState enabled back")
+            for fragment in ["one", "two"] {
+                _ = try await tab.executeJavaScript("history.pushState(null, '', '#\(fragment)')", userGesture: true)
+                try await waitFor("push \(fragment)") { tab.state.url?.fragment() == fragment && tab.state.canGoBack }
+                try expect(!tab.state.canGoForward, "forward at the newest entry")
+            }
+            tab.goBack()
+            try await waitFor("back to one") {
+                tab.state.url?.fragment() == "one" && tab.state.canGoBack && tab.state.canGoForward
+            }
+            tab.goBack()
+            try await waitFor("back to the oldest entry") {
+                tab.state.url?.fragment() == "zero" && !tab.state.canGoBack && tab.state.canGoForward
+            }
+            _ = try await tab.executeJavaScript("history.pushState(null, '', '#three')", userGesture: true)
+            try await waitFor("push drops forward entries") {
+                tab.state.url?.fragment() == "three" && tab.state.canGoBack && !tab.state.canGoForward
+            }
+        }
     }
 
     private func scripting() async {
