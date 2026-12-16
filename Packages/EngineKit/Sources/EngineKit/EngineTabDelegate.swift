@@ -42,6 +42,8 @@ public protocol EngineTabDelegate: AnyObject {
     func tab(_ tab: any EngineTab, renderProcessGone reason: RenderProcessGoneReason)
     func tab(_ tab: any EngineTab, consoleMessage message: ConsoleMessage)
     func tab(_ tab: any EngineTab, mediaSessionChanged session: MediaSessionInfo?)
+    /// The user asked to see this tab from outside its page (picture-in-picture's "Back to tab").
+    func tabDidRequestActivation(_ tab: any EngineTab)
     func tabDidClose(_ tab: any EngineTab)
 }
 
@@ -63,6 +65,7 @@ public extension EngineTabDelegate {
     func tab(_ tab: any EngineTab, renderProcessGone reason: RenderProcessGoneReason) {}
     func tab(_ tab: any EngineTab, consoleMessage message: ConsoleMessage) {}
     func tab(_ tab: any EngineTab, mediaSessionChanged session: MediaSessionInfo?) {}
+    func tabDidRequestActivation(_ tab: any EngineTab) {}
     func tabDidClose(_ tab: any EngineTab) {}
 }
 

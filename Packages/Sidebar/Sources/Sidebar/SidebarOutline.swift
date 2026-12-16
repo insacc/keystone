@@ -27,8 +27,10 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     /// The latest save of folders' collapsed state. The next one waits for it.
     var folderSave: Task<Void, Never>?
     private var titleBeforeRename: String?
-    /// Arc's tab row height.
-    static let rowHeight: CGFloat = 32
+    /// Height of a row's highlight. With `rowSpacing`, rows are 40 pt apart; Arc's measure 41.
+    static let rowHeight: CGFloat = 36
+    /// Gap between two rows' highlights. The split between height and gap is estimated from Arc.
+    static let rowSpacing: CGFloat = 4
 
     init(actions: SidebarActions) {
         self.actions = actions
@@ -43,7 +45,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         outlineView.backgroundColor = .clear
         outlineView.style = .plain
         outlineView.selectionHighlightStyle = .none
-        outlineView.intercellSpacing = NSSize(width: 0, height: 2)
+        outlineView.intercellSpacing = NSSize(width: 0, height: Self.rowSpacing)
         outlineView.floatsGroupRows = false
         outlineView.dataSource = self
         outlineView.delegate = self
