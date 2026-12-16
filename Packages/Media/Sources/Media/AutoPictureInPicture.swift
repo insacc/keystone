@@ -89,6 +89,11 @@ final class AutoPictureInPicture {
         if let active = tabs.activeItemID { await putBack(active) }
     }
 
+    /// Call when the user ended picture-in-picture from its own window.
+    func didLeave(_ id: SidebarItemID) {
+        poppedOut.remove(id)
+    }
+
     private func popOut(_ id: SidebarItemID) async {
         guard !poppedOut.contains(id), let tab = tabs.liveTab(for: id), qualifies(tab.state),
               await setPictureInPicture(tab, true) else { return }
