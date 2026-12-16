@@ -32,8 +32,10 @@ Two capabilities do **not** come with the stock CEF build and must be decided:
    `--load-extension` switch loads unpacked extensions into every profile, and they
    run in our tabs. Extension UI (toolbar buttons, popups) does not exist there.
 2. **No H.264/AAC and no Widevine.** Standard CEF builds ship only open codecs.
-   YouTube works (VP9/AV1/Opus), but plain MP4 video, many social and news sites,
-   and every DRM service (Netflix, Spotify Web, Disney+, Prime Video) do not.
+   Ordinary YouTube uploads work (VP9/AV1/Opus), but YouTube live streams that
+   offer only AAC audio ("Your browser can't play this video"), plain MP4 video,
+   many social and news sites, and every DRM service (Netflix, Spotify Web,
+   Disney+, Prime Video) do not.
    Recommendation: build CEF from source with proprietary codecs before any public
    release (Phase 17 or earlier); for DRM, offer "Open in Safari/Chrome" until a
    Widevine licence is obtained (see options below).
@@ -58,7 +60,7 @@ Two capabilities do **not** come with the stock CEF build and must be decided:
 | `window.open` with a gesture, Google OAuth popups | **manual** | Default CEF popup windows are allowed in `OnBeforePopup` and keep `window.opener`. Click any "Sign in with Google" button to check. |
 | File upload | **manual** | Alloy uses CEF's default `NSOpenPanel`. |
 | Camera / microphone | **partial** | `getUserMedia` present; permission callbacks implemented (spike grants all and logs). Info.plist has usage strings. **Manual:** https://webcamtests.com or a Meet test call. |
-| VP9, AV1, Opus, MP3, MSE (VP9) | **works** | `canPlayType` "probably"; YouTube plays. |
+| VP9, AV1, Opus, MP3, MSE (VP9) | **works** | `canPlayType` "probably"; ordinary YouTube uploads play. Live streams with AAC-only audio do not (next row). |
 | H.264, AAC, HEVC | **no** | `canPlayType` "" and an H.264 MP4 does not play. Needs a proprietary-codec build. |
 | Widevine DRM (Netflix, Spotify Web) | **no** | `requestMediaKeySystemAccess('com.widevine.alpha')` → `NotSupportedError`. |
 | Memory, 20 tabs + 2 | **measured** | Baseline (2 tabs + Chrome window + DevTools) 11 processes, ~1.4 GB. With 20 more tabs: 59-82 processes (53-76 renderers), summed RSS 7.7-9.0 GB across runs. Summed RSS overcounts shared pages; the shape matters more: site isolation gives every cross-site iframe its own renderer. |
@@ -186,7 +188,7 @@ CEFSpike.app/Contents/
 
 | Gap | Option | Rough effort |
 |---|---|---|
-| H.264 / AAC / HEVC | Build CEF from source with `proprietary_codecs=true ffmpeg_branding=Chrome` (VideoToolbox decode) | 1-2 days to set up; each build ~4-6 h on an M-series Mac, ~150 GB disk; then a CI job per CEF bump. Patent licensing for distributing H.264/AAC decoders needs a check. |
+| H.264 / AAC / HEVC | Build CEF from source with `proprietary_codecs=true ffmpeg_branding=Chrome` (VideoToolbox decode) | 1-2 days to set up; each build ~4-6 h on an M-series Mac, ~150 GB disk; then a CI job per CEF bump. `scripts/codecs.sh` drives this build and `KEYSTONE_CEF_ARCHIVE` in `scripts/fetch-cef.sh` installs it; neither has been run end to end yet. Patent licensing for distributing H.264/AAC decoders needs a check. |
 | Widevine (Netflix, Spotify, Disney+) | Apply for a Widevine licence from Google, build CEF with `enable_widevine=true`, VMP-sign releases | Weeks to months of paperwork; Google may decline small or open-source projects. |
 | Widevine, short term | "Open in Safari/Chrome" for DRM sites (detect `requestMediaKeySystemAccess` failure or a site list) | ~1 day in Phase 17. |
 | Extensions | Built-in content blocker in EngineKit: EasyList/uBlock filter lists compiled to a matcher, applied in `CefResourceRequestHandler` | Phase 14 as planned, ~1-2 weeks for a solid blocker. |
