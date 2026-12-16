@@ -121,18 +121,10 @@ private final class TwoLevelSource: NSObject, NSOutlineViewDataSource {
     #expect(FaviconCache.fallbackURL(forPage: nil) == nil)
 }
 
-@Test func favoritesMatchTabsBySite() {
+@Test func favoritesMatchPagesBySite() {
     let favorite = Favorite(url: "https://www.github.com/", title: "GitHub", sortKey: "a")
     #expect(FavoriteMatching.matches(favorite, url: URL(string: "https://github.com/insacc")))
     #expect(!FavoriteMatching.matches(favorite, url: URL(string: "https://gitlab.com/")))
-    let space = SpaceID()
-    let items = [
-        SidebarItem(spaceID: space, kind: .tab, section: .today, currentURL: "https://gitlab.com", title: "",
-                    sortKey: "a", createdAt: .now),
-        SidebarItem(spaceID: space, kind: .tab, section: .pinned, pinnedURL: "https://github.com/x",
-                    currentURL: "https://github.com/x/y", title: "", sortKey: "b", createdAt: .now),
-    ]
-    #expect(FavoriteMatching.tab(for: favorite, in: items)?.id == items[1].id)
 }
 
 // MARK: Rows and drop resolution
@@ -207,6 +199,38 @@ private struct Layout {
     menus.register("split") { item in item.kind == .tab ? [SidebarItemMenuItem(title: "Open in Split View") {}] : [] }
     #expect(menus.items(for: panes[0]).map(\.title) == ["Open in Split View"])
     #expect(menus.items(for: split).isEmpty)
+}
+
+/// A split's row shows a tile per tab; cells are reused, so a tab's row shows none.
+@MainActor
+@Test func splitRowsShowOneTilePerTab() {
+    let space = SpaceID()
+    var split = SidebarItem(spaceID: space, kind: .split, section: .today, sortKey: "a", createdAt: .now)
+    let tab = SidebarItem(spaceID: space, kind: .tab, section: .today, currentURL: "https://t.test", title: "Tab",
+                          sortKey: "b", createdAt: .now)
+    let ids = [SidebarItemID("l"), SidebarItemID("r")]
+    let panes = ids.map { SplitRowTiles.Pane(id: $0, title: $0.rawValue, image: nil, isActive: $0 == ids[1]) }
+    let cell = ItemCellView(frame: NSRect(x: 0, y: 0, width: 240, height: 32))
+    cell.configureSplit(item: split, panes: panes)
+    cell.layoutSubtreeIfNeeded()
+    #expect(!cell.tiles.isHidden && cell.title.isHidden && cell.icon.isHidden)
+    #expect(cell.tiles.tiles.map(\.isActive) == [false, true])
+    #expect(cell.title.stringValue == "l | r", "renaming starts from it")
+    let bounds = cell.tiles.bounds
+    #expect(cell.tiles.pane(at: NSPoint(x: bounds.minX + 5, y: bounds.midY)) == ids[0])
+    #expect(cell.tiles.pane(at: NSPoint(x: bounds.maxX - 5, y: bounds.midY)) == ids[1])
+    #expect(cell.tiles.pane(at: NSPoint(x: bounds.maxX + 50, y: bounds.midY)) == nil)
+    #expect(abs(cell.tiles.tiles[0].frame.width - cell.tiles.tiles[1].frame.width) <= 1)
+
+    split.titleOverride = "Work"
+    cell.configureSplit(item: split, panes: panes)
+    #expect(cell.tiles.isHidden && !cell.title.isHidden && !cell.icon.isHidden)
+    #expect(cell.title.stringValue == "Work")
+
+    split.titleOverride = nil
+    cell.configureSplit(item: split, panes: panes)
+    cell.configure(item: tab, state: nil, image: nil)
+    #expect(cell.tiles.isHidden && !cell.title.isHidden && !cell.icon.isHidden)
 }
 
 @MainActor

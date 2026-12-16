@@ -3,7 +3,19 @@ import Foundation
 
 /// Where a tab is dropped relative to the page (or an existing split).
 public enum SplitEdge: String, Codable, Sendable {
-    case left, right, bottom
+    case left, right, top, bottom
+
+    var opposite: SplitEdge {
+        switch self {
+        case .left: .right
+        case .right: .left
+        case .top: .bottom
+        case .bottom: .top
+        }
+    }
+
+    /// The new pane goes before the existing ones.
+    var isLeading: Bool { self == .left || self == .top }
 }
 
 /// A split's layout, kept in its sidebar item's payload.
@@ -47,43 +59,64 @@ struct SplitLayout: Codable, Equatable, Sendable {
         return lengths.map { Double($0 / total) }
     }
 
+    /// 280 pt, or an equal share when the page is too small for that.
+    nonisolated static func minimumLength(total: CGFloat, count: Int, minimum: CGFloat = minPaneLength) -> CGFloat {
+        count > 0 ? min(minimum, total / CGFloat(count)) : minimum
+    }
+
     /// Pane lengths for a total (dividers excluded), keeping each at least `minimum` when possible.
+    /// Panes above the minimum make room for the others, in proportion to what they can spare.
     nonisolated static func lengths(_ ratios: [Double], total: CGFloat, minimum: CGFloat = minPaneLength) -> [CGFloat] {
         guard !ratios.isEmpty else { return [] }
-        let floor = min(minimum, total / CGFloat(ratios.count))
-        var lengths = ratios.map { max(CGFloat($0) * total, floor) }
-        let excess = lengths.reduce(0, +) - total
-        if excess > 0, let widest = lengths.indices.max(by: { lengths[$0] < lengths[$1] }) {
-            lengths[widest] -= excess
-        }
-        return lengths
+        let floor = minimumLength(total: total, count: ratios.count, minimum: minimum)
+        let lengths = ratios.map { max(CGFloat($0) * total, floor) }
+        let sum = lengths.reduce(0, +)
+        let excess = sum - total
+        let spare = sum - floor * CGFloat(lengths.count)
+        guard excess > 0, spare > 0 else { return lengths }
+        return lengths.map { $0 - ($0 - floor) * excess / spare }
     }
 
     /// The orientation a first drop creates.
     nonisolated static func orientation(for edge: SplitEdge) -> Orientation {
-        edge == .bottom ? .vertical : .horizontal
+        switch edge {
+        case .left, .right: .horizontal
+        case .top, .bottom: .vertical
+        }
     }
 }
 
 /// Which drop zone a point is in, for a page of `size` (top-left origin).
+/// Every point of the page is in one, the middle included (Arc).
 enum DropZones {
-    /// The share of the width / height each edge zone takes.
-    static let share: CGFloat = 0.3
+    /// Height share of the top and bottom zones when starting a new split.
+    static let verticalShare: CGFloat = 0.25
 
-    nonisolated static func edge(at point: CGPoint, in size: CGSize) -> SplitEdge? {
-        guard size.width > 0, size.height > 0, CGRect(origin: .zero, size: size).contains(point) else { return nil }
-        if point.y > size.height * (1 - share) { return .bottom }
-        if point.x < size.width * share { return .left }
-        if point.x > size.width * (1 - share) { return .right }
-        return nil
+    /// `axis` is the existing split's orientation; nil when starting a new split.
+    nonisolated static func edge(at point: CGPoint, in size: CGSize,
+                                 axis: SplitLayout.Orientation? = nil) -> SplitEdge? {
+        guard size.width > 0, size.height > 0,
+              CGRect(origin: .zero, size: size).contains(point) else { return nil }
+        let sideways: SplitEdge = point.x < size.width / 2 ? .left : .right
+        let stacked: SplitEdge = point.y < size.height / 2 ? .top : .bottom
+        switch axis {
+        case .horizontal: return sideways
+        case .vertical: return stacked
+        case nil:
+            let band = size.height * verticalShare
+            return point.y < band || point.y > size.height - band ? stacked : sideways
+        }
     }
 
-    /// The highlighted rect for an edge (top-left origin).
-    nonisolated static func rect(for edge: SplitEdge, in size: CGSize) -> CGRect {
-        switch edge {
-        case .left: CGRect(x: 0, y: 0, width: size.width / 2, height: size.height)
-        case .right: CGRect(x: size.width / 2, y: 0, width: size.width / 2, height: size.height)
-        case .bottom: CGRect(x: 0, y: size.height / 2, width: size.width, height: size.height / 2)
+    /// The highlighted rect for an edge (top-left origin): the share the new pane gets.
+    nonisolated static func rect(for edge: SplitEdge, in size: CGSize, share: CGFloat = 0.5) -> CGRect {
+        let width = size.width * share
+        let height = size.height * share
+        return switch edge {
+        case .left: CGRect(x: 0, y: 0, width: width, height: size.height)
+        case .right: CGRect(x: size.width - width, y: 0, width: width, height: size.height)
+        case .top: CGRect(x: 0, y: 0, width: size.width, height: height)
+        case .bottom: CGRect(x: 0, y: size.height - height, width: size.width, height: height)
         }
     }
 }

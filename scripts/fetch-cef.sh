@@ -9,6 +9,10 @@
 # $KEYSTONE_CEF_CACHE (default ~/Library/Caches/Keystone/cef) so additional git
 # worktrees do not download it again.
 #
+# KEYSTONE_CEF_ARCHIVE=<file> installs a locally built archive of the same
+# version instead (scripts/codecs.sh makes one with H.264/AAC). It stays until
+# --force is used without that variable.
+#
 # Result:
 #   Vendor/cef/<distribution>/                      unpacked distribution
 #   Vendor/cef/current -> <distribution>            stable path for the build
@@ -21,8 +25,9 @@ TYPE="standard"
 CDN="https://cef-builds.spotifycdn.com"
 CACHE="${KEYSTONE_CEF_CACHE:-$HOME/Library/Caches/Keystone/cef}"
 VENDOR="$ROOT/Vendor/cef"
+LOCAL_ARCHIVE="${KEYSTONE_CEF_ARCHIVE:-}"
 FORCE=0
-[[ "${1:-}" == "--force" ]] && FORCE=1
+[[ "${1:-}" == "--force" || -n "$LOCAL_ARCHIVE" ]] && FORCE=1
 
 log() { printf '\033[1m==> %s\033[0m\n' "$*"; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
@@ -31,6 +36,7 @@ for tool in curl shasum tar cmake python3; do
   command -v "$tool" >/dev/null || die "$tool not found (brew install cmake ninja)"
 done
 [[ "$(uname -m)" == "arm64" ]] || die "Keystone builds on Apple silicon only"
+[[ -z "$LOCAL_ARCHIVE" || -f "$LOCAL_ARCHIVE" ]] || die "no archive at $LOCAL_ARCHIVE"
 
 VERSION="$(tr -d '[:space:]' < "$ROOT/cef.version")"
 [[ -n "$VERSION" ]] || die "cef.version is empty"
@@ -42,11 +48,21 @@ mkdir -p "$CACHE" "$VENDOR"
 TMP="$(mktemp -d)"
 trap 'rm -rf "$TMP"' EXIT
 
-if [[ $FORCE -eq 1 ]]; then
+# Unpacks an archive of the pinned version, replacing the installed one only once it checks out.
+extract() {
+  log "Extracting into Vendor/cef"
+  mkdir -p "$TMP/extract"
+  tar -xf "$1" -C "$TMP/extract"
+  [[ -d "$TMP/extract/$DIST" ]] || die "archive did not contain $DIST/"
   rm -rf "$DIST_DIR"
-fi
+  mv "$TMP/extract/$DIST" "$DIST_DIR"
+  printf '%s\n' "$1" > "$DIST_DIR/.keystone-extracted"
+}
 
-if [[ ! -f "$DIST_DIR/.keystone-extracted" ]]; then
+if [[ -n "$LOCAL_ARCHIVE" ]]; then
+  log "Using local build $LOCAL_ARCHIVE"
+  extract "$LOCAL_ARCHIVE"
+elif [[ $FORCE -eq 1 || ! -f "$DIST_DIR/.keystone-extracted" ]]; then
   log "Looking up CEF $VERSION ($PLATFORM, $TYPE) in the builds index"
   curl -fsSL --retry 3 "$CDN/index.json" -o "$TMP/index.json"
 
@@ -79,15 +95,10 @@ PY
   fi
   log "SHA1 verified ($SHA1)"
 
-  log "Extracting into Vendor/cef"
-  mkdir -p "$TMP/extract"
-  tar -xf "$ARCHIVE" -C "$TMP/extract"
-  [[ -d "$TMP/extract/$DIST" ]] || die "archive did not contain $DIST/"
-  rm -rf "$DIST_DIR"
-  mv "$TMP/extract/$DIST" "$DIST_DIR"
-  touch "$DIST_DIR/.keystone-extracted"
+  extract "$ARCHIVE"
 else
-  log "CEF $VERSION already extracted"
+  ORIGIN="$(cat "$DIST_DIR/.keystone-extracted")"  # empty in folders unpacked by older versions
+  log "CEF $VERSION already extracted${ORIGIN:+ from $ORIGIN}"
 fi
 
 ln -sfn "$DIST" "$VENDOR/current"
