@@ -134,7 +134,9 @@ NS_SWIFT_UI_ACTOR
 @protocol KSBrowserViewDelegate <NSObject>
 - (void)browserViewDidCreateBrowser:(KSBrowserView *)view;
 - (void)browserViewDidClose:(KSBrowserView *)view;
-- (void)browserView:(KSBrowserView *)view addressChanged:(NSString *)url;
+/// Main-frame commits, including same-document ones (pushState, fragments).
+- (void)browserView:(KSBrowserView *)view addressChanged:(NSString *)url canGoBack:(BOOL)back
+       canGoForward:(BOOL)forward;
 - (void)browserView:(KSBrowserView *)view titleChanged:(NSString *)title;
 - (void)browserView:(KSBrowserView *)view faviconURLsChanged:(NSArray<NSString *> *)urls;
 - (void)browserView:(KSBrowserView *)view loadingChanged:(BOOL)isLoading canGoBack:(BOOL)back canGoForward:(BOOL)forward;
