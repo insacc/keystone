@@ -99,9 +99,16 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
         NSPasteboard.general.setString(url.absoluteString, forType: .string)
     }
 
+    /// The page's address; nil while the window is empty (a new browser reports about:blank).
+    private var pageURL: URL? {
+        guard let url = tab.state.url, url.scheme != "about" else { return nil }
+        return url
+    }
+
     /// Moves the page into a space (nil: the current one) as a Today tab.
+    /// Does nothing while the window is empty.
     func moveToSpace(_ space: SpaceID?) {
-        guard let space = space ?? tabs.activeSpaceID, tab.state.url != nil else { return }
+        guard let space = space ?? tabs.activeSpaceID, pageURL != nil else { return }
         adopted = true
         tab.view.removeFromSuperview()
         // The main window sizes pages by frame; undo the Auto Layout opt-in from layout(in:).
@@ -123,10 +130,10 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
 
     /// Closing keeps the page findable in the archive, like closing a Today tab.
     private func archiveAndClose() {
-        let url = tab.state.url
+        let url = pageURL
         let title = tab.state.title
         tab.close()
-        guard let url, url.scheme != "about", let space = tabs.activeSpaceID else { return }
+        guard let url, let space = tabs.activeSpaceID else { return }
         let store = tabs.store
         Task {
             guard let item = try? await store.createTab(in: space, url: url.absoluteString, title: title) else { return }
