@@ -9,7 +9,25 @@ extension CEFTab: KSBrowserViewDelegate {
 
     public func browserView(_ view: KSBrowserView, addressChanged url: String) {
         guard let url = URL(string: url) else { return }
-        update { $0.url = url }
+        pageMoved(to: url)
+    }
+
+    /// Records the page's address. On another host the old icon is dropped at once, in
+    /// favour of the site's default one until the page reports its own.
+    private func pageMoved(to url: URL) {
+        update {
+            if $0.url?.host() != url.host() {
+                $0.faviconURL = Self.defaultIconURL(for: url)
+                $0.faviconData = nil
+            }
+            $0.url = url
+        }
+    }
+
+    /// `/favicon.ico` on the page's site; nil for anything but a web page.
+    private static func defaultIconURL(for page: URL) -> URL? {
+        guard ["http", "https"].contains(page.scheme ?? ""), page.host() != nil else { return nil }
+        return URL(string: "/favicon.ico", relativeTo: page)?.absoluteURL
     }
 
     public func browserView(_ view: KSBrowserView, titleChanged title: String) {
@@ -24,7 +42,7 @@ extension CEFTab: KSBrowserViewDelegate {
             }
             return
         }
-        guard url != state.faviconURL else { return }
+        guard url != state.faviconURL || state.faviconData == nil else { return }
         update { $0.faviconURL = url }
         view.downloadImage(first) { [weak self] png in
             guard let self, self.state.faviconURL == url else { return }
@@ -50,7 +68,13 @@ extension CEFTab: KSBrowserViewDelegate {
 
     public func browserView(_ view: KSBrowserView, loadEndedWithStatus status: Int) { pageLoaded() }
 
+    /// Chromium's `net::ERR_ABORTED`: the load was cancelled, so the old page is still on screen.
+    private static let loadAbortedCode = -3
+
+    /// CEF reports no address change or load start for a page that fails to load, so the
+    /// error page's address comes from here.
     public func browserView(_ view: KSBrowserView, loadFailedWithCode code: Int, text: String, url: String) {
+        if code != Self.loadAbortedCode, let failedURL = URL(string: url) { pageMoved(to: failedURL) }
         delegate?.tab(self, consoleMessage: ConsoleMessage(level: .error, message: "Load failed (\(code)) \(text)",
                                                            source: url, line: 0))
     }
