@@ -1,6 +1,8 @@
 // Engine lifecycle, NSApplication integration, profiles and cookies.
 #import "KSInternal.h"
 
+#import <objc/runtime.h>
+
 #include <memory>
 #include <mutex>
 #include <set>
@@ -11,6 +13,8 @@
 #include "include/cef_application_mac.h"
 #include "include/cef_command_line.h"
 #include "include/cef_cookie.h"
+#include "include/cef_id_mappers.h"
+#include "include/cef_resource_bundle.h"
 #include "include/cef_version_info.h"
 #include "include/wrapper/cef_helpers.h"
 #include "include/wrapper/cef_library_loader.h"
@@ -64,6 +68,48 @@ KSRequestFilterBlock CurrentRequestFilter() {
 
 }  // namespace ks
 
+#pragma mark - Picture-in-picture close button
+
+/// Set while a press on the picture-in-picture X is handled with Keystone in the background.
+static bool g_keep_in_background = false;
+
+/// CEF has no callback for the picture-in-picture window's buttons, so recognise X by
+/// Chromium's own (localized) label for it.
+static BOOL IsPictureInPictureClosePress(NSEvent *event) {
+    if (!g_running || event.type != NSEventTypeLeftMouseDown) return NO;
+    NSWindow *window = event.window;
+    if (![NSStringFromClass(window.class) hasPrefix:@"NativeWidgetMac"]) return NO;
+    int stringID = cef_id_for_pack_string_name("IDS_PICTURE_IN_PICTURE_CLOSE_CONTROL_TEXT");
+    if (stringID < 0) return NO;
+    NSString *expected = ks::Str(CefResourceBundle::GetGlobal()->GetLocalizedString(stringID));
+    if (expected.length == 0) return NO;
+    NSPoint point = [window convertPointToScreen:event.locationInWindow];
+    id element = [window.contentView accessibilityHitTest:point];
+    NSString *label = [element respondsToSelector:@selector(accessibilityLabel)]
+        ? [element accessibilityLabel] : nil;
+    NSString *title = [element respondsToSelector:@selector(accessibilityTitle)]
+        ? [element accessibilityTitle] : nil;
+    return [label isEqualToString:expected] || [title isEqualToString:expected];
+}
+
+static BOOL ShouldDelayWindowOrdering(NSView *view, SEL selector, NSEvent *event) {
+    if (NSApp.active || !IsPictureInPictureClosePress(event)) return NO;
+    g_keep_in_background = true;
+    return YES;
+}
+
+/// Closing picture-in-picture must not bring Keystone in front of the app in use.
+/// Adds an AppKit hook that Chromium's view does not implement; never replaces one.
+static void InstallPictureInPictureCloseHook() {
+    Class viewClass = NSClassFromString(@"BridgedContentView");
+    SEL selector = @selector(shouldDelayWindowOrderingForEvent:);
+    Method original = class_getInstanceMethod(NSView.class, selector);
+    if (!viewClass || !class_addMethod(viewClass, selector, (IMP)ShouldDelayWindowOrdering,
+                                       method_getTypeEncoding(original))) {
+        NSLog(@"EngineKit: closing picture-in-picture will bring Keystone to the front.");
+    }
+}
+
 #pragma mark - KSApplication
 
 @interface KSApplication () <CefAppProtocol> {
@@ -84,6 +130,11 @@ KSRequestFilterBlock CurrentRequestFilter() {
 - (void)sendEvent:(NSEvent *)event {
     CefScopedSendingEvent sendingEventScoper;
     [super sendEvent:event];
+    if (g_keep_in_background) {
+        // Delaying alone would still activate Keystone on mouse-up.
+        g_keep_in_background = false;
+        [self preventWindowOrdering];
+    }
 }
 
 // Browsers must close before the message loop ends; never exit directly.
@@ -180,6 +231,7 @@ static void (^g_will_quit_handler)(void) = nil;
         return code == 0 ? -1 : code;
     }
     g_running = true;
+    InstallPictureInPictureCloseHook();
     return 0;
 }
 

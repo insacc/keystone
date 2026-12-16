@@ -6,6 +6,7 @@
 - When you switch away from a tab whose video is playing with sound, Media asks the page for picture-in-picture (`EngineTab.requestPictureInPicture`). That picks the largest playing video.
 - Switching to another app does the same for the active tab.
 - Returning to the tab (or to the browser window) ends it. A video the user popped out by hand is left alone.
+- Closing the floating window with X while another app is in front leaves that app in front. "Back to tab" still brings Keystone forward. The hook is in EngineKit (`KSEngine.mm`), because the window belongs to Chromium.
 - Muted or silent autoplaying videos are skipped.
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.
@@ -51,6 +52,7 @@ Manual acceptance (real window):
 1. Play a YouTube video and switch to another tab: the video pops out. Switch back: it returns.
 2. Play Spotify Web: the sidebar card appears and Control Center shows the track. Play/pause media keys pause and resume it.
 3. Turn the developer toolbar on in Settings › Media › Developer, then open a local dev server (for example `python3 -m http.server 8000`, then http://localhost:8000): the toolbar shows `localhost:8000`. Errors logged in the console bump the count.
+4. Pop out a video, put another app in front and click X on the floating window once: it closes, the other app stays in front and typing goes to it, and Keystone's selected tab is unchanged. Repeat with "Back to tab": Keystone comes forward. With Keystone in front, X closes the window as before.
 
 ## Left for later / requests
 
