@@ -114,6 +114,10 @@ public final class TabManager {
 
     public var activeSpace: Space? { spaces.first { $0.id == activeSpaceID } }
 
+    /// Latest state of the active tab. Views read this, not `activeTab?.state`:
+    /// `tabStates` is observed, the engine tab's own state is not.
+    public var activeTabState: TabState? { activeItemID.flatMap { tabStates[$0] } }
+
     public func item(_ id: SidebarItemID) -> SidebarItem? { itemsByID[id] }
 
     /// The live engine tab of an item, if it has one.

@@ -355,3 +355,33 @@ private let siteC = URL(string: "https://c.example/")!
     #expect(updates >= 1)
     harness.tabs.stop()
 }
+
+@MainActor
+@Test func activeTabStateFollowsNavigationInTheSameTab() async throws {
+    let harness = try Harness()
+    await harness.tabs.start()
+    #expect(harness.tabs.activeTabState == nil)
+    let background = try #require(await harness.tabs.openTab(siteA))
+    let active = try #require(await harness.tabs.openTab(siteA))
+    await settle()
+    #expect(harness.tabs.activeTabState?.url == siteA)
+
+    await confirmation("a same-tab navigation invalidates the views reading the state") { changed in
+        withObservationTracking {
+            _ = harness.tabs.activeTabState
+        } onChange: {
+            changed()
+        }
+        harness.fake(active)?.load(siteB)
+        await settle()
+    }
+    #expect(harness.tabs.activeTabState?.url == siteB)
+
+    harness.fake(background)?.load(siteC)
+    await settle()
+    #expect(harness.tabs.activeTabState?.url == siteB, "another tab's navigation does not show")
+
+    await harness.tabs.activate(background)
+    #expect(harness.tabs.activeTabState?.url == siteC)
+    harness.tabs.stop()
+}
