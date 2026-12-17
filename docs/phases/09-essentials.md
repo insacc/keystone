@@ -18,6 +18,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
   - When a download completes it gets the `com.apple.quarantine` attribute (agent Keystone, type WebDownload, data and origin URLs), as Safari does.
   - A downloads button in the sidebar's bottom bar shows a progress ring while downloads run.
   - Its popover (also ⌥⌘L) lists downloads with open (double-click), Show in Finder, cancel, retry, copy link and Clear.
+  - The Library's Downloads section (`DownloadsLibraryView`) lists the same downloads, with Clear Finished and Open Downloads Folder in its ellipsis menu. Records aren't kept between launches.
 - **Page context menus**
   - Native NSMenus built from EngineKit's params.
   - Links: open in new tab, open in another space, copy link.
@@ -55,7 +56,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
 ## How to test
 
 ```sh
-cd Packages/Essentials && swift test   # 13 tests
+cd Packages/Essentials && swift test   # 15 tests
 scripts/check.sh
 ```
 
@@ -88,4 +89,4 @@ Filed in `docs/requests/09-essentials.md`:
 - Inspect element at the clicked point.
 - `CFBundleDocumentTypes` / `CFBundleURLTypes` in App/Info.plist.
 
-The downloads button lives in the bottom bar next to the Library button rather than inside it. The Library button belongs to Sidebar, and feature modules don't import each other.
+The downloads button stays in the bottom bar next to the Library button. The bottom bar is hidden while the Library is open; its Downloads section shows progress instead.

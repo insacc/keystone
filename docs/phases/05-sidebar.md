@@ -42,7 +42,7 @@ The sidebar, top to bottom:
 5. **Divider**: shows "Clear" on hover, which archives every Today tab.
 6. **Today**: a "+ New Tab" row, then unpinned tabs, newest first.
 7. **Bottom bar**:
-   - Library button: runs `library.show` when a module registers it.
+   - Library button: runs `library.show` when a module registers it, which opens the Library (below).
    - Bottom-bar sections from `SidebarSectionRegistry`. This is where the Phase 7 space switcher goes.
    - "+" menu: New Tab, New Folder, New Space (`space.new` if registered, otherwise creates a space directly).
 
@@ -71,12 +71,26 @@ Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
 
 Hiding: ⌘S (`sidebar.toggle`, in AppShell) collapses the sidebar and the page fills the window. Pointing at the window's left edge slides the same sidebar in over the page in an overlay panel, which closes when the pointer leaves. The AppShell side was committed on the Phase 3 branch ("sidebar content hook and sidebar hiding").
 
+**Library** (`LibraryView`), like Arc's: it takes the place of everything above while it is open.
+- A rail of labelled icons picks the section; the section's list is beside it. The first open after launch shows Archived Tabs, later ones the last section used.
+- Sections come from AppShell's `LibraryRegistry` (`registry.library`), since feature modules can't import each other:
+  - Downloads (Essentials);
+  - Notes (Extras): every space's notes, newest first, with search, New Note and Delete Note…;
+  - Spaces (Spaces): switch, create, edit and delete;
+  - Archived Tabs (Archive).
+- Sections are built from `LibraryPane`, `LibraryRow` and the other parts in DesignSystem's `LibraryComponents.swift`.
+- The sidebar widens to 420 pt and goes back to the remembered width on close. The Library's width is never saved. In the smallest window it narrows so the page keeps 300 pt.
+- It closes with the button at the bottom of the rail, with Escape while focus is in it, when another tab, note or space is shown, and when the sidebar is hidden (⌘S, full-screen pages).
+- With the sidebar hidden, opening the Library shows the sidebar and closing it hides the sidebar again.
+- Swiping sideways over it does not switch spaces.
+- Arc's Media, Easels and Boosts have no equivalent here; Notes stands in for Easels. History keeps its own window (⌘Y).
+
 Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 11) and `sidebar.clearToday`.
 
 ## How to test
 
 ```sh
-cd Packages/Sidebar && swift test   # 58 tests
+cd Packages/Sidebar && swift test   # 61 tests
 scripts/check.sh
 ```
 
@@ -93,7 +107,10 @@ The tests cover:
 - mute, and move to another space;
 - folder collapse state, and which rows a collapsed folder keeps (nested folders, splits, drops, clicks, arrow keys, accessibility);
 - everything surviving a restart (on-disk database);
-- the container filling the outline from TabManager.
+- the container filling the outline from TabManager;
+- the Library taking the sidebar's place, and closing on Escape or when another tab or space is shown.
+
+The Library's registry, widths and hidden-sidebar behaviour are tested in AppShell (`LibraryTests.swift`).
 
 Manual checks:
 - Build nested folders.
@@ -104,6 +121,13 @@ Manual checks:
 - Rename with a double-click, then quit and relaunch: everything is kept.
 - Visit four pages in one tab and hold Back: the three earlier pages are listed. Keep holding, drag to the last one and release; Forward then leads through the others. Repeat with Escape (nothing changes), with a quick click (one page back), in the sidebar revealed at the window's edge, and in a pinned tab with a page on another site (it loads in the tab, not in a Peek).
 - ⌘S hides the sidebar; moving the pointer to the left edge reveals it, and it hides again when the pointer leaves.
+- Open the Library from the bottom bar, go through each section, drag the window by its top row, and swipe sideways over it: the space must not change.
+
+To capture the Library without taking focus (a window does appear on screen), after `make build`:
+
+```sh
+KEYSTONE_UI_TOUR_STEPS=library,archive,library-downloads,library-notes,library-spaces scripts/ui-tour.sh
+```
 
 The app was smoke-tested here: it launched with the new sidebar, loaded two sites and quit cleanly. Screen capture is blocked on this Mac, so I could not see or drag the sidebar.
 
@@ -121,4 +145,4 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
 
 ## Requests filed
 
-None. The AppShell hooks this phase needed were added under Phase 3, which owns AppShell.
+`docs/requests/05-sidebar.md`: `LibraryRegistry`, done with the Library. The other AppShell hooks this phase needed were added under Phase 3, which owns AppShell.
