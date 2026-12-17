@@ -25,6 +25,8 @@ public final class CEFTab: NSObject, EngineTab {
     // Injected CSS: text plus the DevTools id of its on-new-document script.
     private var styles: [CSSKey: (css: String, scriptID: String?)] = [:]
     private let mediaToken = "__ks_media_\(UUID().uuidString.prefix(8))__"
+    /// Latest media report per frame (keyed by the monitor's frame id); the tab is audible if any frame is.
+    var mediaFrames: [String: (audible: Bool, video: Bool)] = [:]
     private var hidden: Bool
 
     // Find in page.
@@ -221,6 +223,7 @@ public final class CEFTab: NSObject, EngineTab {
         guard lifecycle == .live else { return }
         lifecycle = .unloading
         finishFind()
+        mediaFrames.removeAll()
         update {
             $0.isUnloaded = true
             $0.isLoading = false
@@ -349,12 +352,16 @@ extension CEFTab {
             if KSEngine.consumePictureInPictureBackToTabClick() { delegate?.tabDidRequestActivation(self) }
             return true
         }
-        let audible = report["audible"] as? Bool ?? false
-        let video = report["video"] as? Bool ?? false
+        let frame = report["frame"] as? String ?? ""
+        let isTop = report["top"] as? Bool ?? true
+        mediaFrames[frame] = (report["audible"] as? Bool ?? false, report["video"] as? Bool ?? false)
+        let audible = mediaFrames.values.contains { $0.audible }
+        let video = mediaFrames.values.contains { $0.video }
         update {
             $0.isAudible = audible
             $0.hasVideoPlaying = video
         }
+        guard isTop else { return true }
         var session: MediaSessionInfo?
         if let info = report["session"] as? [String: Any] {
             let artwork = (info["artwork"] as? String).flatMap { $0.isEmpty ? nil : URL(string: $0) }
