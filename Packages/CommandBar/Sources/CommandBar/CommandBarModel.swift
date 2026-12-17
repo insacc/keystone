@@ -118,7 +118,7 @@ final class CommandBarModel {
     /// Tab: completes the field to the highlighted result's address.
     func autocomplete() {
         guard let completion = selectedResult?.completion else { return }
-        query = Ranking.typedForm(of: completion)
+        query = ResultBuilder.completionText(for: completion)
     }
 
     // MARK: Acting
