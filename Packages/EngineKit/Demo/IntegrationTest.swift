@@ -225,6 +225,11 @@ struct IntegrationTest {
         }
     }
 
+}
+
+// MARK: - Lifecycle and helpers
+
+extension IntegrationTest {
     private func lifecycle() async {
         await check("downloads complete to the chosen folder") {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ek-downloads-\(UUID().uuidString)")
