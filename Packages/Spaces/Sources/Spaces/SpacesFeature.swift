@@ -53,6 +53,17 @@ final class SpacesComponents {
         registry.sidebarSections.register(SidebarSection(id: "spaces.switcher", placement: .bottomBar, order: 50) {
             SpaceSwitcher(controller: controller, edit: edit, delete: delete)
         })
+        let open: (Space) -> Void = { [weak registry] space in
+            Task {
+                await controller.switchTo(space.id)
+                // The active space may not have changed; the Library closes either way.
+                registry?.library.close()
+            }
+        }
+        let create: () -> Void = { [weak self] in self?.showSheet(editing: nil) }
+        registry.library.register(LibrarySection(id: "spaces", title: SpacesLibraryText.title, icon: "square.stack", order: 30) {
+            SpacesLibraryView(controller: controller, open: open, edit: edit, delete: delete, create: create)
+        })
         registry.settingsPanes.register(SettingsPane(id: "profiles", title: "Profiles", icon: "person.2", order: 30) {
             ProfilesSettingsView(controller: controller, confirmDelete: deleteProfile)
         })

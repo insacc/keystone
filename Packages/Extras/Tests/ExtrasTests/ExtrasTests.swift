@@ -265,6 +265,52 @@ private func report(email: String = "", screenshot: Data? = nil) -> FeedbackRepo
 }
 
 @MainActor
+@Test func libraryListsSearchesOpensAndDeletesNotes() async throws {
+    let harness = try await Harness()
+    let library = harness.registry.library
+    #expect(library.sections.map(\.id) == ["notes"])
+    let model = NotesLibraryModel(components: harness.notes, library: library)
+    let space = try #require(harness.tabs.activeSpaceID)
+    let work = try await harness.store.createSpace(name: "Work")
+    await waitFor { harness.tabs.spaces.count == 2 }
+    for (home, title, age) in [(space, "Old", 200.0), (work.id, "Recent", 100.0)] {
+        _ = try await harness.store.insertItem(
+            SidebarItem(spaceID: home, kind: .note, section: .today, title: title, sortKey: "",
+                        createdAt: Date().addingTimeInterval(-age),
+                        payload: NoteContent(rtf: "", text: "\(title)\nbody of \(title)").payload), placement: .top)
+    }
+    await model.load()
+    #expect(model.rows.map(\.title) == ["Recent", "Old"], "every space, newest first")
+    #expect(model.rows.first?.subtitle == "body of Recent · Work")
+    model.query = "BODY old"
+    #expect(model.rows.map(\.title) == ["Old"])
+    model.query = ""
+
+    // Typed but not saved yet: the list shows what is on screen.
+    library.show("notes")
+    await model.create()
+    let created = try #require(harness.tabs.activeItemID)
+    let editor = try #require(harness.registry.pageContent?(created) as? NoteEditorView)
+    editor.textView.insertText("Fresh", replacementRange: NSRange(location: 0, length: 0))
+    await model.load()
+    let fresh = try #require(model.rows.first { $0.id == created })
+    #expect(fresh.title == "Fresh")
+
+    // Opening the note already on screen still closes the Library.
+    await model.open(fresh)
+    #expect(!library.isPresented)
+
+    let old = try #require(model.rows.first { $0.title == "Old" })
+    harness.notes.confirm = { _ in false }
+    await model.delete(old)
+    #expect(model.rows.count == 3)
+    harness.notes.confirm = { _ in true }
+    await model.delete(old)
+    #expect(Set(model.rows.map(\.title)) == ["Fresh", "Recent"])
+    harness.tabs.stop()
+}
+
+@MainActor
 @Test func notesLeaveOtherPageContentAlone() async throws {
     let registry = FeatureRegistry()
     let other = NSView()
