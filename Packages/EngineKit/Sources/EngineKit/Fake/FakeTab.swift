@@ -94,6 +94,21 @@ public final class FakeTab: EngineTab {
         navigate(to: next)
     }
 
+    /// An entry's `id` is its index in `backStack`.
+    public func backHistory() async -> [NavigationEntry] {
+        backStack.enumerated().reversed().map { index, url in
+            NavigationEntry(id: index, url: url, title: url.host() ?? url.absoluteString)
+        }
+    }
+
+    public func goBack(to entry: NavigationEntry) {
+        guard backStack.indices.contains(entry.id), backStack[entry.id] == entry.url else { return }
+        if let current = state.url { forwardStack.append(current) }
+        forwardStack.append(contentsOf: backStack[(entry.id + 1)...].reversed())
+        backStack.removeSubrange(entry.id...)
+        navigate(to: entry.url)
+    }
+
     public func reload(ignoringCache: Bool) {
         if let url = state.url { navigate(to: url) }
     }
