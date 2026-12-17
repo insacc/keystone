@@ -123,3 +123,77 @@ import Testing
     #expect(FaviconCache.fallbackURL(forPage: "https://www.youtube.com/watch?v=1") == "https://www.youtube.com/favicon.ico")
     #expect(FaviconCache.fallbackURL(forPage: "about:blank") == nil)
 }
+
+/// Hands out scripted events; nil, as when the deadline passes, once they run out.
+/// Pumping the real event queue instead ends the `swift test` process early.
+private final class ScriptedWindow: NSWindow {
+    var events: [NSEvent] = []
+
+    override func nextEvent(matching mask: NSEvent.EventTypeMask, until expiration: Date?, inMode mode: RunLoop.Mode,
+                            dequeue: Bool) -> NSEvent? {
+        events.isEmpty ? nil : events.removeFirst()
+    }
+}
+
+/// Presses a holdable button in a window that is never shown and reports what it did.
+@MainActor
+private final class PressRecorder: NSObject {
+    private(set) var clicks = 0
+    private(set) var holds = 0
+    private let button = ChromeButton(symbol: "chevron.left", label: "Back", size: 26)
+    private let window = ScriptedWindow(contentRect: NSRect(x: 0, y: 0, width: 200, height: 200),
+                                        styleMask: [.borderless], backing: .buffered, defer: false)
+    static let inside = NSPoint(x: 10, y: 10)
+    static let outside = NSPoint(x: 150, y: 150)
+
+    override init() {
+        super.init()
+        window.isReleasedWhenClosed = false
+        window.contentView?.addSubview(button)
+        button.target = self
+        button.action = #selector(click)
+        button.onHold = { [weak self] in self?.holds += 1 }
+    }
+
+    @objc private func click() { clicks += 1 }
+
+    func press(then events: [(NSEvent.EventType, NSPoint)], enabled: Bool = true) throws {
+        button.isEnabled = enabled
+        window.events = try events.map { try event($0.0, at: $0.1) }
+        button.mouseDown(with: try event(.leftMouseDown, at: Self.inside))
+        #expect(!button.isPressed)
+    }
+
+    private func event(_ type: NSEvent.EventType, at location: NSPoint) throws -> NSEvent {
+        try #require(NSEvent.mouseEvent(with: type, location: location, modifierFlags: [],
+                                        timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber,
+                                        context: nil, eventNumber: 0, clickCount: 1, pressure: 1))
+    }
+}
+
+@MainActor
+@Test func holdableButtonTellsClicksHoldsAndCancelledPressesApart() throws {
+    let click = PressRecorder()
+    try click.press(then: [(.leftMouseUp, PressRecorder.inside)])
+    #expect(click.clicks == 1 && click.holds == 0)
+
+    let hold = PressRecorder()
+    try hold.press(then: [])
+    #expect(hold.clicks == 0 && hold.holds == 1)
+
+    let draggedOff = PressRecorder()
+    try draggedOff.press(then: [(.leftMouseDragged, PressRecorder.outside), (.leftMouseUp, PressRecorder.outside)])
+    #expect(draggedOff.clicks == 0 && draggedOff.holds == 0)
+
+    let returned = PressRecorder()
+    try returned.press(then: [
+        (.leftMouseDragged, PressRecorder.outside),
+        (.leftMouseDragged, PressRecorder.inside),
+        (.leftMouseUp, PressRecorder.inside),
+    ])
+    #expect(returned.clicks == 1 && returned.holds == 0)
+
+    let disabled = PressRecorder()
+    try disabled.press(then: [], enabled: false)
+    #expect(disabled.clicks == 0 && disabled.holds == 0)
+}

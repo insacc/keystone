@@ -56,7 +56,8 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
         root.page.watchesLeftEdge = hidden
     }
 
-    /// While hidden: slides the sidebar in over the page until the pointer leaves it.
+    /// While hidden: slides the sidebar in over the page until the pointer moves away
+    /// (overshooting past the left edge keeps it open).
     func revealSidebar() {
         guard isSidebarHidden, let shell, !shell.overlays.isShowing(Self.peekOverlayID),
               let content = window?.contentView else { return }
