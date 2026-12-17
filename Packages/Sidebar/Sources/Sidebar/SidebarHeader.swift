@@ -22,11 +22,6 @@ struct SidebarHeader: View {
     /// As tall as a tab row.
     static let urlBarHeight: CGFloat = SidebarOutline.rowHeight
 
-    /// Reads `tabStates`, which is observed; `activeTab.state` is not.
-    private var activeState: TabState? {
-        tabs.activeItemID.flatMap { tabs.tabStates[$0] }
-    }
-
     var body: some View {
         VStack(spacing: 10) {
             // One row with the window buttons, like Arc: toggle and the nav arrows
@@ -36,9 +31,7 @@ struct SidebarHeader: View {
                 buttonGap
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
                 buttonGap
-                navButton("chevron.left", "Back", enabled: activeState?.canGoBack == true) {
-                    tabs.activeTab?.goBack()
-                }
+                BackButton(tabs: tabs).disabled(activeState?.canGoBack != true)
                 buttonGap
                 navButton("chevron.right", "Forward", enabled: activeState?.canGoForward == true) {
                     tabs.activeTab?.goForward()
@@ -71,6 +64,10 @@ struct SidebarHeader: View {
     private var buttonGap: some View {
         Spacer(minLength: 0).frame(minWidth: Self.buttonGap.lowerBound, maxWidth: Self.buttonGap.upperBound)
     }
+
+    /// The active tab's state from `tabStates`, which is observed; `activeTab.state`
+    /// is not, so reading that would leave the header on the state it first saw.
+    private var activeState: TabState? { tabs.activeItemID.flatMap { tabs.tabStates[$0] } }
 
     private func navButton(_ symbol: String, _ label: String, enabled: Bool,
                            action: @escaping () -> Void) -> some View {

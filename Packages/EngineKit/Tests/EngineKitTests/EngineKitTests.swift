@@ -72,6 +72,30 @@ private final class RecordingDelegate: EngineTabDelegate {
 }
 
 @MainActor
+@Test func backHistoryListsNearestFirstAndJumpsStraightToAnEntry() async throws {
+    let (_, profile) = try makeEngine()
+    let tab = profile.makeFakeTab(url: URL(string: "https://a.example/"))
+    #expect(await tab.backHistory().isEmpty)
+    for host in ["b", "c", "d"] { tab.load(URL(string: "https://\(host).example/")!) }
+
+    let entries = await tab.backHistory()
+    #expect(entries.map { $0.url.host() } == ["c.example", "b.example", "a.example"])
+
+    let first = try #require(entries.last)
+    tab.goBack(to: first)
+    #expect(tab.state.url == first.url)
+    #expect(!tab.state.canGoBack)
+    for host in ["b", "c", "d"] {
+        tab.goForward()
+        #expect(tab.state.url?.host() == "\(host).example")
+    }
+    #expect(!tab.state.canGoForward)
+
+    tab.goBack(to: NavigationEntry(id: 9, url: first.url, title: ""))  // gone: stays put
+    #expect(tab.state.url?.host() == "d.example")
+}
+
+@MainActor
 @Test func stateStreamYieldsCurrentValueThenChangesAndFinishesOnClose() async throws {
     let (_, profile) = try makeEngine()
     let tab = profile.makeFakeTab(url: URL(string: "https://a.example/"))
