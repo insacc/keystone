@@ -1,0 +1,253 @@
+import AppKit
+import AppShell
+import BrowserCore
+import SwiftUI
+
+/// Shows the video's name over the site name Chromium draws in the floating video window's
+/// top-left corner; clicking it goes back to the tab. Chromium owns that window and draws its
+/// controls itself, so this is a native child panel placed with Chromium's accessibility frames.
+/// If the label or the tab can't be found, nothing is shown and Chromium's own label stays.
+@MainActor
+final class PictureInPictureTitle {
+    private static let tickInterval: TimeInterval = 0.1
+    private static let maxElements = 200
+    private static let minimumWidth: CGFloat = 40
+    /// Room left for Chromium's buttons when none is found to the label's right.
+    private static let buttonsFallbackWidth: CGFloat = 84
+    private static let buttonGap: CGFloat = 8
+
+    let tabs: TabManager
+    let center: MediaCenter
+    let pip: AutoPictureInPicture
+    var onOpen: (SidebarItemID) -> Void = { _ in }
+
+    let model = PictureInPictureTitleModel()
+    private var panelStorage: NSPanel?
+    private weak var window: NSWindow?
+    private var itemID: SidebarItemID?
+    private var faviconData: Data?
+    private var wasInside = false
+    private var timer: Timer?
+    private var observers: [any NSObjectProtocol] = []
+    private var identifying: Task<Void, Never>?
+
+    init(tabs: TabManager, center: MediaCenter, pip: AutoPictureInPicture) {
+        self.tabs = tabs
+        self.center = center
+        self.pip = pip
+    }
+
+    func start() {
+        guard observers.isEmpty else { return }
+        let changes = [
+            NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didMoveNotification,
+            NSWindow.didResizeNotification,
+        ]
+        observers = changes.map { name in
+            NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                guard let window = notification.object as? NSWindow else { return }
+                MainActor.assumeIsolated { self?.windowChanged(window) }
+            }
+        }
+        observers.append(NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: nil, queue: .main
+        ) { [weak self] notification in
+            guard let window = notification.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                guard let self, window === self.window else { return }
+                self.detach()
+            }
+        })
+    }
+
+    private func windowChanged(_ window: NSWindow) {
+        guard PictureInPictureCorners.isPictureInPicture(window) else { return }
+        if window.isVisible {
+            attach(to: window)
+        } else if window === self.window {
+            detach()
+        }
+    }
+
+    private var panel: NSPanel {
+        if let panelStorage { return panelStorage }
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+                            backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.level = .floating
+        panel.hidesOnDeactivate = false
+        panel.isReleasedWhenClosed = false
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
+        panel.contentView = NSHostingView(rootView: PictureInPictureTitleView(model: model))
+        panelStorage = panel
+        return panel
+    }
+
+    private func attach(to window: NSWindow) {
+        if window === self.window {
+            layout()
+            return
+        }
+        detach()
+        self.window = window
+        model.open = { [weak self] in self?.openTab() }
+        window.addChildWindow(panel, ordered: .above)
+        panel.orderOut(nil)
+        let timer = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tick() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
+    }
+
+    private func detach() {
+        timer?.invalidate()
+        timer = nil
+        identifying?.cancel()
+        identifying = nil
+        if let panelStorage {
+            window?.removeChildWindow(panelStorage)
+            panelStorage.orderOut(nil)
+        }
+        window = nil
+        itemID = nil
+        faviconData = nil
+        model.favicon = nil
+        wasInside = false
+    }
+
+    private func tick() {
+        guard let window else {
+            detach()
+            return
+        }
+        let inside = window.frame.contains(NSEvent.mouseLocation)
+        if inside && !wasInside { identifyTab() }
+        wasInside = inside
+        layout()
+    }
+
+    /// Finds the tab whose video is in the floating window; another video may have taken it over.
+    private func identifyTab() {
+        identifying?.cancel()
+        identifying = Task { [weak self] in
+            guard let self else { return }
+            var candidates: [SidebarItemID] = []
+            func add(_ id: SidebarItemID) { if !candidates.contains(id) { candidates.append(id) } }
+            pip.poppedOut.forEach(add)
+            center.entries.filter { $0.value.hasVideo }.keys.forEach(add)
+            tabs.tabStates.filter { $0.value.hasVideoPlaying }.keys.forEach(add)
+
+            var found: SidebarItemID?
+            for id in candidates {
+                guard let tab = tabs.liveTab(for: id) else { continue }
+                let isInPictureInPicture = try? await tab.executeJavaScript("!!document.pictureInPictureElement") as? Bool
+                if Task.isCancelled { return }
+                if isInPictureInPicture == true {
+                    found = id
+                    break
+                }
+            }
+            if found == nil, pip.poppedOut.count == 1 { found = pip.poppedOut.first }
+            itemID = found
+            layout()
+        }
+    }
+
+    private func currentTitle() -> (title: String, faviconData: Data?)? {
+        guard let id = itemID else { return nil }
+        let entry = center.entries[id]
+        let state = tabs.tabStates[id]
+        var title = entry?.displayTitle ?? ""
+        if title.isEmpty { title = state?.title ?? "" }
+        title = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !title.isEmpty else { return nil }
+        return (title, entry?.faviconData ?? state?.faviconData)
+    }
+
+    /// Where Chromium draws the site name (with its favicon), up to its buttons, in screen coordinates.
+    private func originLabelFrame(in window: NSWindow) -> NSRect? {
+        let elements = Self.accessibilityElements(of: window)
+        let windowFrame = window.frame
+        let topBand = windowFrame.maxY - windowFrame.height * 0.25
+        guard let label = elements.first(where: { element in
+            guard element.accessibilityRole() == .staticText else { return false }
+            let frame = element.accessibilityFrame()
+            return frame.midY >= topBand && frame.minX < windowFrame.midX && !Self.text(of: element).isEmpty
+        }) else { return nil }
+
+        let labelFrame = label.accessibilityFrame()
+        func sameRow(_ frame: NSRect) -> Bool { frame.maxY > labelFrame.minY && frame.minY < labelFrame.maxY }
+        var frame = labelFrame
+        for element in elements where element.accessibilityRole() == .image {
+            let imageFrame = element.accessibilityFrame()
+            if sameRow(imageFrame) && imageFrame.maxX <= labelFrame.minX + 1 { frame = frame.union(imageFrame) }
+        }
+        let buttonX = elements
+            .filter { $0.accessibilityRole() == .button }
+            .map { $0.accessibilityFrame() }
+            .filter { sameRow($0) && $0.minX >= labelFrame.maxX - 1 }
+            .map(\.minX)
+            .min()
+        let rightEdge = buttonX.map { $0 - Self.buttonGap } ?? windowFrame.maxX - Self.buttonsFallbackWidth
+        frame.size.width = rightEdge - frame.minX
+        frame = frame.insetBy(dx: -4, dy: -3)
+        guard frame.width >= Self.minimumWidth else { return nil }
+        return frame
+    }
+
+    /// The window's accessibility tree, breadth-first and capped.
+    private static func accessibilityElements(of window: NSWindow) -> [any NSAccessibilityProtocol] {
+        var queue: [Any] = window.contentView?.accessibilityChildren() ?? []
+        var elements: [any NSAccessibilityProtocol] = []
+        var index = 0
+        while index < queue.count, elements.count < maxElements {
+            let next = queue[index]
+            index += 1
+            guard let element = next as? any NSAccessibilityProtocol else { continue }
+            elements.append(element)
+            if let children = element.accessibilityChildren() { queue.append(contentsOf: children) }
+        }
+        return elements
+    }
+
+    /// Chromium may put the text in the value or the label; either works.
+    private static func text(of element: any NSAccessibilityProtocol) -> String {
+        if let value = element.accessibilityValue() as? String, !value.isEmpty { return value }
+        return element.accessibilityLabel() ?? ""
+    }
+
+    private func layout() {
+        guard let window else { return }
+        let panel = panel
+        let mouse = NSEvent.mouseLocation
+        // Chromium may hide its controls when the pointer moves onto the panel; keep the last frame.
+        let overPanel = panel.isVisible && panel.frame.contains(mouse)
+        let inside = window.frame.contains(mouse)
+        let frame = inside ? (originLabelFrame(in: window) ?? (overPanel ? panel.frame : nil)) : nil
+        guard let frame, let current = currentTitle() else {
+            panel.orderOut(nil)
+            return
+        }
+        if model.title != current.title { model.title = current.title }
+        if faviconData != current.faviconData {
+            faviconData = current.faviconData
+            model.favicon = current.faviconData.flatMap(NSImage.init(data:))
+        }
+        let old = panel.frame
+        if abs(old.minX - frame.minX) > 0.5 || abs(old.minY - frame.minY) > 0.5
+            || abs(old.width - frame.width) > 0.5 || abs(old.height - frame.height) > 0.5 {
+            panel.setFrame(frame, display: true)
+        }
+        panel.orderFront(nil)
+    }
+
+    private func openTab() {
+        guard let id = itemID else { return }
+        onOpen(id)
+        panelStorage?.orderOut(nil)
+    }
+}
