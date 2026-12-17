@@ -8,7 +8,9 @@ import Observation
 @Observable
 final class ArchiveModel {
     struct SpaceGroup: Identifiable, Equatable {
-        var id: String { spaceName }
+        /// Unique across days too: all groups share one lazy stack, which drops repeated ids.
+        var id: String { "\(day.timeIntervalSinceReferenceDate)/\(spaceName)" }
+        var day: Date
         var spaceName: String
         var entries: [ArchiveEntry]
     }
@@ -51,7 +53,7 @@ final class ArchiveModel {
         days = byDay.keys.sorted(by: >).map { day in
             let bySpace = Dictionary(grouping: byDay[day] ?? []) { names[$0.spaceID] ?? "Deleted Space" }
             let spaces = bySpace.keys.sorted().map { name in
-                SpaceGroup(spaceName: name, entries: (bySpace[name] ?? []).sorted { $0.archivedAt > $1.archivedAt })
+                SpaceGroup(day: day, spaceName: name, entries: (bySpace[name] ?? []).sorted { $0.archivedAt > $1.archivedAt })
             }
             return Day(date: day, spaces: spaces)
         }

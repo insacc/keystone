@@ -40,6 +40,8 @@ public final class FeatureRegistry {
     public let urlBarAccessories = URLBarAccessoryRegistry()
     /// Extra command bar results (e.g. archived tabs); the command bar shows them.
     public let commandBarProviders = CommandBarProviderRegistry()
+    /// The Library's sections (Downloads, Notes, Spaces, Archived Tabs), shown in the sidebar.
+    public let library = LibraryRegistry()
     /// Extra entries for the sidebar's context menu.
     public let sidebarItemMenu = SidebarItemMenuRegistry()
     /// Replaces the page area for an active item, e.g. a split showing several
