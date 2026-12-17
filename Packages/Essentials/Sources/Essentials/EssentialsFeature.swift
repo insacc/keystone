@@ -75,6 +75,10 @@ final class Essentials {
         registry.sidebarSections.register(SidebarSection(id: "essentials.downloads", placement: .bottomBar, order: 50) {
             DownloadsButton(model: downloads)
         })
+        registry.library.register(LibrarySection(id: "downloads", title: DownloadsLibraryText.title,
+                                                 icon: "arrow.down.circle", order: 10) {
+            DownloadsLibraryView(model: downloads)
+        })
         registry.settingsPanes.register(SettingsPane(id: "downloads", title: "Downloads", icon: "arrow.down.circle",
                                                      order: 20) { [downloads, tabs] in
             DownloadsSettingsView(model: downloads) { url in

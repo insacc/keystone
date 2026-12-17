@@ -51,6 +51,7 @@ struct CommandBarView: View {
                 .onKeyPress(.downArrow) { model.moveSelection(1); return .handled }
                 .onKeyPress(.upArrow) { model.moveSelection(-1); return .handled }
                 .onKeyPress(.tab) { model.autocomplete(); return .handled }
+                .onKeyPress(keys: [.rightArrow], phases: .down) { press in acceptSuggestion(press) }
                 .onKeyPress(.escape) { model.close(); return .handled }
                 .onKeyPress(keys: [.return], phases: .down) { press in
                     let background = press.modifiers.contains(.command)
@@ -61,6 +62,18 @@ struct CommandBarView: View {
         .padding(.horizontal, 16)
         .frame(height: 52)
         .onChange(of: model.focusRequest, initial: true) { fieldFocused = true }
+    }
+
+    /// → at the end of the text takes the highlighted URL; anywhere else it moves the caret.
+    private func acceptSuggestion(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.shift, .control, .option, .command]),
+              let editor = NSApp.keyWindow?.firstResponder as? NSTextView, !editor.hasMarkedText(),
+              model.acceptWithRightArrow(selectedRange: editor.selectedRange(),
+                                         textLength: editor.string.utf16.count) else { return .ignored }
+        DispatchQueue.main.async {
+            editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+        }
+        return .handled
     }
 
     private var resultList: some View {
