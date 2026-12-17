@@ -140,10 +140,10 @@ final class PageContainerView: NSView {
 
 /// A thin transparent strip that reports the pointer entering it. It sits above
 /// the page (a sibling, not over web content's own view tree) only while the
-/// sidebar is hidden.
+/// sidebar is hidden, and fills the margin beside the page.
 @MainActor
 final class EdgeHoverView: NSView {
-    static let width: CGFloat = 6
+    static let width: CGFloat = PageContainerView.inset
     private let onEnter: () -> Void
 
     init(onEnter: @escaping () -> Void) {
@@ -165,9 +165,17 @@ final class EdgeHoverView: NSView {
     override func mouseEntered(with event: NSEvent) { onEnter() }
 }
 
-/// Holds the sidebar while it is revealed over the page; reports the pointer leaving.
+/// Holds the sidebar while it is revealed over the page. Reports the pointer moving
+/// away, but lets it overshoot past the left edge.
 @MainActor
 final class PeekContainerView: NSVisualEffectView {
+    /// How far past the panel's left side the pointer may go: people overshoot the window edge.
+    static let leftTolerance: CGFloat = 60
+    /// Covers the gap between the panel and the window's top and bottom edges.
+    static let verticalTolerance: CGFloat = 8
+    static let pointerCheckInterval: TimeInterval = 0.1
+
+    private var pointerTimer: Timer?
     private let onExit: () -> Void
 
     init(content: NSView, onExit: @escaping () -> Void) {
@@ -184,16 +192,31 @@ final class PeekContainerView: NSVisualEffectView {
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    override func updateTrackingAreas() {
-        super.updateTrackingAreas()
-        trackingAreas.forEach(removeTrackingArea)
-        addTrackingArea(NSTrackingArea(rect: bounds, options: [.mouseEnteredAndExited, .activeAlways, .inVisibleRect],
-                                       owner: self))
+    /// Whether the panel stays open with the pointer here (both in screen coordinates).
+    static func keepsOpen(pointer: NSPoint, panelFrame: NSRect) -> Bool {
+        NSRect(x: panelFrame.minX - leftTolerance,
+               y: panelFrame.minY - verticalTolerance,
+               width: panelFrame.width + leftTolerance,
+               height: panelFrame.height + 2 * verticalTolerance).contains(pointer)
     }
 
-    override func mouseExited(with event: NSEvent) {
-        // Menus and drags opened from the sidebar keep it open.
-        guard NSEvent.pressedMouseButtons == 0 else { return }
+    /// Watches the pointer only while the panel is up.
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        pointerTimer?.invalidate()
+        pointerTimer = nil
+        guard window != nil else { return }
+        let timer = Timer(timeInterval: Self.pointerCheckInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.closeIfPointerLeft() }
+        }
+        // Default mode only: the check pauses while a menu is open or a drag is tracked.
+        RunLoop.main.add(timer, forMode: .default)
+        pointerTimer = timer
+    }
+
+    private func closeIfPointerLeft() {
+        guard let window, NSEvent.pressedMouseButtons == 0,
+              !Self.keepsOpen(pointer: NSEvent.mouseLocation, panelFrame: window.frame) else { return }
         onExit()
     }
 }
