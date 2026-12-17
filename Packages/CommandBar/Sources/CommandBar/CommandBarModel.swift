@@ -119,6 +119,7 @@ final class CommandBarModel {
     }
 
     /// Tab or →: completes the field to the highlighted result's address.
+    /// The short form is safe: the accepted address stays the top row, scheme and all.
     @discardableResult
     func autocomplete() -> Bool {
         guard let address = selectedResult?.address else { return false }
