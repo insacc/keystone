@@ -135,7 +135,7 @@ final class ItemCellView: NSTableCellView {
     private lazy var iconWidth = icon.widthAnchor.constraint(equalToConstant: 16)
 
     /// A split: one tile per tab, or its favicons side by side and its name once renamed.
-    func configureSplit(item: SidebarItem, panes: [SplitRowTiles.Pane]) {
+    func configureSplit(item: SidebarItem, panes: [SplitRowTiles.Pane], audio: TabAudio) {
         // A refresh while the name is edited must not take the field away.
         // Without an open editor the edit is over, however it ended.
         guard !title.isEditable || title.currentEditor() == nil else { return }
@@ -148,7 +148,7 @@ final class ItemCellView: NSTableCellView {
         icon.image = Self.sideBySide(images.compactMap { $0 })
         icon.contentTintColor = nil
         iconWidth.constant = CGFloat(max(panes.count, 1)) * 18 - 2
-        speaker.isHidden = true
+        showSpeaker(audio)
         showsBackToPinned = false
         close.isHidden = false
         updateAccessories()
@@ -198,14 +198,21 @@ final class ItemCellView: NSTableCellView {
             : isNote ? NSImage(systemSymbolName: "note.text", accessibilityDescription: "Note")
             : (image ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil))
         icon.contentTintColor = isFolder || isNote || image == nil ? .secondaryLabelColor : nil
-        speaker.isHidden = !(state?.isAudible == true || state?.isMuted == true)
-        speaker.symbol = state?.isMuted == true ? "speaker.slash.fill" : "speaker.wave.2.fill"
+        showSpeaker(item.kind == .tab ? TabAudio(state) : .silent)
         let current = state?.url?.absoluteString ?? item.currentURL
         showsBackToPinned = item.section == .pinned && item.kind == .tab && item.pinnedURL != nil
             && current != nil && current != item.pinnedURL
         close.isHidden = isFolder
         updateAccessories()
         setAccessibilityLabel(title.stringValue)
+    }
+
+    /// Shows the speaker for a playing or muted tab; its label says what a click does.
+    private func showSpeaker(_ audio: TabAudio) {
+        speaker.isHidden = audio == .silent
+        speaker.symbol = audio.symbol
+        speaker.toolTip = audio.actionLabel
+        speaker.setAccessibilityLabel(audio.actionLabel)
     }
 
     func setHovered(_ hovered: Bool) {
