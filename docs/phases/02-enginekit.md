@@ -35,6 +35,24 @@
   `Page.captureScreenshot`); audible/video state comes from an injected media
   monitor reporting through tokenised console messages.
 
+**AAC audio (YouTube live streams)**
+
+The official CEF builds cannot decode AAC, which many live streams use for all
+their audio. They can decode FLAC, and macOS can decode AAC, so the renderer
+helper converts one into the other:
+
+- `Helper/AACShim.h`: a script that runs in every frame before the page's own.
+  It wraps Media Source Extensions, so an AAC `SourceBuffer` is really a FLAC
+  one and appended AAC is converted on the way in. It does nothing in a CEF
+  build that has its own AAC decoder.
+- `Sources/AACTranscoder`: fragmented MP4 with AAC in, fragmented MP4 with FLAC
+  out, one FLAC frame per AAC packet, so timestamps stay exact. AudioToolbox
+  decodes. Compiled into the helpers by `project.yml`, and a package target so
+  it has unit tests.
+- Everything a page sends is parsed and decoded in the sandboxed renderer. The
+  sandbox blocks loading macOS's decoder but not using it, so the helper's
+  `main` loads it before entering the sandbox (about 4 ms and 2 MB per renderer).
+
 **Apps and tooling**
 
 - `Packages/EngineKit/Helper`: helper `main` with the macOS sandbox on.
@@ -61,7 +79,8 @@ console delegate, CSS insert/persist across navigation/remove, find counts,
 snapshot, zoom, request filter blocking, `shouldNavigate` cancel and
 open-in-new-tab, `window.open` → new tab, popup with `window.opener` closing
 via `window.close()`, confirm/prompt through the delegate, a download to a
-chosen folder, cookies set/read/delete, video detection + picture-in-picture,
+chosen folder, cookies set/read/delete, AAC playback through Media Source
+Extensions, video detection + picture-in-picture,
 unload/restore with view identity, close finishing the state stream. Verified
 by hand: Keystone.app and EngineKitDemo launch and quit cleanly (exit 0), and
 renderer helpers run with `--seatbelt-client` (sandboxed).
@@ -79,6 +98,10 @@ upload panel, fullscreen video, docked DevTools pane, printing.
 - Apps use the mock keychain until release signing exists (see ARCHITECTURE.md).
 - Cookies are flushed to disk every 5 seconds (Chromium alone waits about 30),
   so a crash or force quit loses at most the last few seconds of sign-ins.
+- AAC works only as an audio track of its own in Media Source Extensions (mono
+  or stereo, AAC-LC or HE-AAC). Not supported: plain `.m4a`/`.mp4` files, 5.1
+  sound, encrypted audio, players that run Media Source Extensions in a worker,
+  and anything with H.264 video.
 - `Spikes/CEFSpike` is still in the tree (now using `scripts/embed-cef.sh`);
   it can be deleted when nobody needs its self-test.
 

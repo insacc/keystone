@@ -22,6 +22,7 @@ struct IntegrationTest {
         await scripting()
         await pageActions()
         await backHistory()
+        await aacPlayback()
         await navigation()
         await popupsAndDialogs()
         await lifecycle()
@@ -230,6 +231,52 @@ struct IntegrationTest {
 // MARK: - Lifecycle and helpers
 
 extension IntegrationTest {
+    /// What YouTube live streams do: AAC in fragmented MP4, appended in pieces.
+    private func aacPlayback() async {
+        await check("AAC plays through Media Source Extensions") {
+            let file = try required(Bundle.main.url(forResource: "aac-tone", withExtension: "mp4"))
+            let audio = try Data(contentsOf: file).base64EncodedString()
+            let result = try await tab.executeJavaScript("""
+                (async () => {
+                  const type = 'audio/mp4; codecs="mp4a.40.2"';
+                  if (!MediaSource.isTypeSupported(type)) return 'AAC is not supported';
+                  if (MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.99"')) return 'claims any codec';
+                  const bytes = Uint8Array.from(atob('\(audio)'), c => c.charCodeAt(0));
+                  const source = new MediaSource(), player = new Audio(URL.createObjectURL(source));
+                  const event = (target, name) => new Promise((done, failed) => {
+                    target.addEventListener(name, done, { once: true });
+                    player.addEventListener('error', () => failed(new Error(player.error.message)), { once: true });
+                  });
+                  await event(source, 'sourceopen');
+                  const buffer = source.addSourceBuffer(type);
+                  for (let at = 0; at < bytes.length; at += 5000) {
+                    const appended = event(buffer, 'updateend');
+                    buffer.appendBuffer(bytes.subarray(at, at + 5000));
+                    await appended;
+                  }
+                  source.endOfStream();
+                  if (Math.abs(player.duration - 3) > 0.1) return 'duration ' + player.duration;
+                  const context = new AudioContext(), analyser = context.createAnalyser();
+                  context.createMediaElementSource(player).connect(analyser);
+                  player.currentTime = 1;
+                  await player.play();
+                  const samples = new Float32Array(analyser.fftSize);
+                  let peak = 0;
+                  for (let i = 0; i < 100 && (player.currentTime < 1.3 || peak < 0.2); i++) {
+                    await new Promise(done => setTimeout(done, 50));
+                    analyser.getFloatTimeDomainData(samples);
+                    peak = Math.max(peak, ...samples);
+                  }
+                  player.pause();
+                  await context.close();
+                  return player.currentTime >= 1.3 && peak > 0.2 && peak < 0.4 ? 'played'
+                    : `at ${player.currentTime}, peak ${peak}`;
+                })()
+                """, userGesture: true) as? String
+            try expect(result == "played", result ?? "nil")
+        }
+    }
+
     private func lifecycle() async {
         await check("downloads complete to the chosen folder") {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ek-downloads-\(UUID().uuidString)")
