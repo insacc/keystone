@@ -287,6 +287,26 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     harness.tabs.stop()
 }
 
+@MainActor
+@Test func clickingTheFloatingTitleEndsPictureInPictureAndShowsTheTab() async throws {
+    let harness = try await Harness()
+    let (video, videoTab) = try await harness.open("https://youtube.example/watch")
+    videoTab.simulateMedia(audible: true, videoPlaying: true)
+    try await harness.settle(video) { $0.hasVideoPlaying }
+    let videoSpace = harness.tabs.activeSpaceID
+
+    let space = try await harness.shell.store.createSpace(name: "Other")
+    await harness.tabs.switchToSpace(space.id)
+    _ = try await harness.open("https://docs.example/")
+
+    await harness.media.openFromPictureInPicture(video, shell: harness.shell)
+    #expect(harness.tabs.activeItemID == video)
+    #expect(harness.tabs.activeSpaceID == videoSpace)
+    let exit = videoTab.executedScripts.first { $0.script == AutoPictureInPicture.exitScript }
+    #expect(exit?.userGesture == true)
+    harness.tabs.stop()
+}
+
 // MARK: Developer mode
 
 @Test func localSitesAreRecognised() {

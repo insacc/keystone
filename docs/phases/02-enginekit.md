@@ -77,6 +77,8 @@ upload panel, fullscreen video, docked DevTools pane, printing.
 - `siteStorage` clearing works per origin open in a tab (`Storage.clearDataForOrigin`).
 - Favicons are fetched with `DownloadImage` and delivered as PNG data.
 - Apps use the mock keychain until release signing exists (see ARCHITECTURE.md).
+- Cookies are flushed to disk every 5 seconds (Chromium alone waits about 30),
+  so a crash or force quit loses at most the last few seconds of sign-ins.
 - `Spikes/CEFSpike` is still in the tree (now using `scripts/embed-cef.sh`);
   it can be deleted when nobody needs its self-test.
 
