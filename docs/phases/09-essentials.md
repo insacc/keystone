@@ -50,6 +50,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
     - ⌘9: the last tab.
     - ⌃Tab / ⌃⇧Tab: recently used order. Quick repeated presses walk further back; after a pause it toggles between the last two.
     - ⌘D: pin / unpin.
+    - ⌃⌘M: mute / unmute the active tab (Tabs › Mute / Unmute Tab; "mute" in the command bar). Not an Arc shortcut. Audio of out-of-process cross-origin iframes is not detected (see 05-sidebar), but mute covers it.
   - DevTools stays on ⌥⌘I (AppShell).
 
 ## How to test
@@ -77,7 +78,7 @@ Manual checks (need the real window):
 4. Right-click a link, an image, selected text and an input field: check each menu.
 5. Open a camera test page and allow with "Remember". Relaunch: there is no prompt.
 6. Make a YouTube video full screen: the window fills the screen, with no sidebar. Esc restores it.
-7. ⌘P prints. ⇧⌘C shows "Copied". ⌘1, ⌘9, ⌃Tab and ⌘D work.
+7. ⌘P prints. ⇧⌘C shows "Copied". ⌘1, ⌘9, ⌃Tab and ⌘D work. ⌃⌘M mutes and unmutes a tab playing sound.
 8. ⌘O opens a local .html file.
 
 ## Left for later / requests
