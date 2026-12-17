@@ -7,6 +7,7 @@ The real sidebar replaces Phase 3's temporary list. It is supplied through AppSh
 
 The sidebar, top to bottom:
 1. **Navigation row**: back, forward and reload on the right of the traffic lights.
+   - The row is 32 pt tall, which centres the buttons on the traffic lights. The gap between buttons is 6 pt, shrinking to 2 pt in a narrow sidebar. The URL bar is 36 pt tall (`SidebarOutline.rowHeight`), with 14 pt between it and the buttons' hit boxes above and Favorites below. These values were not measured from Arc.
    - Holding Back (`BackButton`) for 0.35 s lists up to 10 of the tab's previous pages, nearest first. Drag to one and release, or click it, to go straight there.
 2. **URL bar** (`URLField`):
    - Shows the domain only, centred.
