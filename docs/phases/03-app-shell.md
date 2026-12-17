@@ -51,7 +51,7 @@
 - `SidebarContentRegistry`: the Sidebar feature supplies the whole sidebar view. Without it, the window uses the built-in list.
 - Sidebar hiding (added with Phase 5):
   - `MainWindowController.setSidebarHidden(_:)` collapses the split (150 ms) and hides the traffic lights.
-  - While hidden, a 6 pt strip at the left edge reveals the same sidebar view in an overlay panel. The panel closes when the pointer leaves it. The `sidebar.toggle` command is bound to ⌘S.
+  - While hidden, an 8 pt strip at the left edge reveals the same sidebar view in an overlay panel. A check every 0.1 s closes the panel once the pointer is outside it, allowing up to 60 pt of overshoot past its left side. The `sidebar.toggle` command is bound to ⌘S.
   - `OverlayHost.showView` takes AppKit views.
 - `OverlayHost`: SwiftUI in borderless child `NSPanel`s.
   - Anchors: window rect, window-centred, page rect, page-centred, page top-trailing.
