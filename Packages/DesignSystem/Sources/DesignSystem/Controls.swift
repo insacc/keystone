@@ -19,6 +19,8 @@ public enum Interaction {
     public static let rowCornerRadius: CGFloat = 8
     /// Every hover and press transition takes this long.
     public static let duration: TimeInterval = 0.12
+    /// How long a press must last to count as a hold.
+    public static let holdDelay: TimeInterval = 0.35
     /// The SwiftUI animation for hover and press.
     public static var animation: Animation { .easeOut(duration: duration) }
 
@@ -224,6 +226,10 @@ public final class ChromeButton: NSButton {
     override public var isEnabled: Bool {
         didSet { updateWash() }
     }
+    /// Runs when the button is held for `Interaction.holdDelay`, while the mouse is
+    /// still down. That press does not send `action`. Nil: an ordinary button.
+    public var onHold: (() -> Void)?
+    private enum PressOutcome { case click, hold, cancel }
     private let pointSize: CGFloat
     private let wash = InteractionWash()
     private(set) var isHovered = false
@@ -250,6 +256,9 @@ public final class ChromeButton: NSButton {
 
     private var size: CGFloat = 20
     override public var intrinsicContentSize: NSSize { NSSize(width: size, height: size) }
+    /// NSButton insets its alignment rect, which would make the frame, and the wash
+    /// that fills it, taller than the size the button is laid out at.
+    override public var alignmentRectInsets: NSEdgeInsets { NSEdgeInsetsZero }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
@@ -291,12 +300,44 @@ public final class ChromeButton: NSButton {
     }
 
     /// NSButton tracks the click inside `super.mouseDown`; the wash deepens meanwhile.
+    /// A button with `onHold` tracks the press itself, to tell a hold from a click.
     override public func mouseDown(with event: NSEvent) {
         isPressed = true
         updateWash()
-        super.mouseDown(with: event)
-        isPressed = false
-        updateWash()
+        defer {
+            isPressed = false
+            updateWash()
+        }
+        guard isEnabled, let onHold else {
+            super.mouseDown(with: event)
+            return
+        }
+        switch trackPress() {
+        case .click: sendAction(action, to: target)
+        case .hold: onHold()
+        case .cancel: break
+        }
+    }
+
+    /// Follows the pressed mouse until it is released or has been held long enough.
+    private func trackPress() -> PressOutcome {
+        var deadline = Date(timeIntervalSinceNow: Interaction.holdDelay)
+        var isInside = true
+        while let window {
+            guard let event = window.nextEvent(matching: [.leftMouseDragged, .leftMouseUp], until: deadline,
+                                               inMode: .eventTracking, dequeue: true) else {
+                if isInside { return .hold }
+                deadline = .distantFuture  // dragged off: only the release matters now
+                continue
+            }
+            isInside = bounds.contains(convert(event.locationInWindow, from: nil))
+            if event.type == .leftMouseUp { return isInside ? .click : .cancel }
+            if isPressed != isInside {
+                isPressed = isInside
+                updateWash()
+            }
+        }
+        return .cancel
     }
 
     override public func viewDidChangeEffectiveAppearance() {
