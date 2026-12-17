@@ -481,6 +481,11 @@ class CompletionDone : public CefCompletionCallback {
     }
 }
 
+- (void)flushCookies {
+    auto manager = [self cookieManager];
+    if (manager) manager->FlushStore(nullptr);
+}
+
 - (void)clearHTTPCache:(void (^)(void))completion {
     _context->ClearHttpCache(new CompletionDone(completion));
 }
