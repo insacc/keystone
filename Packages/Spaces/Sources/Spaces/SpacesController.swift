@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import SwiftUI
 
 /// A space's accent colour.
@@ -78,6 +79,12 @@ final class SpacesController {
         return SpaceColor.palette.first { $0.hex == hex }
             ?? hex.map { SpaceColor(name: "Custom", hex: $0) }
             ?? SpaceColor.palette[(spaces.firstIndex(of: space) ?? 0) % SpaceColor.palette.count]
+    }
+
+    /// The space's theme accent (Theming), else its colour. Views redraw on `Palette.didChange`.
+    func tint(of space: Space) -> Color {
+        if let accent = Palette.spaceAccents[space.id.rawValue] { return Color(nsColor: accent.nsColor) }
+        return color(of: space).color
     }
 
     /// Spaces that use a profile.

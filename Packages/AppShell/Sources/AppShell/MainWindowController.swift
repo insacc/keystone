@@ -11,6 +11,8 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
 
     let root: RootSplitViewController
     private weak var shell: Shell?
+    /// The sidebar was hidden when the Library opened; hide it again after.
+    private var hidesSidebarAfterLibrary = false
 
     /// A window for `shell`, with its saved frame and sidebar width.
     public convenience init(shell: Shell) {
@@ -33,6 +35,36 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
         root.page.onLeftEdgeHover = { [weak self] in self?.revealSidebar() }
         observeTabs()
+        observeLibrary()
+    }
+
+    // MARK: Library
+
+    /// Follows the Library opening and closing.
+    private func observeLibrary() {
+        guard let library = shell?.registry.library else { return }
+        let presented = withObservationTracking {
+            library.isPresented
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeLibrary() }
+        }
+        libraryPresentationChanged(presented)
+    }
+
+    private func libraryPresentationChanged(_ presented: Bool) {
+        if presented {
+            if isSidebarHidden {
+                setSidebarHidden(false, animated: false)
+                hidesSidebarAfterLibrary = true
+            }
+            root.setWidened(true)
+        } else {
+            root.setWidened(false)
+            if hidesSidebarAfterLibrary {
+                hidesSidebarAfterLibrary = false
+                setSidebarHidden(true)
+            }
+        }
     }
 
     // MARK: Hiding the sidebar
@@ -48,6 +80,12 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// Collapses or restores the sidebar.
     public func setSidebarHidden(_ hidden: Bool, animated: Bool = true) {
         guard hidden != isSidebarHidden else { return }
+        if hidden {
+            // The Library closes with the sidebar (⌘S, full-screen pages).
+            hidesSidebarAfterLibrary = false
+            root.setWidened(false)
+            shell?.registry.library.close()
+        }
         endReveal()
         root.setSidebarCollapsed(hidden, animated: animated)
         for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
@@ -152,6 +190,8 @@ final class RootSplitViewController: NSSplitViewController {
     private let sidebarContent: NSView
     private var expandedWidth: CGFloat
     private var sidebarItem: NSSplitViewItem { splitViewItems[0] }
+    /// The sidebar is at the Library's width.
+    private(set) var isWidened = false
 
     init(sidebarContent: NSView, sidebarWidth: CGFloat) {
         initialWidth = sidebarWidth
@@ -207,8 +247,8 @@ final class RootSplitViewController: NSSplitViewController {
 
     override func splitViewDidResizeSubviews(_ notification: Notification) {
         super.splitViewDidResizeSubviews(notification)
-        // Only user drags change the remembered width, not window resizes.
-        guard notification.userInfo?["NSSplitViewDividerIndex"] != nil, !sidebarItem.isCollapsed,
+        // Only user drags change the remembered width, not window resizes or the Library.
+        guard !isWidened, notification.userInfo?["NSSplitViewDividerIndex"] != nil, !sidebarItem.isCollapsed,
               sidebarContainer.frame.width >= MainWindowController.sidebarWidthRange.lowerBound else { return }
         expandedWidth = sidebarContainer.frame.width
         onSidebarResize?(expandedWidth)
@@ -218,6 +258,25 @@ final class RootSplitViewController: NSSplitViewController {
     var sidebarWidth: CGFloat { sidebarItem.isCollapsed ? expandedWidth : sidebarContainer.frame.width }
 
     var isSidebarCollapsed: Bool { sidebarItem.isCollapsed }
+
+    /// Makes room for the Library, or goes back to the remembered sidebar width.
+    /// Not animated: every frame would resize the Chromium view.
+    func setWidened(_ widened: Bool) {
+        guard widened != isWidened else { return }
+        if widened {
+            isWidened = true
+            sidebarItem.maximumThickness = Metrics.libraryWidth
+            sidebarItem.minimumThickness = Metrics.libraryMinimumWidth
+            let available = splitView.bounds.width - splitViewItems[1].minimumThickness - splitView.dividerThickness
+            splitView.setPosition(min(Metrics.libraryWidth, available), ofDividerAt: 0)
+        } else {
+            sidebarItem.minimumThickness = MainWindowController.sidebarWidthRange.lowerBound
+            sidebarItem.maximumThickness = MainWindowController.sidebarWidthRange.upperBound
+            splitView.setPosition(expandedWidth, ofDividerAt: 0)
+            splitView.layoutSubtreeIfNeeded()
+            isWidened = false
+        }
+    }
 
     func setSidebarCollapsed(_ collapsed: Bool, animated: Bool) {
         if !sidebarItem.isCollapsed { expandedWidth = sidebarContainer.frame.width }
