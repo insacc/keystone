@@ -21,6 +21,7 @@ struct IntegrationTest {
         await sameDocumentHistory()
         await scripting()
         await pageActions()
+        await backHistory()
         await navigation()
         await popupsAndDialogs()
         await lifecycle()
@@ -134,6 +135,23 @@ struct IntegrationTest {
         }
     }
 
+    private func backHistory() async {
+        await check("back history lists pages nearest first and jumps to one") {
+            let start = try required(tab.state.url)
+            let base = start.absoluteString.components(separatedBy: "?")[0]
+            for step in ["history=1", "history=2"] {
+                tab.load(URL(string: "\(base)?\(step)")!)
+                try await waitFor(step) { tab.state.url?.query() == step && !tab.state.isLoading }
+            }
+            let entries = await tab.backHistory()
+            try expect(entries.count >= 2 && entries[0].url.query() == "history=1" && entries[1].url == start,
+                       "entries \(entries.map(\.url))")
+            try expect(entries[0].title == "EngineKit Fixture", "title \(entries[0].title)")
+            tab.goBack(to: entries[1])
+            try await waitFor("jump back") { tab.state.url == start && !tab.state.isLoading && tab.state.canGoForward }
+        }
+    }
+
     private func navigation() async {
         await check("shouldNavigate can cancel and redirect into a new tab") {
             var newTabs: [URL] = []
@@ -207,6 +225,11 @@ struct IntegrationTest {
         }
     }
 
+}
+
+// MARK: - Lifecycle and helpers
+
+extension IntegrationTest {
     private func lifecycle() async {
         await check("downloads complete to the chosen folder") {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ek-downloads-\(UUID().uuidString)")
