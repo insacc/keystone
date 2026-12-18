@@ -49,7 +49,7 @@ struct FavoritesGrid: View {
     var body: some View {
         Group {
             if model.favorites.isEmpty {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle.continuous(CornerRadius.row)
                     .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4]))
                     .foregroundStyle(.tertiary)
                     .overlay(Text("Drop tabs here for Favorites").font(.caption).foregroundStyle(.secondary))

@@ -55,7 +55,7 @@ struct SidebarHeader: View {
             .padding(.leading, 6)
             .padding(.trailing, 8)
             .frame(height: Self.urlBarHeight)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
+            .background(RoundedRectangle.continuous(CornerRadius.row).fill(Color.primary.opacity(0.07)))
         }
         // With the sidebar's 10 pt section spacing: 14 pt below the URL bar, as above it.
         .padding(.bottom, 4)

@@ -14,7 +14,7 @@ struct MediaCard: View {
             HStack(spacing: 8) {
                 icon(entry)
                     .frame(width: 22, height: 22)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .clipShape(RoundedRectangle.continuous(CornerRadius.image))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(entry.displayTitle).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     if !entry.artist.isEmpty {
@@ -36,7 +36,7 @@ struct MediaCard: View {
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+            .background(RoundedRectangle.continuous(CornerRadius.row).fill(Color.primary.opacity(0.06)))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
             .contextMenu {

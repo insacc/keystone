@@ -62,7 +62,7 @@ struct LibraryView: View {
             .padding(.vertical, 7)
             .frame(maxWidth: .infinity)
         }
-        .buttonStyle(ChromeButtonStyle(isActive: isSelected, cornerRadius: Interaction.rowCornerRadius))
+        .buttonStyle(ChromeButtonStyle(isActive: isSelected, cornerRadius: CornerRadius.row))
         .accessibilityLabel(section.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
