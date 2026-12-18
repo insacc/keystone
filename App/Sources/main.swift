@@ -7,6 +7,9 @@ import Protection
 // Chromium (CEF) owns the run loop: install its NSApplication subclass before
 // anything touches NSApp, start the engine, then run CEF's message loop, which
 // runs NSApplication. Quitting closes every browser before the loop returns.
+//
+// Hidden UI tour: replace AppKit's window ordering before any window can exist.
+HiddenTour.install()
 CEFEngine.bootstrapApplication()
 let engine = CEFEngine.shared
 // KEYSTONE_DATA_DIR points a run at a scratch profile (tests, manual QA).
@@ -29,6 +32,7 @@ do {
 let app = NSApplication.shared
 let delegate = AppDelegate(engine: engine, dataDirectory: dataDirectory)
 app.delegate = delegate
-app.setActivationPolicy(.regular)
+// Hidden UI tour: no Dock icon, no menu bar. Set before the message loop finishes launching.
+app.setActivationPolicy(HiddenTour.isEnabled ? .accessory : .regular)
 engine.runMessageLoop()
 engine.finishShutdown()
