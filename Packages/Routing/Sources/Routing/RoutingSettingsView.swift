@@ -85,7 +85,7 @@ struct RoutingSettingsView: View {
 
     private func destinationText(_ rule: RouteRule) -> String {
         let name = spaces.first { $0.id == rule.space }?.name ?? "a deleted space"
-        return rule.openIn == .littleArc ? "Little Arc" : "→ \(name)"
+        return rule.openIn == .littleArc ? "Keystone Mini" : "→ \(name)"
     }
 
     private var tester: some View {
@@ -120,7 +120,7 @@ struct RuleEditor: View {
             TextField(placeholder, text: $rule.pattern)
             Picker("Open in", selection: $rule.openIn) {
                 Text("A tab in a space").tag(RouteRule.OpenIn.tab)
-                Text("Little Arc").tag(RouteRule.OpenIn.littleArc)
+                Text("Keystone Mini").tag(RouteRule.OpenIn.littleArc)
             }
             Picker("Space", selection: $rule.space) {
                 ForEach(spaces, id: \.id) { Text($0.name).tag($0.id) }
