@@ -27,6 +27,7 @@ final class MediaComponents {
     let pip: AutoPictureInPicture
     let pipCorners = PictureInPictureCorners()
     let pipShape = PictureInPictureShape()
+    let pipTitleMask = PictureInPictureTitleMask()
     let pipTitle: PictureInPictureTitle
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
@@ -67,6 +68,8 @@ final class MediaComponents {
         observeApp(shell: registry.shell)
         pipCorners.start()
         pipShape.start()
+        // Before pipTitle, so the video name attaches after (above) the band that hides Chromium's title.
+        pipTitleMask.start()
         pipTitle.onOpen = { [weak self, weak shell = registry.shell] id in
             Task { await self?.openFromPictureInPicture(id, shell: shell) }
         }
