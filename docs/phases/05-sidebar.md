@@ -7,6 +7,8 @@ The real sidebar replaces Phase 3's temporary list. It is supplied through AppSh
 
 The sidebar, top to bottom:
 1. **Navigation row**: back, forward and reload on the right of the traffic lights.
+   - One family of stemmed glyphs at one point size: `arrow.left`, `arrow.right` and `arrow.clockwise`, in secondary colour like the search glyph (quaternary when disabled).
+   - While the active tab loads, Reload becomes Stop (`xmark`, labelled "Stop") and calls `stop()`.
 2. **URL bar** (`URLField`):
    - Shows the domain only, centred.
    - Clicking it runs `address.focus`: the command bar opens with the full URL and lists history and web matches.
