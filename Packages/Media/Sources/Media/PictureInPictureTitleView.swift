@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import SwiftUI
 
 @MainActor
@@ -28,8 +29,8 @@ struct PictureInPictureTitleView: View {
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             // Filled, so Chromium's site name underneath is fully hidden.
-            .background(Capsule().fill(Color.black.opacity(0.6)))
-            .contentShape(Capsule())
+            .background(RoundedRectangle.continuous(CornerRadius.control).fill(Color.black.opacity(0.6)))
+            .contentShape(RoundedRectangle.continuous(CornerRadius.control))
         }
         .buttonStyle(.plain)
         .help("Back to tab")

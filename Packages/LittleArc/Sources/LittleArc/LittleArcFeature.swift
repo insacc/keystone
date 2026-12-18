@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 import Observation
 import SwiftUI
@@ -161,7 +162,7 @@ final class LittleArcComponents {
         if let overlays, size.width > 0, size.height > 0 {
             view.frame = NSRect(origin: .zero, size: size)
             overlays.showView(Self.peekOverlayID, view: view, at: .page(CGRect(origin: .zero, size: size)),
-                              options: .init(takesFocus: true, dismissOnOutsideClick: false, cornerRadius: 0,
+                              options: .init(takesFocus: true, dismissOnOutsideClick: false, cornerRadius: CornerRadius.none,
                                              hasShadow: false),
                               onDismiss: { [weak self] in self?.closePeek(adopting: false) })
         }
