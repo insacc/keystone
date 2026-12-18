@@ -26,6 +26,7 @@ final class MediaComponents {
     let center: MediaCenter
     let pip: AutoPictureInPicture
     let pipCorners = PictureInPictureCorners()
+    let pipTitle: PictureInPictureTitle
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
     private var appObservers: [any NSObjectProtocol] = []
@@ -34,6 +35,7 @@ final class MediaComponents {
         self.tabs = tabs
         center = MediaCenter(tabs: tabs)
         pip = AutoPictureInPicture(tabs: tabs)
+        pipTitle = PictureInPictureTitle(tabs: tabs, center: center, pip: pip)
         devToolbar = DevToolbarModel(tabs: tabs, overlays: overlays)
         nowPlaying = NowPlayingBridge(media: center, publisher: publisher)
         center.onChange = { [weak nowPlaying] in nowPlaying?.update() }
@@ -63,6 +65,10 @@ final class MediaComponents {
         observe()
         observeApp(shell: registry.shell)
         pipCorners.start()
+        pipTitle.onOpen = { [weak self, weak shell = registry.shell] id in
+            Task { await self?.openFromPictureInPicture(id, shell: shell) }
+        }
+        pipTitle.start()
         Task {
             await pip.load()
             await devToolbar.load()
@@ -139,6 +145,13 @@ final class MediaComponents {
     func close(_ id: SidebarItemID) async {
         await pip.exit(id)
         await center.dismiss(id)
+    }
+
+    /// The video title on the floating window was clicked: end picture-in-picture and show its tab.
+    func openFromPictureInPicture(_ id: SidebarItemID, shell: Shell?) async {
+        guard let tab = tabs.liveTab(for: id) else { return }
+        _ = try? await tab.executeJavaScript(AutoPictureInPicture.exitScript, userGesture: true)
+        await returnToTab(tab, shell: shell)
     }
 
     private func bringForward(_ window: NSWindow?) {

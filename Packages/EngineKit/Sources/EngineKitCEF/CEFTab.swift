@@ -25,6 +25,8 @@ public final class CEFTab: NSObject, EngineTab {
     // Injected CSS: text plus the DevTools id of its on-new-document script.
     private var styles: [CSSKey: (css: String, scriptID: String?)] = [:]
     private let mediaToken = "__ks_media_\(UUID().uuidString.prefix(8))__"
+    /// Latest media report per frame (keyed by the monitor's frame id); the tab is audible if any frame is.
+    var mediaFrames: [String: (audible: Bool, video: Bool)] = [:]
     private var hidden: Bool
 
     // Find in page.
@@ -77,6 +79,26 @@ public final class CEFTab: NSObject, EngineTab {
 
     public func goBack() { browserView.goBack() }
     public func goForward() { browserView.goForward() }
+
+    public func backHistory() async -> [NavigationEntry] {
+        // Without a browser `devTools` would wait for one that is still being created.
+        guard browserView.hasBrowser,
+              let history = try? await devTools("Page.getNavigationHistory"),
+              let currentIndex = history["currentIndex"] as? Int,
+              let entries = history["entries"] as? [[String: Any]],
+              entries.indices.contains(currentIndex) else { return [] }
+        return entries[..<currentIndex].reversed().compactMap { entry in
+            guard let id = entry["id"] as? Int,
+                  let address = entry["url"] as? String, let url = URL(string: address) else { return nil }
+            return NavigationEntry(id: id, url: url, title: entry["title"] as? String ?? "")
+        }
+    }
+
+    public func goBack(to entry: NavigationEntry) {
+        guard browserView.hasBrowser else { return }
+        if state.isCrashed { update { $0.isCrashed = false } }
+        Task { _ = try? await devTools("Page.navigateToHistoryEntry", ["entryId": entry.id]) }
+    }
 
     public func reload(ignoringCache: Bool) {
         if state.isCrashed { update { $0.isCrashed = false } }
@@ -221,6 +243,7 @@ public final class CEFTab: NSObject, EngineTab {
         guard lifecycle == .live else { return }
         lifecycle = .unloading
         finishFind()
+        mediaFrames.removeAll()
         update {
             $0.isUnloaded = true
             $0.isLoading = false
@@ -349,12 +372,16 @@ extension CEFTab {
             if KSEngine.consumePictureInPictureBackToTabClick() { delegate?.tabDidRequestActivation(self) }
             return true
         }
-        let audible = report["audible"] as? Bool ?? false
-        let video = report["video"] as? Bool ?? false
+        let frame = report["frame"] as? String ?? ""
+        let isTop = report["top"] as? Bool ?? true
+        mediaFrames[frame] = (report["audible"] as? Bool ?? false, report["video"] as? Bool ?? false)
+        let audible = mediaFrames.values.contains { $0.audible }
+        let video = mediaFrames.values.contains { $0.video }
         update {
             $0.isAudible = audible
             $0.hasVideoPlaying = video
         }
+        guard isTop else { return true }
         var session: MediaSessionInfo?
         if let info = report["session"] as? [String: Any] {
             let artwork = (info["artwork"] as? String).flatMap { $0.isEmpty ? nil : URL(string: $0) }
