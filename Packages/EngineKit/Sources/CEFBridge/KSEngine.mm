@@ -167,6 +167,17 @@ static void InstallPictureInPictureCloseHook() {
 
 namespace {
 
+/// Appends `feature` to Chromium's `--disable-features` list, keeping any features already listed.
+void DisableChromiumFeature(CefRefPtr<CefCommandLine> command_line, const std::string &feature) {
+    static const char kDisableFeatures[] = "disable-features";
+    std::string value = feature;
+    if (command_line->HasSwitch(kDisableFeatures)) {
+        std::string existing = command_line->GetSwitchValue(kDisableFeatures).ToString();
+        if (!existing.empty()) value = existing + "," + feature;
+    }
+    command_line->AppendSwitchWithValue(kDisableFeatures, value);
+}
+
 class KSApp : public CefApp, public CefBrowserProcessHandler {
  public:
     /// `extension_paths`: comma-separated folders, empty for none.
@@ -178,6 +189,10 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
     void OnBeforeCommandLineProcessing(const CefString &process_type,
                                        CefRefPtr<CefCommandLine> command_line) override {
         if (!process_type.empty()) return;
+        // FedCM's account chooser needs a Chrome browser window. Keystone's browsers are
+        // Alloy style, so it dereferences null and crashes the browser process
+        // (content/browser/webid). Sites fall back to popup/redirect sign-in.
+        DisableChromiumFeature(command_line, "FedCm");
         if (mock_keychain_) command_line->AppendSwitch("use-mock-keychain");
         if (!extension_paths_.empty()) {
             command_line->AppendSwitchWithValue("load-extension", extension_paths_);
