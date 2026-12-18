@@ -21,7 +21,7 @@ final class SplitTileView: NSView {
     override init(frame: NSRect) {
         super.init(frame: frame)
         wantsLayer = true
-        layer?.cornerRadius = Interaction.rowCornerRadius
+        layer?.applyCornerRadius(CornerRadius.row)
         icon.imageScaling = .scaleProportionallyDown
         title.font = .systemFont(ofSize: 12)
         title.lineBreakMode = .byTruncatingTail

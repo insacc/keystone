@@ -3,6 +3,7 @@ import AppShell
 import BrowserCore
 import EngineKit
 import Foundation
+import SwiftUI
 import Testing
 
 /// Shared by the store (any thread) and TabManager.
@@ -99,7 +100,7 @@ private struct Harness {
     let entry = try #require(try await harness.store.archiveEntries().first)
     #expect(entry.reason == .auto)
 
-    // Restore from the archive window: back at the top of Today, shown.
+    // Restore from the Library: back at the top of Today, shown.
     let model = ArchiveModel(tabs: tabs)
     model.now = { harness.clock.now }
     await model.reload()
@@ -196,7 +197,7 @@ private struct Harness {
 }
 
 @MainActor
-@Test func archiveWindowSearchesDeletesAndPurges() async throws {
+@Test func archiveListSearchesDeletesAndPurges() async throws {
     let harness = try await Harness()
     let tabs = harness.tabs
     let old = try await harness.open("https://old.example/")
@@ -212,6 +213,9 @@ private struct Harness {
     await model.reload()
     #expect(model.count == 3)
     #expect(model.days.count == 2)
+    let groups = model.days.flatMap(\.spaces)
+    #expect(Set(groups.map(\.spaceName)) == ["Home"])
+    #expect(Set(groups.map(\.id)).count == 2, "one space on two days needs two ids, or its second heading disappears")
     #expect(model.title(for: try #require(model.days.first).date) == "Today")
     model.query = "recent"
     #expect(model.count == 1)
@@ -230,7 +234,17 @@ private struct Harness {
     let registry = FeatureRegistry()
     harness.components.install(in: registry)
     #expect(registry.commands.command("archive.show") != nil)
-    #expect(registry.commands.command("library.show") != nil)
+    #expect(registry.library.sections.map(\.id) == ["archive"])
+    registry.library.register(LibrarySection(id: "other", title: "Other", icon: "star", order: 1) { EmptyView() })
+    registry.commands.perform("library.show")
+    #expect(registry.library.isPresented)
+    #expect(registry.library.selectedID == "archive", "the first open shows the archive")
+    registry.library.show("other")
+    registry.library.close()
+    registry.commands.perform("library.show")
+    #expect(registry.library.selectedID == "other", "later ones the last section used")
+    registry.commands.perform("archive.show")
+    #expect(registry.library.selectedID == "archive")
     #expect(registry.settingsPanes.panes.contains { $0.id == "archive" })
     #expect(registry.commandBarProviders.providers.map(\.title) == ["Archived"])
     #expect(registry.shortcuts.conflicts.isEmpty)

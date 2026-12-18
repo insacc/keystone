@@ -1,26 +1,27 @@
 import AppKit
 import EngineKitCEF
-import os
 
 /// End-to-end checks of the CEF engine against Resources/fixture.html. Needs no
 /// network: blocked requests, popups and downloads all use local or invalid URLs.
 @MainActor
 struct IntegrationTest {
     let app: DemoAppDelegate
-    private var tab: CEFTab { app.tab }
-    private var events: DemoTabDelegate { app.events }
+    var tab: CEFTab { app.tab }
+    var events: DemoTabDelegate { app.events }
 
-    private final class Results {
+    final class Results {
         var failures: [String] = []
         var passes = 0
     }
-    private let results = Results()
+    let results = Results()
 
     func run() async -> Bool {
         log("integration: start")
         await sameDocumentHistory()
         await scripting()
         await pageActions()
+        await backHistory()
+        await aacPlayback()
         await navigation()
         await popupsAndDialogs()
         await lifecycle()
@@ -134,6 +135,23 @@ struct IntegrationTest {
         }
     }
 
+    private func backHistory() async {
+        await check("back history lists pages nearest first and jumps to one") {
+            let start = try required(tab.state.url)
+            let base = start.absoluteString.components(separatedBy: "?")[0]
+            for step in ["history=1", "history=2"] {
+                tab.load(URL(string: "\(base)?\(step)")!)
+                try await waitFor(step) { tab.state.url?.query() == step && !tab.state.isLoading }
+            }
+            let entries = await tab.backHistory()
+            try expect(entries.count >= 2 && entries[0].url.query() == "history=1" && entries[1].url == start,
+                       "entries \(entries.map(\.url))")
+            try expect(entries[0].title == "EngineKit Fixture", "title \(entries[0].title)")
+            tab.goBack(to: entries[1])
+            try await waitFor("jump back") { tab.state.url == start && !tab.state.isLoading && tab.state.canGoForward }
+        }
+    }
+
     private func navigation() async {
         await check("shouldNavigate can cancel and redirect into a new tab") {
             var newTabs: [URL] = []
@@ -207,103 +225,55 @@ struct IntegrationTest {
         }
     }
 
-    private func lifecycle() async {
-        await check("downloads complete to the chosen folder") {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ek-downloads-\(UUID().uuidString)")
-            events.downloadDirectory = folder
-            var finished: URL?
-            events.onDownload = { if $0.status == .complete { finished = $0.destination } }
-            defer { try? FileManager.default.removeItem(at: folder) }
-            _ = try await tab.executeJavaScript("""
-                const a = document.createElement('a'); a.href = 'data:text/plain,hello%20engine';
-                a.download = 'engine.txt'; document.body.appendChild(a); a.click(); a.remove();
-                """, userGesture: true)
-            try await waitFor("download") { finished != nil }
-            let text = try String(contentsOf: try required(finished), encoding: .utf8)
-            try expect(text == "hello engine", "content \(text)")
-        }
-        await check("cookies can be set, read and deleted") {
-            let url = URL(string: "https://cookies.invalid/")!
-            let cookies = tab.profile.cookies
-            try expect(await cookies.setCookie(EngineCookie(name: "k", value: "v", domain: "cookies.invalid"), for: url),
-                       "set")
-            try expect(await cookies.cookies(for: url).contains { $0.name == "k" && $0.value == "v" }, "read")
-            try expect(await cookies.deleteCookies(for: url, named: "k") == 1, "delete")
-        }
-        await check("playing video is detected and can enter picture-in-picture") {
-            _ = try await tab.executeJavaScript("fixture.startVideo()", userGesture: true)
-            try await waitFor("hasVideoPlaying") { tab.state.hasVideoPlaying }
-            try await tab.requestPictureInPicture()
-            try expect(try await tab.executeJavaScript("!!document.pictureInPictureElement") as? Bool == true, "pip")
-            try await tab.requestPictureInPicture()
-        }
-        await check("unload frees the browser and restore brings the page back") {
-            let view = tab.view
-            tab.unload()
-            try await waitFor("unloaded") { tab.browserID == 0 }
-            try expect(tab.state.isUnloaded, "state")
-            tab.restore()
-            try await waitFor("restored") { tab.browserID != 0 && !tab.state.isLoading && tab.state.title == "EngineKit Fixture" }
-            try expect(tab.view === view, "view identity")
-        }
-        await check("close finishes the tab") {
-            var closed = false
-            events.onClose = { if $0 === tab { closed = true } }
-            let stream = tab.stateUpdates()
-            tab.close()
-            try await waitFor("tabDidClose") { closed }
-            for await _ in stream {}
-        }
-    }
-
-    private var engine: CEFEngine { app.engine }
-
-    // MARK: Helpers
-
-    private func check(_ name: String, _ body: () async throws -> Void) async {
-        do {
-            try await body()
-            results.passes += 1
-            log("integration: PASS \(name)")
-        } catch {
-            results.failures.append("\(name): \(error)")
-            log("integration: FAIL \(name): \(error)")
-        }
-    }
-
-    private func waitFor(_ what: String, timeout: Duration = .seconds(10),
-                         _ condition: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        throw Failure("timed out waiting for \(what)")
-    }
-
-    private func expect(_ condition: Bool, _ message: String) throws {
-        if !condition { throw Failure(message) }
-    }
-
-    private func required<T>(_ value: T?) throws -> T {
-        guard let value else { throw Failure("missing value") }
-        return value
-    }
+    var engine: CEFEngine { app.engine }
 }
 
-struct Failure: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
-}
+// MARK: - Media
 
-@MainActor
-final class Flag {
-    private(set) var value = false
-    func set() { value = true }
-}
-
-final class Counter: Sendable {
-    private let count = OSAllocatedUnfairLock(initialState: 0)
-    func increment() { count.withLock { $0 += 1 } }
-    var value: Int { count.withLock { $0 } }
+extension IntegrationTest {
+    /// What YouTube live streams do: AAC in fragmented MP4, appended in pieces.
+    private func aacPlayback() async {
+        await check("AAC plays through Media Source Extensions") {
+            let file = try required(Bundle.main.url(forResource: "aac-tone", withExtension: "mp4"))
+            let audio = try Data(contentsOf: file).base64EncodedString()
+            let result = try await tab.executeJavaScript("""
+                (async () => {
+                  const type = 'audio/mp4; codecs="mp4a.40.2"';
+                  if (!MediaSource.isTypeSupported(type)) return 'AAC is not supported';
+                  if (MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.99"')) return 'claims any codec';
+                  const bytes = Uint8Array.from(atob('\(audio)'), c => c.charCodeAt(0));
+                  const source = new MediaSource(), player = new Audio(URL.createObjectURL(source));
+                  const event = (target, name) => new Promise((done, failed) => {
+                    target.addEventListener(name, done, { once: true });
+                    player.addEventListener('error', () => failed(new Error(player.error.message)), { once: true });
+                  });
+                  await event(source, 'sourceopen');
+                  const buffer = source.addSourceBuffer(type);
+                  for (let at = 0; at < bytes.length; at += 5000) {
+                    const appended = event(buffer, 'updateend');
+                    buffer.appendBuffer(bytes.subarray(at, at + 5000));
+                    await appended;
+                  }
+                  source.endOfStream();
+                  if (Math.abs(player.duration - 3) > 0.1) return 'duration ' + player.duration;
+                  const context = new AudioContext(), analyser = context.createAnalyser();
+                  context.createMediaElementSource(player).connect(analyser);
+                  player.currentTime = 1;
+                  await player.play();
+                  const samples = new Float32Array(analyser.fftSize);
+                  let peak = 0;
+                  for (let i = 0; i < 100 && (player.currentTime < 1.3 || peak < 0.2); i++) {
+                    await new Promise(done => setTimeout(done, 50));
+                    analyser.getFloatTimeDomainData(samples);
+                    peak = Math.max(peak, ...samples);
+                  }
+                  player.pause();
+                  await context.close();
+                  return player.currentTime >= 1.3 && peak > 0.2 && peak < 0.4 ? 'played'
+                    : `at ${player.currentTime}, peak ${peak}`;
+                })()
+                """, userGesture: true) as? String
+            try expect(result == "played", result ?? "nil")
+        }
+    }
 }
