@@ -25,6 +25,7 @@ final class MediaComponents {
     let center: MediaCenter
     let pip: AutoPictureInPicture
     let pipCorners = PictureInPictureCorners()
+    let pipTitleMask = PictureInPictureTitleMask()
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
     private var appObservers: [any NSObjectProtocol] = []
@@ -61,6 +62,7 @@ final class MediaComponents {
         observe()
         observeApp(shell: registry.shell)
         pipCorners.start()
+        pipTitleMask.start()
         Task {
             await pip.load()
             await devToolbar.load()

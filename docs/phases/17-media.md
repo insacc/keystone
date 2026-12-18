@@ -14,6 +14,10 @@
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.
 - After the floating window is dragged or resized, it slides to the nearest corner of its screen (`PictureInPictureCorners`). Chromium owns that window and CEF doesn't expose it, so it is recognised by Chromium's window class name, `NativeWidgetMacFramelessNSWindow`. Recheck the name whenever `cef.version` changes: if it no longer matches, the window just stays where it is dropped.
+- The floating window shows only the controls on hover, without Chromium's site icon and title at the top-left (`PictureInPictureTitleMask`). CEF can't turn them off, so a borderless, click-through child panel covers that strip with black that fades softly into Chromium's scrim. It fades in and out with Chromium's controls (on hover and clicks, 250 ms fade, hidden 2.5 s after the last mouse event or when the pointer leaves). The buttons at the top right stay uncovered.
+  - EngineKit (`KSEngine.mm`) turns on the Chromium feature `VideoPipForceTrustedForMediaPlaybackForTesting`, so the title shows only together with the controls, not when the window opens or on sites with little media history.
+  - The band's size comes from Chromium's layout in `video_overlay_window_views.cc`: `kTopControlsHeight` (34) and `kOriginRightMargin` (80). Recheck both, and that the feature still exists, whenever `cef.version` changes. If they drift, the band no longer lines up; nothing breaks.
+  - Not covered: when Chromium shows its controls without the mouse (keyboard focus), the band stays hidden and the title shows. The window opens without becoming key, so this is rare.
 
 **Media controls** (`MediaCenter`, `MediaCard`, `NowPlayingBridge`)
 - Fed by tab state (audible, video playing, muted) and EngineKit's media session events. These come through a new AppShell hook, `TabEventHooks.mediaSessionChanged` (Phase 3 commit 923f5fb).
