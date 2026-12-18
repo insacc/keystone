@@ -110,6 +110,87 @@ private struct Harness {
 }
 
 @MainActor
+@Test func rightArrowAcceptsTheHighlightedURLAndEnterOpensExactlyIt() async throws {
+    let harness = try await Harness()
+    let profile = try #require(harness.tabs.activeSpace?.profileID)
+    for _ in 0..<5 {
+        try await harness.store.recordVisit(profile: profile, url: "https://github.com/insacc", title: "insacc", at: Date())
+    }
+    try await harness.store.recordVisit(profile: profile, url: "http://www.github.com/", title: "GitHub",
+                                        at: Date().addingTimeInterval(-5 * 86400))
+    let model = harness.model
+    await model.prepare(.newTab)
+    model.query = "git"
+    let short = URL(string: "http://www.github.com/")!
+    #expect(model.selectedResult?.kind == .open(URL(string: "https://github.com/insacc")!), "the longer URL ranks higher")
+    model.selection = try #require(model.results.firstIndex { $0.kind == .history(short) })
+
+    #expect(!model.acceptWithRightArrow(selectedRange: NSRange(location: 1, length: 0), textLength: 3), "caret inside")
+    #expect(!model.acceptWithRightArrow(selectedRange: NSRange(location: 1, length: 2), textLength: 3), "part selected")
+    #expect(model.query == "git")
+
+    #expect(model.acceptWithRightArrow(selectedRange: NSRange(location: 3, length: 0), textLength: 3))
+    #expect(model.query == "github.com")
+    #expect(model.selection == 0)
+    #expect(model.selectedResult?.kind == .open(short))
+    model.rebuild(keepingSelection: true)
+    #expect(model.selectedResult?.kind == .open(short), "survives suggestions arriving")
+    #expect(!model.acceptWithRightArrow(selectedRange: NSRange(location: 10, length: 0), textLength: 10), "already there")
+
+    model.query = "github.com/"
+    #expect(model.selectedResult?.kind != .open(short), "editing resumes normal ranking")
+    model.query = "git"
+    model.selection = try #require(model.results.firstIndex { $0.kind == .history(short) })
+    #expect(model.autocomplete())
+    await model.activateSelection()
+    #expect(harness.tabs.activeTab?.state.url == short)
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func rightArrowOnlyDeselectsThePrefilledURLUntilAnotherRowIsHighlighted() async throws {
+    let harness = try await Harness()
+    _ = try #require(await harness.tabs.openTab(URL(string: "https://a.test/page")!))
+    _ = try #require(await harness.tabs.openTab(URL(string: "https://a.test/")!))
+    let model = harness.model
+    await model.prepare(.currentTab)
+    let length = model.query.utf16.count
+    let all = NSRange(location: 0, length: length)
+    #expect(!model.acceptWithRightArrow(selectedRange: all, textLength: length))
+    #expect(!model.acceptWithRightArrow(selectedRange: NSRange(location: length, length: 0), textLength: length))
+    #expect(model.query == "https://a.test/", "the scheme is not stripped")
+
+    model.query = "a.test"
+    model.selection = try #require(model.results.firstIndex { $0.group == .tabs && $0.address == "https://a.test/page" })
+    #expect(model.acceptWithRightArrow(selectedRange: NSRange(location: 0, length: 6), textLength: 6))
+    #expect(model.query == "a.test/page")
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func rightArrowInTheEmptyFieldAcceptsTheRecentTab() async throws {
+    let harness = try await Harness()
+    _ = try #require(await harness.tabs.openTab(URL(string: "https://a.test/")!))
+    await harness.model.prepare(.newTab)
+    #expect(harness.model.acceptWithRightArrow(selectedRange: NSRange(location: 0, length: 0), textLength: 0))
+    #expect(harness.model.query == "a.test")
+    harness.tabs.stop()
+}
+
+@Test func onlyRowsStandingForAWebPageHaveAnAddress() {
+    func row(completion: String? = nil, pageURL: String? = nil) -> CommandBarResult {
+        CommandBarResult(id: "row", kind: .provided("x/y"), group: .provided, title: "", subtitle: "", icon: "", score: 0,
+                         completion: completion, pageURL: pageURL)
+    }
+    #expect(row(pageURL: "https://archived.test/").address == "https://archived.test/")
+    #expect(row(completion: "https://a.test/", pageURL: "https://b.test/").address == "https://a.test/")
+    #expect(row(pageURL: "https://a.test/ is a note").address == nil)
+    #expect(row(pageURL: "Groceries").address == nil)
+    #expect(row(pageURL: "note:groceries").address == nil)
+    #expect(row().address == nil)
+}
+
+@MainActor
 @Test func reopenClosedTabRestoresTheLastOne() async throws {
     let harness = try await Harness()
     let registry = harness.shell.registry

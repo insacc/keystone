@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 
 /// Covers the page while a sidebar tab is dragged. Every point is in a drop zone
 /// that splits the page; the place the new pane will take is highlighted.
@@ -62,7 +63,7 @@ final class DropZoneView: NSView {
         bounds.fill()
         guard let hovered else { return }
         let rect = DropZones.rect(for: hovered, in: bounds.size, share: share).insetBy(dx: 6, dy: 6)
-        let path = NSBezierPath(roundedRect: rect, xRadius: 10, yRadius: 10)
+        let path = NSBezierPath(roundedRect: rect, xRadius: CornerRadius.card, yRadius: CornerRadius.card)
         NSColor.controlAccentColor.withAlphaComponent(0.22).setFill()
         path.fill()
         NSColor.controlAccentColor.withAlphaComponent(0.8).setStroke()
