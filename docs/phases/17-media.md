@@ -17,6 +17,7 @@
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.
 - After the floating window is dragged or resized, it slides to the nearest corner of its screen (`PictureInPictureCorners`). Chromium owns that window and CEF doesn't expose it, so it is recognised by Chromium's window class name, `NativeWidgetMacFramelessNSWindow`. Recheck the name whenever `cef.version` changes: if it no longer matches, the window just stays where it is dropped.
+- The floating window's corners are rounded to the page-card radius (`PictureInPictureShape`, `CornerRadius.card`). Like corner snapping, it finds Chromium's window by class name; if that stops matching, the window stays square.
 
 **Media controls** (`MediaCenter`, `MediaCard`, `NowPlayingBridge`)
 - Fed by tab state (audible, video playing, muted) and EngineKit's media session events. These come through a new AppShell hook, `TabEventHooks.mediaSessionChanged` (Phase 3 commit 923f5fb).
@@ -69,6 +70,7 @@ Manual acceptance (real window):
 7. Play a video, switch to another tab so it pops out, then click the card's close button: the floating window closes, the video is paused and the card is gone. Right-click › Stop and Dismiss behaves the same.
 8. With music in one tab and a video in another, close the card: only the current entry goes and the card shows the other tab's media. Close the last one: Control Center no longer shows Keystone's media.
 9. Pop out a YouTube video and hover over the floating window: the video's title shows at top-left instead of `youtube.com`, and doesn't overlap "Back to tab" or X. Click the title: picture-in-picture ends, the video keeps playing in its tab, and that tab is shown (also from another space, and with another app in front). Drag the window to a corner: the title stays aligned.
+10. Pop out a video: the floating window has rounded corners like the page card, with transparent corners and a shadow that follows the curve. Resize it and drag it to a corner: it stays rounded. Hover it: the title overlay is a rounded rectangle, not a pill.
 
 ## Left for later / requests
 

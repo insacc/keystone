@@ -16,7 +16,7 @@ final class SidebarRowView: NSTableRowView {
     var onHoverChange: ((Bool) -> Void)?
     private(set) var isHovered = false
     /// The hover wash fades like every other control's (DesignSystem).
-    private let wash = InteractionWash(cornerRadius: Interaction.rowCornerRadius)
+    private let wash = InteractionWash(cornerRadius: CornerRadius.row)
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -62,7 +62,7 @@ final class SidebarRowView: NSTableRowView {
     /// is the shared wash layer, not drawn here.
     override func drawBackground(in dirtyRect: NSRect) {
         guard isActive else { return }
-        let radius = Interaction.rowCornerRadius
+        let radius = CornerRadius.row
         let path = NSBezierPath(roundedRect: highlightRect, xRadius: radius, yRadius: radius)
         let isDark = effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
         NSGraphicsContext.saveGraphicsState()

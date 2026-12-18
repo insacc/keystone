@@ -26,6 +26,7 @@ final class MediaComponents {
     let center: MediaCenter
     let pip: AutoPictureInPicture
     let pipCorners = PictureInPictureCorners()
+    let pipShape = PictureInPictureShape()
     let pipTitle: PictureInPictureTitle
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
@@ -65,6 +66,7 @@ final class MediaComponents {
         observe()
         observeApp(shell: registry.shell)
         pipCorners.start()
+        pipShape.start()
         pipTitle.onOpen = { [weak self, weak shell = registry.shell] id in
             Task { await self?.openFromPictureInPicture(id, shell: shell) }
         }

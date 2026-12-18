@@ -2,8 +2,8 @@ import AppKit
 import SwiftUI
 
 /// One interaction language for every control in the chrome: the same hover wash,
-/// press state, corner radii and timing, whether a control is SwiftUI or AppKit.
-/// Build controls from the pieces below instead of styling a button by hand.
+/// press state, corner radii (see `CornerRadius`) and timing, whether a control is
+/// SwiftUI or AppKit. Build controls from the pieces below instead of styling a button by hand.
 public enum Interaction {
     /// Wash behind a hovered control: the label colour at this opacity.
     public static let hoverOpacity = 0.08
@@ -13,10 +13,6 @@ public enum Interaction {
     public static let activeOpacity = 0.14
     /// Pressed controls shrink a touch.
     public static let pressScale: CGFloat = 0.94
-    /// Corner radius of icon buttons.
-    public static let cornerRadius: CGFloat = 6
-    /// Corner radius of rows and tiles.
-    public static let rowCornerRadius: CGFloat = 8
     /// Every hover and press transition takes this long.
     public static let duration: TimeInterval = 0.12
     /// How long a press must last to count as a hold.
@@ -54,7 +50,7 @@ public struct ChromeButtonStyle: ButtonStyle {
     public var isActive: Bool
     public var cornerRadius: CGFloat
 
-    public init(isActive: Bool = false, cornerRadius: CGFloat = Interaction.cornerRadius) {
+    public init(isActive: Bool = false, cornerRadius: CGFloat = CornerRadius.control) {
         self.isActive = isActive
         self.cornerRadius = cornerRadius
     }
@@ -74,8 +70,8 @@ private struct ChromeButtonBody: View {
     var body: some View {
         let pressed = configuration.isPressed && isEnabled
         configuration.label
-            .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
-            .background(RoundedRectangle(cornerRadius: cornerRadius).fill(Color.primary.opacity(
+            .contentShape(RoundedRectangle.continuous(cornerRadius))
+            .background(RoundedRectangle.continuous(cornerRadius).fill(Color.primary.opacity(
                 Interaction.washOpacity(hovered: hovered, pressed: pressed, active: isActive, enabled: isEnabled))))
             .scaleEffect(pressed ? Interaction.pressScale : 1)
             .animation(Interaction.animation, value: hovered)
@@ -134,9 +130,9 @@ public struct ChromeHover: ViewModifier {
 
     public func body(content: Content) -> some View {
         content
-            .background(RoundedRectangle(cornerRadius: cornerRadius).fill(Color.primary.opacity(
+            .background(RoundedRectangle.continuous(cornerRadius).fill(Color.primary.opacity(
                 Interaction.washOpacity(hovered: hovered, pressed: false, active: isActive))))
-            .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .contentShape(RoundedRectangle.continuous(cornerRadius))
             .animation(Interaction.animation, value: hovered)
             .animation(Interaction.animation, value: isActive)
             .onHover { hovered = $0 }
@@ -164,10 +160,10 @@ public struct ChromeTile: ViewModifier {
     public func body(content: Content) -> some View {
         let dark = colorScheme == .dark
         content
-            .background(RoundedRectangle(cornerRadius: cornerRadius)
+            .background(RoundedRectangle.continuous(cornerRadius)
                 .fill(Color.white.opacity(TileSurface.opacity(hovered: hovered, active: isActive, dark: dark)))
                 .shadow(color: .black.opacity(isActive && !dark ? 0.12 : 0), radius: 1.5, y: 0.5))
-            .contentShape(RoundedRectangle(cornerRadius: cornerRadius))
+            .contentShape(RoundedRectangle.continuous(cornerRadius))
             .animation(Interaction.animation, value: hovered)
             .animation(Interaction.animation, value: isActive)
             .onHover { hovered = $0 }
@@ -176,12 +172,12 @@ public struct ChromeTile: ViewModifier {
 
 public extension View {
     /// Puts the view on the tile surface (see `TileSurface`).
-    func chromeTile(isActive: Bool = false, cornerRadius: CGFloat = Interaction.rowCornerRadius) -> some View {
+    func chromeTile(isActive: Bool = false, cornerRadius: CGFloat = CornerRadius.row) -> some View {
         modifier(ChromeTile(isActive: isActive, cornerRadius: cornerRadius))
     }
 
     /// Adds the chrome's hover wash (and an active wash while `isActive`).
-    func chromeHover(isActive: Bool = false, cornerRadius: CGFloat = Interaction.cornerRadius) -> some View {
+    func chromeHover(isActive: Bool = false, cornerRadius: CGFloat = CornerRadius.control) -> some View {
         modifier(ChromeHover(isActive: isActive, cornerRadius: cornerRadius))
     }
 }
@@ -194,8 +190,8 @@ public extension View {
 public final class InteractionWash {
     public let layer = CALayer()
 
-    public init(cornerRadius: CGFloat = Interaction.cornerRadius) {
-        layer.cornerRadius = cornerRadius
+    public init(cornerRadius: CGFloat = CornerRadius.control) {
+        layer.applyCornerRadius(cornerRadius)
     }
 
     /// Shows `opacity` of the label colour as it resolves in `appearance`.

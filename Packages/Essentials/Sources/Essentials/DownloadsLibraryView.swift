@@ -28,7 +28,7 @@ struct DownloadsLibraryView: View {
             } else {
                 ForEach(model.records) { record in
                     DownloadRow(record: record, model: model)
-                        .chromeHover(cornerRadius: Interaction.rowCornerRadius)
+                        .chromeHover(cornerRadius: CornerRadius.row)
                 }
             }
         }
