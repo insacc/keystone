@@ -6,8 +6,11 @@ import Importers
 /// A hands-off walk through the app's screens for visual review (`scripts/ui-tour.sh`).
 ///
 /// Set `KEYSTONE_UI_TOUR=<folder>` (with `KEYSTONE_DATA_DIR` pointing at an empty
-/// scratch profile). The app fills the profile with made-up spaces and tabs, never
-/// activates itself, and steps through each screen. At every step it writes
+/// scratch profile). The app fills the profile with made-up spaces and tabs and steps
+/// through each screen. With `KEYSTONE_UI_TOUR_HIDDEN=1` (the script's default), every
+/// window sits under the wallpaper, the app has no Dock icon and never activates (see
+/// `HiddenTour`), and leaks are logged to `hidden-violations.txt`. Without it, windows
+/// appear on screen but the app still never activates itself. At every step it writes
 /// `<NN>-<name>.ready` (the window numbers to capture) and waits for the script to
 /// write `<NN>-<name>.done`. It quits when the tour is over.
 @MainActor
@@ -131,7 +134,14 @@ struct UITour {
             let numbers = ordered.map { String($0.windowNumber) }.joined(separator: " ")
             for window in NSApp.windows {
                 print("tour \(name): \(type(of: window)) '\(window.title)' #\(window.windowNumber)",
-                      "visible=\(window.isVisible) frame=\(window.frame)")
+                      "visible=\(window.isVisible) frame=\(window.frame)",
+                      "level=\(window.level.rawValue) ignoresMouseEvents=\(window.ignoresMouseEvents)")
+            }
+            if HiddenTour.isEnabled {
+                let problems = HiddenTour.violations(in: NSApp)
+                if !problems.isEmpty {
+                    appendViolations(problems.map { "\(name): \($0)" })
+                }
             }
             write(numbers, to: "\(name).ready")
             await waitForFile("\(name).done")
@@ -144,6 +154,20 @@ struct UITour {
 
     private func write(_ text: String, to file: String) {
         try? Data(text.utf8).write(to: folder.appendingPathComponent(file))
+    }
+
+    /// Hidden mode: windows that left it, or app activation. The tour carries on so
+    /// every leak is reported in one run; the script fails if the file is not empty.
+    private func appendViolations(_ lines: [String]) {
+        let url = folder.appendingPathComponent("hidden-violations.txt")
+        let data = Data(lines.map { $0 + "\n" }.joined().utf8)
+        if let handle = try? FileHandle(forWritingTo: url) {
+            defer { try? handle.close() }
+            _ = try? handle.seekToEnd()
+            try? handle.write(contentsOf: data)
+        } else {
+            try? data.write(to: url)
+        }
     }
 
     private func waitForFile(_ file: String) async {
