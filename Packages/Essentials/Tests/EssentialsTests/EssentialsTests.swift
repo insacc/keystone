@@ -36,6 +36,13 @@ struct Harness {
 }
 
 @MainActor
+@Test func addsDownloadsToTheLibrary() async throws {
+    let harness = try await Harness()
+    #expect(harness.shell.registry.library.sections.map(\.title) == ["Downloads"])
+    harness.tabs.stop()
+}
+
+@MainActor
 @Test func registersArcShortcutsWithoutConflicts() async throws {
     let harness = try await Harness()
     let commands = harness.shell.registry.commands
