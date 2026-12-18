@@ -1,17 +1,20 @@
 import AppKit
+import BrowserCore
 import DesignSystem
 import SwiftUI
 
 /// The small card at the bottom of the sidebar while any tab, in any space, has media.
 struct MediaCard: View {
     let media: MediaCenter
+    /// Exits picture-in-picture, stops the media and hides it from the card.
+    let onClose: (SidebarItemID) -> Void
 
     var body: some View {
         if let entry = media.current {
             HStack(spacing: 8) {
                 icon(entry)
                     .frame(width: 22, height: 22)
-                    .clipShape(RoundedRectangle(cornerRadius: 5))
+                    .clipShape(RoundedRectangle.continuous(CornerRadius.image))
                 VStack(alignment: .leading, spacing: 0) {
                     Text(entry.displayTitle).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     if !entry.artist.isEmpty {
@@ -29,14 +32,15 @@ struct MediaCard: View {
                     media.toggleMute(entry.id)
                 }
                 control("arrow.up.forward.square", "Go to Tab") { Task { await media.goTo(entry.id) } }
+                control("xmark", "Close") { onClose(entry.id) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.06)))
+            .background(RoundedRectangle.continuous(CornerRadius.row).fill(Color.primary.opacity(0.06)))
             .padding(.horizontal, 8)
             .padding(.bottom, 4)
             .contextMenu {
-                Button("Stop and Dismiss") { Task { await media.dismiss(entry.id) } }
+                Button("Stop and Dismiss") { onClose(entry.id) }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Now playing: \(entry.displayTitle)")

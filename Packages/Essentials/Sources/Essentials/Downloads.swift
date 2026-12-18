@@ -119,6 +119,10 @@ final class DownloadsModel {
         }
     }
 
+    func openFolder() {
+        NSWorkspace.shared.open(folder)
+    }
+
     func clearFinished() {
         records.removeAll { !$0.isActive }
     }

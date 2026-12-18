@@ -32,11 +32,9 @@ struct SpaceSwitcher: View {
     /// Bumped when the theme palette changes, so themed accents redraw.
     @State private var paletteVersion = 0
 
-    /// The space's theme accent (Theming), else its colour.
     private func tint(_ space: Space) -> Color {
         _ = paletteVersion
-        if let accent = Palette.spaceAccents[space.id.rawValue] { return Color(nsColor: accent.nsColor) }
-        return controller.color(of: space).color
+        return controller.tint(of: space)
     }
 
     var body: some View {
@@ -56,14 +54,24 @@ struct SpaceSwitcher: View {
                 .help(space.name)
                 .accessibilityLabel(space.name)
                 .accessibilityAddTraits(active ? .isSelected : [])
-                .contextMenu {
-                    Button("Edit \u{201C}\(space.name)\u{201D}…") { edit(space) }
-                    Button("Delete \u{201C}\(space.name)\u{201D}…") { delete(space) }
-                        .disabled(controller.spaces.count < 2)
-                }
+                .contextMenu { SpaceMenu(space: space, controller: controller, edit: edit, delete: delete) }
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: Palette.didChange)) { _ in paletteVersion += 1 }
+    }
+}
+
+/// A space's context menu, in the switcher and the Library.
+struct SpaceMenu: View {
+    let space: Space
+    let controller: SpacesController
+    let edit: (Space) -> Void
+    let delete: (Space) -> Void
+
+    var body: some View {
+        Button("Edit \u{201C}\(space.name)\u{201D}…") { edit(space) }
+        Button("Delete \u{201C}\(space.name)\u{201D}…") { delete(space) }
+            .disabled(controller.spaces.count < 2)
     }
 }
 
