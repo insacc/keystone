@@ -19,12 +19,13 @@
   - Reasons are `auto`, `closed` and `manual`.
   - Closing a Today tab and "Clear" in the sidebar both archive with `closed`, which stands in for the brief's "cleared". BrowserCore's reason enum has no separate case for it.
 - **⇧⌘T** reopens the most recent closed tab from any space in its original space, switching there. Tabs archived for being idle are skipped, so a background archive can't take over undo-close (Phase 6 53b69a2).
-- **Archive window**: History › Show Archive, the command bar ("Show Archive"), or the sidebar's Library button.
+- **Archived Tabs in the Library**: History › Show Archive, the command bar ("Show Archive"), or the sidebar's Library button, which opens the section used last (Archived Tabs first). It is a section of the sidebar's Library (`docs/phases/05-sidebar.md`); there is no archive window any more.
   - Search across titles and URLs.
   - Entries are grouped by day (Today, Yesterday, then dates) and then by space.
-  - Click to restore into the top of that space's Today. Restoring shows the tab and switches space if needed.
-  - Right-click to copy the link. The trash button deletes an entry.
-  - "Clear Entries Older Than 30 Days".
+  - Click to restore into the top of that space's Today. Restoring shows the tab, switches space if needed and closes the Library.
+  - Right-click to copy the link. The trash button, shown on hover, deletes an entry.
+  - "Clear Entries Older Than 30 Days" is in the ellipsis menu.
+  - Each row shows the site's icon, or a symbol for why it was archived. The tooltip gives the reason.
 - **Command bar**: archived tabs show under "Archived" through the new results hook (`FeatureRegistry.commandBarProviders`). Choosing one restores it.
 
 ## How to test
@@ -43,8 +44,8 @@ The tests cover:
   - Restoring brings the tab back to the top of Today.
   - The 24-hour default and "never" are respected.
 - Time on screen counting as use, the launch sweep keeping the remembered tab, the saved debug interval being dropped, the setter for all spaces, and new spaces taking over a shared limit.
-- The archive window: day grouping, search, purge of old entries, and delete.
-- Registration: commands, the settings pane, and the Archived provider, whose result restores the tab.
+- The archive list: grouping by day and space, search, purge of old entries, and delete.
+- Registration: commands and the Library section they open, the settings pane, and the Archived provider, whose result restores the tab.
 
 Manual acceptance in the real app, always with a scratch data folder so your own tabs are not archived:
 1. Launch with a 1-minute interval: `KEYSTONE_DATA_DIR=/tmp/keystone-archive KEYSTONE_ARCHIVE_DEBUG_MINUTES=1 build/DerivedData/Build/Products/Debug/Keystone.app/Contents/MacOS/Keystone`
