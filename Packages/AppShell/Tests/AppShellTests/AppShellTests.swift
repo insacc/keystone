@@ -215,6 +215,46 @@ private final class OwnCardsView: NSView, DrawsOwnPageCards {}
     #expect(window.standardWindowButton(.closeButton)?.isHidden == false)
 }
 
+/// The pointer may rest at the window's edge or overshoot it without closing the revealed sidebar.
+@MainActor
+@Test func revealedSidebarAllowsLeftOvershoot() {
+    let panel = NSRect(x: 504, y: 104, width: 280, height: 592)  // in a window at (500, 100), 600 high
+    func keepsOpen(_ x: CGFloat, _ y: CGFloat) -> Bool {
+        PeekContainerView.keepsOpen(pointer: NSPoint(x: x, y: y), panelFrame: panel)
+    }
+    #expect(keepsOpen(600, 400), "inside")
+    #expect(keepsOpen(500, 400), "at the window's edge")
+    #expect(keepsOpen(450, 400), "overshoot")
+    #expect(!keepsOpen(440, 400), "too far left")
+    #expect(!keepsOpen(790, 400), "on the page")
+    #expect(keepsOpen(500, 100), "bottom corner")
+    #expect(keepsOpen(500, 700), "top corner")
+    #expect(!keepsOpen(600, 720), "above the window")
+    #expect(EdgeHoverView.width == PageContainerView.inset, "the strip fills the margin")
+}
+
+/// No exit event is needed: the panel closes even if the pointer was never inside it.
+@MainActor
+@Test func revealedSidebarClosesWhenPointerIsElsewhere() {
+    var exits = 0
+    let container = PeekContainerView(content: NSView()) { exits += 1 }
+    // Far off screen and never ordered in, so the pointer is always outside.
+    let window = NSWindow(contentRect: NSRect(x: -50_000, y: -50_000, width: 200, height: 200),
+                          styleMask: [.borderless], backing: .buffered, defer: true)
+    window.isReleasedWhenClosed = false
+    window.contentView = container
+    let deadline = Date(timeIntervalSinceNow: 5)
+    while exits == 0, Date() < deadline {
+        RunLoop.main.run(mode: .default, before: Date(timeIntervalSinceNow: 0.05))
+    }
+    #expect(exits > 0)
+
+    window.contentView = nil
+    let exitsWhenRemoved = exits
+    RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.3))
+    #expect(exits == exitsWhenRemoved, "the check stops with the panel")
+}
+
 @MainActor
 @Test func registeredSidebarContentIsKept() {
     let registry = FeatureRegistry()

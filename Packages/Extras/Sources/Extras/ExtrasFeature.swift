@@ -47,8 +47,12 @@ final class NotesComponents {
                                                                  load: search))
         registry.sidebarItemMenu.register("notes") { [weak self] item in
             guard item.kind == .note else { return [] }
-            return [SidebarItemMenuItem(title: "Delete Note…") { self?.confirmDelete(item) }]
+            return [SidebarItemMenuItem(title: NotesLibraryText.delete) { self?.confirmDelete(item) }]
         }
+        let library = NotesLibraryModel(components: self, library: registry.library)
+        registry.library.register(LibrarySection(id: "notes", title: NotesLibraryText.title, icon: "note.text", order: 20) {
+            NotesLibraryView(model: library)
+        })
     }
 
     var activeEditor: NoteEditorView? { tabs.activeItemID.flatMap { editors[$0] } }
@@ -108,25 +112,31 @@ final class NotesComponents {
     }
 
     private func confirmDelete(_ item: SidebarItem) {
-        guard confirm(item.title.isEmpty ? "Untitled Note" : item.title) else { return }
+        guard confirm(item.title.isEmpty ? NoteSummary.untitled : item.title) else { return }
         Task { await delete(item.id) }
     }
 
-    // MARK: Command bar
+    // MARK: Listing
+
+    /// Every note in every space, as the command bar and the Library list it.
+    func summaries() async -> [NoteSummary] {
+        editors.values.forEach { $0.flush() }
+        let spaces = Dictionary(uniqueKeysWithValues: tabs.spaces.map { ($0.id, $0.name) })
+        return await notes.allNotes().map { note in
+            // An open editor is ahead of the store until its save lands.
+            let open = editors[note.id].map { NoteContent(rtf: "", text: $0.textView.string) }
+            let content = open ?? NoteContent.decode(note.payload)
+            return NoteSummary(note: note, title: open?.title ?? note.title, content: content, spaceName: spaces[note.spaceID])
+        }
+    }
 
     /// Every note, matched on its title and its text.
     func searchItems() async -> [CommandBarItem] {
-        editors.values.forEach { $0.flush() }  // search what is on screen, not the last save
-        let spaces = Dictionary(uniqueKeysWithValues: tabs.spaces.map { ($0.id, $0.name) })
-        return await notes.allNotes().map { note in
-            let content = NoteContent.decode(note.payload)
-            let title = note.titleOverride ?? (note.title.isEmpty ? "Untitled Note" : note.title)
-            let place = spaces[note.spaceID].map { " · \($0)" } ?? ""
-            let tabs = tabs
+        let tabs = tabs
+        return await summaries().map { note in
             // The body goes in `url` so the command bar matches it; the subtitle is what shows.
-            return CommandBarItem(id: note.id.rawValue, title: title,
-                                  subtitle: (content.excerpt.isEmpty ? "Note" : content.excerpt) + place,
-                                  icon: "note.text", url: content.text, date: note.lastActiveAt ?? note.createdAt) {
+            CommandBarItem(id: note.id.rawValue, title: note.title, subtitle: note.subtitle,
+                           icon: "note.text", url: note.text, date: note.date) {
                 Task { await tabs.activate(note.id) }
             }
         }

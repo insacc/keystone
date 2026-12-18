@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 
 /// Command bar (⌘T / ⌘L), history window and the commands that go with them.
 @MainActor
@@ -55,7 +56,7 @@ final class CommandBarPresenter {
             overlays.show(Self.overlayID,
                           at: .windowCentered(size: CGSize(width: CommandBarView.width + 48,
                                                            height: CommandBarView.maxHeight + 40), top: 70),
-                          options: .init(takesFocus: true, dismissOnOutsideClick: true, cornerRadius: 0,
+                          options: .init(takesFocus: true, dismissOnOutsideClick: true, cornerRadius: CornerRadius.none,
                                          hasShadow: false)) {
                 CommandBarView(model: model)
             }
