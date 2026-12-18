@@ -52,8 +52,9 @@ final class MediaComponents {
         }
 
         let center = center
-        registry.sidebarSections.register(SidebarSection(id: "media.card", placement: .bottom, order: 90) {
-            MediaCard(media: center)
+        // keepAlive above holds self; weak avoids a cycle through the registry.
+        registry.sidebarSections.register(SidebarSection(id: "media.card", placement: .bottom, order: 90) { [weak self] in
+            MediaCard(media: center, onClose: { id in Task { await self?.close(id) } })
         })
         let pip = pip
         let devToolbar = devToolbar
@@ -138,6 +139,12 @@ final class MediaComponents {
         // Before raising the window, so it never shows the wrong tab first.
         await center.goTo(id)
         bringForward(shell?.windowController?.window)
+    }
+
+    /// The card's close button: takes the video out of picture-in-picture, stops it, hides the card.
+    func close(_ id: SidebarItemID) async {
+        await pip.exit(id)
+        await center.dismiss(id)
     }
 
     /// The video title on the floating window was clicked: end picture-in-picture and show its tab.
