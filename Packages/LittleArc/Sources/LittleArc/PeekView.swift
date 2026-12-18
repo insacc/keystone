@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import DesignSystem
 import EngineKit
 
 /// A link from a pinned tab or Favorite, previewed over the page: a dimmed
@@ -26,7 +27,7 @@ final class PeekView: NSView {
         wantsLayer = true
         layer?.backgroundColor = NSColor.black.withAlphaComponent(0.35).cgColor
         card.wantsLayer = true
-        card.layer?.cornerRadius = 12
+        card.layer?.applyCornerRadius(CornerRadius.panel)
         card.layer?.masksToBounds = true
         card.layer?.borderWidth = 1
         domain.font = .systemFont(ofSize: 13, weight: .semibold)

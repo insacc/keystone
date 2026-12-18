@@ -91,6 +91,21 @@ public struct CSSKey: Hashable, Sendable {
     public init(_ rawValue: String) { self.rawValue = rawValue }
 }
 
+/// One page in a tab's own back list.
+public struct NavigationEntry: Sendable, Equatable, Identifiable {
+    /// The engine's identifier for the entry; only meaningful for the tab it came from.
+    public let id: Int
+    public let url: URL
+    /// May be empty.
+    public let title: String
+
+    public init(id: Int, url: URL, title: String) {
+        self.id = id
+        self.url = url
+        self.title = title
+    }
+}
+
 /// One web page: a view to put on screen, navigation, state and page actions.
 @MainActor
 public protocol EngineTab: AnyObject {
@@ -112,6 +127,10 @@ public protocol EngineTab: AnyObject {
     func load(_ url: URL)
     func goBack()
     func goForward()
+    /// The pages behind the current one, nearest first. Empty when there are none.
+    func backHistory() async -> [NavigationEntry]
+    /// Goes straight to an entry from `backHistory()`. No-op if it no longer exists.
+    func goBack(to entry: NavigationEntry)
     func reload(ignoringCache: Bool)
     func stop()
 

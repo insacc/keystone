@@ -34,33 +34,77 @@ enum PageScripts {
         "document.getElementById(\(literal(id)))?.remove();"
     }
 
-    /// Reports media state as console.debug(token + JSON) whenever it changes.
+    /// Reports media state as console.debug(token + JSON) whenever it changes. Runs in the main world
+    /// so it can patch `HTMLMediaElement.play` (detached `new Audio()`) and `AudioNode.connect` (Web Audio);
+    /// each report carries a per-frame id and whether it comes from the top frame.
     static func mediaMonitor(token: String) -> String {
         """
         (() => {
           if (window.__ksMedia) { window.__ksMedia(); return; }
           const token = \(literal(token));
-          let last = '';
-          const report = () => {
-            const media = [...document.querySelectorAll('video, audio')];
-            const playing = media.filter(m => !m.paused && !m.ended && m.readyState > 2);
-            const audible = playing.some(m => !m.muted && m.volume > 0);
+          const frame = Math.random().toString(36).slice(2);
+          const top = window === window.top;
+          const events = ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadeddata'];
+          const tracked = new Set();
+          const contexts = new Set();
+          let last = '', queued = false;
+          const schedule = () => {
+            if (queued) return;
+            queued = true;
+            queueMicrotask(() => { queued = false; report(); });
+          };
+          const report = (force) => {
+            for (const m of tracked) if (!m.isConnected && (m.paused || m.ended)) tracked.delete(m);
+            const media = new Set([...document.querySelectorAll('video, audio'), ...tracked]);
+            const playing = [...media].filter(m => !m.paused && !m.ended && m.readyState > 2);
+            const webAudio = [...contexts].some(c => c.state === 'running');
+            const audible = webAudio || playing.some(m => !m.muted && m.volume > 0);
             const video = playing.some(m => m instanceof HTMLVideoElement && m.videoWidth > 0);
-            const md = navigator.mediaSession && navigator.mediaSession.metadata;
+            const md = top && navigator.mediaSession && navigator.mediaSession.metadata;
             const session = md ? { title: md.title || '', artist: md.artist || '', album: md.album || '',
               artwork: (md.artwork && md.artwork[0] && md.artwork[0].src) || '' } : null;
-            const json = JSON.stringify({ audible, video, playing: playing.length > 0, session });
-            if (json !== last) { last = json; console.debug(token + json); }
+            const json = JSON.stringify({ frame, top, audible, video, playing: playing.length > 0, session });
+            if (force === true || json !== last) { last = json; console.debug(token + json); }
           };
+          \(mediaPatches)
           window.__ksMedia = report;
-          for (const type of ['play', 'playing', 'pause', 'ended', 'volumechange', 'emptied', 'loadeddata'])
-            document.addEventListener(type, report, true);
+          for (const t of events) document.addEventListener(t, schedule, true);
           document.addEventListener('leavepictureinpicture',
             () => console.debug(token + JSON.stringify({ pictureInPictureLeft: true })), true);
-          report();
+          window.addEventListener('pagehide', () => console.debug(token + JSON.stringify(
+            { frame, top, audible: false, video: false, playing: false, session: null })), true);
+          window.addEventListener('pageshow', (event) => { if (event.persisted) report(true); }, true);
+          report(true);
         })();
         """
     }
+
+    /// Part of `mediaMonitor`: tracks media that called `play()` (in the DOM or detached) and every
+    /// AudioContext with a node connected to its destination. Falls back to the DOM scan if patching fails.
+    private static let mediaPatches = """
+        try {
+          const play = HTMLMediaElement.prototype.play;
+          HTMLMediaElement.prototype.play = function (...args) {
+            if (!tracked.has(this)) {
+              tracked.add(this);
+              for (const t of events) this.addEventListener(t, schedule);
+            }
+            const result = play.apply(this, args);
+            schedule();
+            return result;
+          };
+          const connect = AudioNode.prototype.connect;
+          AudioNode.prototype.connect = function (target, ...rest) {
+            const result = connect.call(this, target, ...rest);
+            if (target instanceof AudioDestinationNode && !contexts.has(this.context)) {
+              contexts.add(this.context);
+              this.context.addEventListener('statechange', schedule);
+              schedule();
+            }
+            return result;
+          };
+        } catch (_) {}
+        """
 
     /// Toggles picture-in-picture for the largest playing (or any) video.
     static let togglePictureInPicture = """
