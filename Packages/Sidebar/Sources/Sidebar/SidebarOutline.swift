@@ -204,17 +204,20 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         guard let item = entry.item else { return }
         let state = tabs.tabStates[item.id]
         if item.kind == .split {
+            let paneIDs = entry.panes.map(\.id)
+            let audio = TabAudio(paneIDs.compactMap { tabs.tabStates[$0] })
             cell.configureSplit(item: item, panes: entry.panes.map { pane in
                 let liveTitle = tabs.tabStates[pane.id]?.title ?? ""
                 return SplitRowTiles.Pane(id: pane.id, title: liveTitle.isEmpty ? pane.displayTitle : liveTitle,
                                           image: favicon(pane), isActive: pane.id == tabs.activeItemID)
-            })
+            }, audio: audio)
+            cell.onSpeaker = { [weak self] in self?.actions.setMuted(paneIDs, muted: audio != .muted) }
         } else {
             cell.configure(item: item, state: state, image: favicon(item))
+            cell.onSpeaker = { [weak self] in self?.actions.toggleMute(item.id) }
         }
         cell.title.delegate = self
         cell.onClose = { [weak self] in Task { await self?.actions.close(item) } }
-        cell.onSpeaker = { [weak self] in self?.actions.toggleMute(item.id) }
         cell.onBackToPinned = { [weak self] in Task { await self?.actions.resetToPinnedURL(item) } }
     }
 
