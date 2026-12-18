@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 
 /// Split View: two to four tabs side by side in one sidebar row.
@@ -202,7 +203,7 @@ final class SplitViewComponents {
             }
         }
         overlays.showView(Self.dropOverlayID, view: zones, at: .page(CGRect(origin: .zero, size: size)),
-                          options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: 10,
+                          options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: CornerRadius.card,
                                          hasShadow: false))
         guard let panel = overlays.panel(Self.dropOverlayID) else { return }
         panel.backgroundColor = .clear

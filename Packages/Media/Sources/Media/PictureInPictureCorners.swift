@@ -65,7 +65,7 @@ final class PictureInPictureCorners: NSObject {
         )
     }
 
-    private static func isPictureInPicture(_ window: NSWindow) -> Bool {
+    static func isPictureInPicture(_ window: NSWindow) -> Bool {
         window.className == windowClassName && window.level == .floating && window.parent == nil
     }
 

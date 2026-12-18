@@ -94,6 +94,14 @@ final class AutoPictureInPicture {
         poppedOut.remove(id)
     }
 
+    /// Ends picture-in-picture for a tab the user closed from the sidebar, whether it was
+    /// popped out automatically or by hand.
+    func exit(_ id: SidebarItemID) async {
+        poppedOut.remove(id)
+        guard let tab = tabs.liveTab(for: id) else { return }
+        _ = await setPictureInPicture(tab, false)
+    }
+
     private func popOut(_ id: SidebarItemID) async {
         guard !poppedOut.contains(id), let tab = tabs.liveTab(for: id), qualifies(tab.state),
               await setPictureInPicture(tab, true) else { return }

@@ -247,6 +247,10 @@ targetTemplates:
     sources:
       - path: Packages/EngineKit/Helper
         excludes: [Info.plist]
+      # AAC playback for the official CEF builds (docs/phases/02-enginekit.md).
+      - path: Packages/EngineKit/Sources/AACTranscoder
+    dependencies:
+      - sdk: AudioToolbox.framework
     settings:
       base:
         PRODUCT_NAME: "${app} Helper${suffix}"
@@ -254,6 +258,7 @@ targetTemplates:
         INFOPLIST_FILE: Packages/EngineKit/Helper/Info.plist
         # System path: CEF's own headers trip Xcode's default warnings.
         SYSTEM_HEADER_SEARCH_PATHS: $(SRCROOT)/Vendor/cef/current
+        HEADER_SEARCH_PATHS: $(SRCROOT)/Packages/EngineKit/Sources/AACTranscoder/include
         OTHER_LDFLAGS: $(SRCROOT)/Vendor/cef/current/build/libcef_dll_wrapper/libcef_dll_wrapper.a
         CLANG_CXX_LANGUAGE_STANDARD: c++20
         GCC_ENABLE_CPP_RTTI: NO
