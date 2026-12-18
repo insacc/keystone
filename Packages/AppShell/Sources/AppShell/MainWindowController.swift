@@ -106,6 +106,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
                                 at: .window(CGRect(x: 4, y: 4, width: width, height: content.bounds.height - 8)),
                                 options: .init(takesFocus: true, dismissOnOutsideClick: true, cornerRadius: CornerRadius.card),
                                 onDismiss: { [weak self] in self?.reattachSidebar() })
+        container.slideIn()
     }
 
     private func endReveal() {

@@ -167,30 +167,60 @@ final class EdgeHoverView: NSView {
 
 /// Holds the sidebar while it is revealed over the page. Reports the pointer moving
 /// away, but lets it overshoot past the left edge.
+/// The sidebar sits on `card`, which slides in from the left inside this view's clip.
 @MainActor
-final class PeekContainerView: NSVisualEffectView {
+final class PeekContainerView: NSView {
+    static let slideDuration: TimeInterval = 0.2
     /// How far past the panel's left side the pointer may go: people overshoot the window edge.
     static let leftTolerance: CGFloat = 60
     /// Covers the gap between the panel and the window's top and bottom edges.
     static let verticalTolerance: CGFloat = 8
     static let pointerCheckInterval: TimeInterval = 0.1
 
+    private let card = NSVisualEffectView()
     private var pointerTimer: Timer?
     private let onExit: () -> Void
+    private var isRevealed = false
 
     init(content: NSView, onExit: @escaping () -> Void) {
         self.onExit = onExit
         super.init(frame: .zero)
-        material = .sidebar
-        blendingMode = .behindWindow
-        state = .active
-        content.frame = bounds
+        card.material = .sidebar
+        card.blendingMode = .behindWindow
+        card.state = .active
+        content.frame = card.bounds
         content.autoresizingMask = [.width, .height]
-        addSubview(content)
+        card.addSubview(content)
+        addSubview(card)
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// `card` is the only subview and is placed here: off to the left until revealed, then filling the bounds.
+    override func resizeSubviews(withOldSize oldSize: NSSize) {
+        card.frame = isRevealed ? bounds : bounds.offsetBy(dx: -bounds.width, dy: 0)
+    }
+
+    /// Slides the card in from the left edge (instantly with Reduce Motion).
+    func slideIn() {
+        guard !isRevealed else { return }
+        isRevealed = true
+        guard bounds.width > 0, !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion else {
+            card.frame = bounds
+            return
+        }
+        card.frame = bounds.offsetBy(dx: -bounds.width, dy: 0)
+        // No overshoot: a spring would briefly open a transparent gap at the card's left edge.
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.slideDuration
+            context.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
+            card.animator().frame = bounds
+        } completionHandler: { [weak self] in
+            // The panel's shadow was computed while the card was off-screen.
+            MainActor.assumeIsolated { self?.window?.invalidateShadow() }
+        }
+    }
 
     /// Whether the panel stays open with the pointer here (both in screen coordinates).
     static func keepsOpen(pointer: NSPoint, panelFrame: NSRect) -> Bool {
