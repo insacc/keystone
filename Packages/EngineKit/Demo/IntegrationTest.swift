@@ -68,6 +68,11 @@ struct IntegrationTest {
             try expect(try await tab.executeJavaScript("document.title") as? String == "EngineKit Fixture", "title")
             try expect(try await tab.executeJavaScript("undefined") == nil, "undefined is nil")
         }
+        await check("FedCM is off (its account chooser crashes CEF)") {
+            try expect(try await tab.executeJavaScript("isSecureContext") as? Bool == true, "secure context")
+            try expect(try await tab.executeJavaScript("typeof IdentityCredential") as? String == "undefined",
+                       "IdentityCredential is exposed")
+        }
         await check("executeJavaScript throws page exceptions") {
             do {
                 _ = try await tab.executeJavaScript("throw new Error('boom')")
