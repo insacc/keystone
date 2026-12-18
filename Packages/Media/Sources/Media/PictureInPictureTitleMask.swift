@@ -1,0 +1,228 @@
+import AppKit
+import QuartzCore
+
+/// Covers the site icon and title Chromium draws at the top-left of the floating video window
+/// while its controls are up. CEF has no setting for them, so a borderless child panel sits over
+/// that strip and fades in and out with Chromium's controls. The buttons on the right stay visible.
+///
+/// The geometry and timing are Chromium's (`video_overlay_window_views.cc`,
+/// `overlay_controls_fade_animation.cc`); recheck them whenever `cef.version` changes.
+@MainActor
+final class PictureInPictureTitleMask: NSResponder {
+    private static let topRowHeight: CGFloat = 34       // kTopControlsHeight
+    private static let buttonsWidth: CGFloat = 80       // kOriginRightMargin
+    private static let edgeFade: CGFloat = 16           // soft bottom and inner edges
+    private static let fadeDuration: TimeInterval = 0.25
+    private static let autoHideDelay: Duration = .milliseconds(2500)
+
+    private weak var pipWindow: NSWindow?
+    private var panel: NSPanel?
+    private var trackingArea: NSTrackingArea?
+    private var hideTask: Task<Void, Never>?
+    private var observers: [any NSObjectProtocol] = []
+    private var clickMonitor: Any?
+    private var isMaskVisible = false
+    /// Fades the band out towards its inner edge (the right one, or the left one in RTL).
+    private let horizontalMask = CAGradientLayer()
+    /// Fades the band out below the top row.
+    private let verticalMask = CAGradientLayer()
+
+    func start() {
+        guard observers.isEmpty else { return }
+        let center = NotificationCenter.default
+        let frameNotifications = [
+            NSWindow.didChangeOcclusionStateNotification,
+            NSWindow.didMoveNotification,
+            NSWindow.didResizeNotification,
+        ]
+        observers = frameNotifications.map { name in
+            center.addObserver(forName: name, object: nil, queue: .main) { [weak self] notification in
+                guard let window = notification.object as? NSWindow else { return }
+                MainActor.assumeIsolated { self?.windowChanged(window) }
+            }
+        }
+        let closing = NSWindow.willCloseNotification
+        observers.append(center.addObserver(forName: closing, object: nil, queue: .main) { [weak self] notification in
+            guard let window = notification.object as? NSWindow else { return }
+            MainActor.assumeIsolated {
+                guard let self, window === self.pipWindow else { return }
+                self.detach()
+            }
+        })
+    }
+
+    private func windowChanged(_ window: NSWindow) {
+        guard PictureInPictureCorners.isPictureInPicture(window) else { return }
+        if window.isVisible {
+            attach(to: window)
+        } else if window === pipWindow {
+            detach()
+        }
+    }
+
+    // MARK: - Attaching
+
+    private func attach(to window: NSWindow) {
+        if pipWindow === window, panel != nil {
+            layout()
+            return
+        }
+        detach()
+        pipWindow = window
+
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: true)
+        panel.isOpaque = false
+        panel.backgroundColor = .clear
+        panel.hasShadow = false
+        panel.ignoresMouseEvents = true
+        panel.isReleasedWhenClosed = false
+        panel.hidesOnDeactivate = false
+        panel.alphaValue = 0
+        panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        panel.contentView = makeContentView()
+        self.panel = panel
+        isMaskVisible = false
+        window.addChildWindow(panel, ordered: .above)
+
+        if let contentView = window.contentView {
+            let area = NSTrackingArea(rect: .zero,
+                                      options: [.mouseEnteredAndExited, .mouseMoved, .activeAlways, .inVisibleRect],
+                                      owner: self, userInfo: nil)
+            contentView.addTrackingArea(area)
+            trackingArea = area
+        }
+        clickMonitor = NSEvent.addLocalMonitorForEvents(
+            matching: [.leftMouseDown, .leftMouseUp, .leftMouseDragged, .rightMouseDown, .scrollWheel]
+        ) { [weak self] event in
+            MainActor.assumeIsolated {
+                guard let self, event.window === self.pipWindow else { return }
+                self.controlsShown()
+            }
+            return event
+        }
+        layout()
+    }
+
+    private func detach() {
+        hideTask?.cancel()
+        hideTask = nil
+        if let trackingArea {
+            pipWindow?.contentView?.removeTrackingArea(trackingArea)
+        }
+        if let clickMonitor {
+            NSEvent.removeMonitor(clickMonitor)
+        }
+        if let panel {
+            pipWindow?.removeChildWindow(panel)
+            panel.orderOut(nil)
+        }
+        panel = nil
+        trackingArea = nil
+        clickMonitor = nil
+        pipWindow = nil
+        isMaskVisible = false
+    }
+
+    /// Two nested views so the masks multiply: the outer one fades horizontally, the inner
+    /// (the black band itself) fades vertically.
+    private func makeContentView() -> NSView {
+        let outer = NSView()
+        outer.wantsLayer = true
+        outer.layer?.backgroundColor = NSColor.clear.cgColor
+        outer.layer?.mask = horizontalMask
+
+        let inner = NSView()
+        inner.wantsLayer = true
+        inner.autoresizingMask = [.width, .height]
+        inner.layer?.backgroundColor = NSColor.black.cgColor
+        inner.layer?.mask = verticalMask
+        outer.addSubview(inner)
+
+        for mask in [horizontalMask, verticalMask] {
+            mask.colors = [NSColor.black.cgColor, NSColor.black.cgColor, NSColor.clear.cgColor]
+        }
+        return outer
+    }
+
+    private func layout() {
+        guard let window = pipWindow, let panel else { return }
+        let titleWidth = window.frame.width - Self.buttonsWidth
+        guard titleWidth > 0 else {
+            panel.orderOut(nil)
+            return
+        }
+        let width = titleWidth + Self.edgeFade
+        let height = Self.topRowHeight + Self.edgeFade
+        // Chromium mirrors the top row in right-to-left locales.
+        let isRightToLeft = NSApp.userInterfaceLayoutDirection == .rightToLeft
+        let frame = NSRect(
+            x: isRightToLeft ? window.frame.maxX - width : window.frame.minX,
+            y: window.frame.maxY - height,
+            width: width,
+            height: height
+        )
+        if !panel.isVisible {
+            window.addChildWindow(panel, ordered: .above)
+        }
+        panel.setFrame(frame, display: true)
+
+        let bounds = NSRect(origin: .zero, size: frame.size)
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        panel.contentView?.frame = bounds
+        panel.contentView?.subviews.first?.frame = bounds
+        horizontalMask.frame = bounds
+        // Unit space, y up: x = 0 is the leading edge in left-to-right.
+        let opaqueWidth = NSNumber(value: Double(titleWidth / width))
+        horizontalMask.locations = [0, opaqueWidth, 1]
+        horizontalMask.startPoint = CGPoint(x: isRightToLeft ? 1 : 0, y: 0.5)
+        horizontalMask.endPoint = CGPoint(x: isRightToLeft ? 0 : 1, y: 0.5)
+        verticalMask.frame = bounds
+        verticalMask.locations = [0, NSNumber(value: Double(Self.topRowHeight / height)), 1]
+        verticalMask.startPoint = CGPoint(x: 0.5, y: 1)
+        verticalMask.endPoint = CGPoint(x: 0.5, y: 0)
+        CATransaction.commit()
+    }
+
+    // MARK: - Following Chromium's controls
+
+    override func mouseEntered(with event: NSEvent) {
+        controlsShown()
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        controlsShown()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        hideTask?.cancel()
+        hideTask = nil
+        setMaskVisible(false)
+    }
+
+    /// Chromium shows its controls on any mouse event and hides them after a quiet period.
+    private func controlsShown() {
+        setMaskVisible(true)
+        hideTask?.cancel()
+        hideTask = Task { [weak self] in
+            try? await Task.sleep(for: Self.autoHideDelay)
+            guard !Task.isCancelled else { return }
+            self?.setMaskVisible(false)
+        }
+    }
+
+    private func setMaskVisible(_ visible: Bool) {
+        guard let panel, visible != isMaskVisible else { return }
+        isMaskVisible = visible
+        let alpha: CGFloat = visible ? 1 : 0
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.alphaValue = alpha
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = Self.fadeDuration
+            context.timingFunction = CAMediaTimingFunction(name: .linear)
+            panel.animator().alphaValue = alpha
+        }
+    }
+}
