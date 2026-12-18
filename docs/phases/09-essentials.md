@@ -18,6 +18,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
   - When a download completes it gets the `com.apple.quarantine` attribute (agent Keystone, type WebDownload, data and origin URLs), as Safari does.
   - A downloads button in the sidebar's bottom bar shows a progress ring while downloads run.
   - Its popover (also ⌥⌘L) lists downloads with open (double-click), Show in Finder, cancel, retry, copy link and Clear.
+  - The Library's Downloads section (`DownloadsLibraryView`) lists the same downloads, with Clear Finished and Open Downloads Folder in its ellipsis menu. Records aren't kept between launches.
 - **Page context menus**
   - Native NSMenus built from EngineKit's params.
   - Links: open in new tab, open in another space, copy link.
@@ -50,12 +51,13 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
     - ⌘9: the last tab.
     - ⌃Tab / ⌃⇧Tab: recently used order. Quick repeated presses walk further back; after a pause it toggles between the last two.
     - ⌘D: pin / unpin.
+    - ⌃⌘M: mute / unmute the active tab (Tabs › Mute / Unmute Tab; "mute" in the command bar). Not an Arc shortcut. Audio of out-of-process cross-origin iframes is not detected (see 05-sidebar), but mute covers it.
   - DevTools stays on ⌥⌘I (AppShell).
 
 ## How to test
 
 ```sh
-cd Packages/Essentials && swift test   # 13 tests
+cd Packages/Essentials && swift test   # 15 tests
 scripts/check.sh
 ```
 
@@ -77,7 +79,7 @@ Manual checks (need the real window):
 4. Right-click a link, an image, selected text and an input field: check each menu.
 5. Open a camera test page and allow with "Remember". Relaunch: there is no prompt.
 6. Make a YouTube video full screen: the window fills the screen, with no sidebar. Esc restores it.
-7. ⌘P prints. ⇧⌘C shows "Copied". ⌘1, ⌘9, ⌃Tab and ⌘D work.
+7. ⌘P prints. ⇧⌘C shows "Copied". ⌘1, ⌘9, ⌃Tab and ⌘D work. ⌃⌘M mutes and unmutes a tab playing sound.
 8. ⌘O opens a local .html file.
 
 ## Left for later / requests
@@ -88,4 +90,4 @@ Filed in `docs/requests/09-essentials.md`:
 - Inspect element at the clicked point.
 - `CFBundleDocumentTypes` / `CFBundleURLTypes` in App/Info.plist.
 
-The downloads button lives in the bottom bar next to the Library button rather than inside it. The Library button belongs to Sidebar, and feature modules don't import each other.
+The downloads button stays in the bottom bar next to the Library button. The bottom bar is hidden while the Library is open; its Downloads section shows progress instead.

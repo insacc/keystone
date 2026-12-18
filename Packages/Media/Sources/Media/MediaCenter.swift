@@ -31,6 +31,10 @@ public final class MediaCenter {
     @ObservationIgnored private var sessions: [SidebarItemID: MediaSessionInfo] = [:]
     /// Site each entry was playing on.
     @ObservationIgnored private var hosts: [SidebarItemID: String?] = [:]
+    /// Entries the user closed, kept off the card until they play again. The value is
+    /// whether the tab has been seen stopped since then; it must stop before a new play counts,
+    /// because the tab still reports audible/playing for a moment after the pause.
+    @ObservationIgnored private var dismissed: [SidebarItemID: Bool] = [:]
     @ObservationIgnored let tabs: TabManager
     @ObservationIgnored var now: () -> Date = Date.init
     /// Called after entries change (Now Playing listens).
@@ -61,9 +65,12 @@ public final class MediaCenter {
     }
 
     func tabClosed(_ tab: any EngineTab) {
-        guard let id = entries.first(where: { $0.value.tabID == tab.id })?.key else { return }
+        // A dismissed tab has no entry; find it through the live tabs instead.
+        guard let id = entries.first(where: { $0.value.tabID == tab.id })?.key ?? itemID(of: tab) else { return }
+        dismissed[id] = nil
         sessions[id] = nil
-        entries[id] = nil
+        hosts[id] = nil
+        guard entries.removeValue(forKey: id) != nil else { return }
         onChange?()
     }
 
@@ -77,6 +84,12 @@ public final class MediaCenter {
             // A paused tab stays on the card while it is on the same site; it leaves when it
             // closes or navigates elsewhere.
             let host = state.url?.host()
+            if let seenStopped = dismissed[id] {
+                if hosts[id] != host { dismissed[id] = nil }            // left the site: normal rules again
+                else if !playing { dismissed[id] = true; continue }     // stopped: stay hidden
+                else if !seenStopped { continue }                       // still winding down from the pause
+                else { dismissed[id] = nil }                            // played again: show it
+            }
             let previous = entries[id].flatMap { hosts[id] == host ? $0 : nil }
             guard playing || session != nil || previous != nil else { continue }
             hosts[id] = host
@@ -86,8 +99,11 @@ public final class MediaCenter {
                                   pageTitle: state.title, isPlaying: playing, isAudible: state.isAudible,
                                   isMuted: state.isMuted, hasVideo: state.hasVideoPlaying, startedAt: startedAt)
         }
-        sessions = sessions.filter { next[$0.key] != nil }
-        hosts = hosts.filter { next[$0.key] != nil }
+        dismissed = dismissed.filter { tabs.liveTab(for: $0.key) != nil }
+        // A dismissed tab keeps its session, so `playing` follows the session's paused state
+        // rather than the audible flag, which lags for a couple of seconds after the pause.
+        sessions = sessions.filter { next[$0.key] != nil || dismissed[$0.key] != nil }
+        hosts = hosts.filter { next[$0.key] != nil || dismissed[$0.key] != nil }
         if next != entries {
             entries = next
             onChange?()
@@ -115,12 +131,15 @@ public final class MediaCenter {
         if tabs.activeItemID != id { await tabs.activate(id) }
     }
 
-    /// Stops a tab's media and removes it from the card.
+    /// Stops a tab's media and removes it from the card until it plays again.
     public func dismiss(_ id: SidebarItemID) async {
-        await pause(id)
+        guard entries[id] != nil else { return }
+        // Hidden before the pause runs, so the pause's own refresh doesn't rebuild it.
+        dismissed[id] = false
         entries[id] = nil
         sessions[id] = nil
         onChange?()
+        await pause(id)
     }
 
     private func run(_ script: String, in id: SidebarItemID) async {
