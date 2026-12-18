@@ -52,6 +52,20 @@ private struct Harness {
     #expect(plain.installedFeatureIDs == [SpacesFeature.id])
 }
 
+@MainActor
+@Test func openLibraryListsSpacesAndBlocksSwipes() async throws {
+    let harness = try await Harness()
+    let library = harness.shell.registry.library
+    let swipe = try #require(harness.spaces.swipe)
+    #expect(library.sections.map(\.id) == ["spaces"])
+    #expect(swipe.acceptsSwipe)
+    library.show("spaces")
+    #expect(!swipe.acceptsSwipe)
+    library.close()
+    #expect(swipe.acceptsSwipe)
+    harness.finish()
+}
+
 /// The acceptance setup: "Work" with a new profile, "Personal" with the default.
 @MainActor
 @Test func spacesWithTheirOwnProfilesAndSwitching() async throws {
