@@ -12,7 +12,7 @@ struct UpdateReadyView: View {
                 .padding(.vertical, 5)
                 .padding(.horizontal, 6)
         }
-        .buttonStyle(ChromeButtonStyle(cornerRadius: Interaction.rowCornerRadius))
+        .buttonStyle(ChromeButtonStyle(cornerRadius: CornerRadius.row))
         .help("A new version of Keystone is ready. Restart to install it; your tabs reopen.")
     }
 }
