@@ -1,5 +1,6 @@
 import AppKit
 import AppShell
+import DesignSystem
 import SwiftUI
 
 /// What the user is writing. Kept while the app runs, so closing the window
@@ -123,8 +124,8 @@ struct FeedbackView: View {
             .scrollContentBackground(.hidden)
             .padding(6)
             .frame(height: 150)
-            .background(Color(nsColor: .textBackgroundColor), in: .rect(cornerRadius: 8))
-            .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.separator))
+            .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle.continuous(CornerRadius.row))
+            .overlay(RoundedRectangle.continuous(CornerRadius.row).strokeBorder(.separator))
             .overlay(alignment: .topLeading) {
                 if model.message.isEmpty {
                     Text(model.kind.prompt)
@@ -147,7 +148,7 @@ struct FeedbackView: View {
                     .resizable()
                     .scaledToFit()
                     .frame(maxHeight: 180)
-                    .clipShape(.rect(cornerRadius: 6))
+                    .clipShape(RoundedRectangle.continuous(CornerRadius.control))
                 Text("This picture shows your open page and tab names.").font(.caption).foregroundStyle(.secondary)
             }
         }

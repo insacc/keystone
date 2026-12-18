@@ -9,6 +9,8 @@ The sidebar, top to bottom:
 1. **Navigation row**: back, forward and reload on the right of the traffic lights.
    - One family of stemmed glyphs at one point size: `arrow.left`, `arrow.right` and `arrow.clockwise`, in secondary colour like the search glyph (quaternary when disabled).
    - While the active tab loads, Reload becomes Stop (`xmark`, labelled "Stop") and calls `stop()`.
+   - The row is 32 pt tall, which centres the buttons on the traffic lights. The gap between buttons is 6 pt, shrinking to 2 pt in a narrow sidebar. The URL bar is 36 pt tall (`SidebarOutline.rowHeight`), with 14 pt between it and the buttons' hit boxes above and Favorites below. These values were not measured from Arc.
+   - Holding Back (`BackButton`) for 0.35 s lists up to 10 of the tab's previous pages, nearest first. Drag to one and release, or click it, to go straight there.
 2. **URL bar** (`URLField`):
    - Shows the domain only, centred.
    - Clicking it runs `address.focus`: the command bar opens with the full URL and lists history and web matches.
@@ -42,7 +44,7 @@ The sidebar, top to bottom:
 5. **Divider**: shows "Clear" on hover, which archives every Today tab.
 6. **Today**: a "+ New Tab" row, then unpinned tabs, newest first.
 7. **Bottom bar**:
-   - Library button: runs `library.show` when a module registers it.
+   - Library button: runs `library.show` when a module registers it, which opens the Library (below).
    - Bottom-bar sections from `SidebarSectionRegistry`. This is where the Phase 7 space switcher goes.
    - "+" menu: New Tab, New Folder, New Space (`space.new` if registered, otherwise creates a space directly).
 
@@ -63,20 +65,36 @@ Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
   - Rows are 36 pt tall with a 4 pt gap (`SidebarOutline.rowHeight`, `rowSpacing`), so 40 pt apart. Arc's rows measured 41 pt apart in December 2026; how Arc splits that between row and gap is estimated, not measured.
   - Each row shows the favicon (live tab image, else a fetched and cached `favicon_url`) and the title.
   - The close button appears on hover.
-  - A speaker icon on audible or muted tabs toggles mute.
+  - A speaker icon on audible or muted tabs toggles mute. Its tooltip and accessibility label say what a click does ("Mute tab" / "Unmute tab"). Split View rows show it too, for their panes combined (`TabAudio`): playing if any unmuted pane is audible, else muted if any pane is muted; a click mutes every pane, or unmutes them all when muted.
+  - Favorite tiles show a small speaker badge (top-right) while their own page plays sound or is muted. Clicking the badge toggles mute without opening the favorite.
   - Pinned tabs that have navigated away show a "back to pinned URL" button on hover.
+  - Rows that appear or disappear animate (`SidebarOutline+Animation.swift`): a closed tab's row fades out over 0.2 s while the rows below slide up, and a new tab slides in. `SidebarRows.rowChanges(from:to:)` diffs the rows shown before and after each update. It falls back to a full reload when an entry moved to another parent, kept rows were reordered, a shown folder was expanded or collapsed, more than 12 rows changed, or the space switched. After the slide, the row now under the pointer shows its hover state and ✕ without the mouse moving. With Reduce Motion on, rows only fade. When tabs change inside a folder the outline shows natively collapsed, that folder is reloaded so its cached children are fresh. If the folder sits inside another natively collapsed folder and has no row, the nearest ancestor that has a row is reloaded instead (`SidebarRows.foldersToReload`).
 - **Clicks**: a click activates a tab or toggles a folder. Double-clicking a pinned tab or a folder renames it in place.
-- **Context menu**: Pin/Unpin, Add to Favorites, Rename, Duplicate, Copy URL, Reset to Pinned URL, Move to Space (submenu of the other spaces), Close. Folders get New Folder Inside, Rename, Delete Folder.
+- **Context menu**: Pin/Unpin, Add to Favorites, Rename, Duplicate, Copy URL, Mute/Unmute (disabled without a live engine tab), Reset to Pinned URL, Move to Space (submenu of the other spaces), Close. Split rows get Mute/Unmute for all their panes. Folders get New Folder Inside, Rename, Delete Folder.
 - ⌘W on a pinned tab unloads it but keeps the item (TabManager behaviour from Phase 3).
 
 Hiding: ⌘S (`sidebar.toggle`, in AppShell) collapses the sidebar and the page fills the window. Pointing at the window's left edge slides the same sidebar in over the page in an overlay panel, which closes when the pointer leaves. The AppShell side was committed on the Phase 3 branch ("sidebar content hook and sidebar hiding").
+
+**Library** (`LibraryView`), like Arc's: it takes the place of everything above while it is open.
+- A rail of labelled icons picks the section; the section's list is beside it. The first open after launch shows Archived Tabs, later ones the last section used.
+- Sections come from AppShell's `LibraryRegistry` (`registry.library`), since feature modules can't import each other:
+  - Downloads (Essentials);
+  - Notes (Extras): every space's notes, newest first, with search, New Note and Delete Note…;
+  - Spaces (Spaces): switch, create, edit and delete;
+  - Archived Tabs (Archive).
+- Sections are built from `LibraryPane`, `LibraryRow` and the other parts in DesignSystem's `LibraryComponents.swift`.
+- The sidebar widens to 420 pt and goes back to the remembered width on close. The Library's width is never saved. In the smallest window it narrows so the page keeps 300 pt.
+- It closes with the button at the bottom of the rail, with Escape while focus is in it, when another tab, note or space is shown, and when the sidebar is hidden (⌘S, full-screen pages).
+- With the sidebar hidden, opening the Library shows the sidebar and closing it hides the sidebar again.
+- Swiping sideways over it does not switch spaces.
+- Arc's Media, Easels and Boosts have no equivalent here; Notes stands in for Easels. History keeps its own window (⌘Y).
 
 Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 11) and `sidebar.clearToday`.
 
 ## How to test
 
 ```sh
-cd Packages/Sidebar && swift test   # 53 tests
+cd Packages/Sidebar && swift test   # 73 tests
 scripts/check.sh
 ```
 
@@ -84,6 +102,7 @@ The tests cover:
 - rows, and reusing entries when the structure has not changed;
 - drop resolution for every zone, including invalid drops;
 - animated local moves;
+- which row changes animate and which reload (closing and opening tabs, in folders, moves, reorders, collapsing, too many changes);
 - pin and unpin by dragging;
 - nested folders and cycle rejection;
 - reordering;
@@ -93,7 +112,10 @@ The tests cover:
 - mute, and move to another space;
 - folder collapse state, and which rows a collapsed folder keeps (nested folders, splits, drops, clicks, arrow keys, accessibility);
 - everything surviving a restart (on-disk database);
-- the container filling the outline from TabManager.
+- the container filling the outline from TabManager;
+- the Library taking the sidebar's place, and closing on Escape or when another tab or space is shown.
+
+The Library's registry, widths and hidden-sidebar behaviour are tested in AppShell (`LibraryTests.swift`).
 
 Manual checks:
 - Build nested folders.
@@ -102,7 +124,22 @@ Manual checks:
 - Collapse a folder with one of its tabs open: that tab stays visible. Open another of its tabs from the command bar, then close both.
 - Do the same with the arrow keys: select the folder's row, press Left, then Right.
 - Rename with a double-click, then quit and relaunch: everything is kept.
+- Play sound in a tab (a `<video>`, a detached `new Audio(url).play()`, or an `OscillatorNode` on `ctx.destination`): the row's speaker appears within about a second and hides after pausing or `ctx.suspend()`. Click it, right-click › Mute, or use ⌃⌘M: every indicator (row, favorite badge, media card, menu) shows the same state.
+- Visit four pages in one tab and hold Back: the three earlier pages are listed. Keep holding, drag to the last one and release; Forward then leads through the others. Repeat with Escape (nothing changes), with a quick click (one page back), in the sidebar revealed at the window's edge, and in a pinned tab with a page on another site (it loads in the tab, not in a Peek).
 - ⌘S hides the sidebar; moving the pointer to the left edge reveals it, and it hides again when the pointer leaves.
+- Row animations (launch with `KEYSTONE_DATA_DIR` set to a scratch directory, open 6 Today tabs):
+  - Close a middle tab with its ✕: the row fades out over about 0.2 s and the rows below slide up, with no jump. The row now under the pointer shows its hover state and ✕ without moving the mouse.
+  - Click ✕ on three tabs quickly: each removal animates, and no rows end up blank, duplicated or out of order.
+  - ⌘T, then Enter on a URL: the new tab slides in instead of the list reloading.
+  - Still a plain reload, as before: switching spaces (Ctrl+1/2; the space is read from the contents' items, since `activeSpaceID` changes before the new contents arrive), emptying a space or opening the first tab in an empty one, Clear on more than 12 Today tabs, collapsing or expanding folders, drag-and-drop reordering.
+  - With Reduce Motion on (System Settings › Accessibility › Display), closing a tab only fades its row.
+- Open the Library from the bottom bar, go through each section, drag the window by its top row, and swipe sideways over it: the space must not change.
+
+To capture the Library without taking focus (a window does appear on screen), after `make build`:
+
+```sh
+KEYSTONE_UI_TOUR_STEPS=library,archive,library-downloads,library-notes,library-spaces scripts/ui-tour.sh
+```
 
 The app was smoke-tested here: it launched with the new sidebar, loaded two sites and quit cleanly. Screen capture is blocked on this Mac, so I could not see or drag the sidebar.
 
@@ -115,9 +152,11 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
   - Show Unread Badge and Show Time to Next Meeting, on some sites only;
   - Open in Split View for a favorite whose tab is closed, or for its own page: Split View's entry needs a tab stored in the sidebar.
 - Favorites cannot be reordered by dragging yet; insert-before on drop works.
+- Sound detection runs as a page script in each frame that the DevTools on-new-document script reaches. Cross-origin iframes that run out of process (YouTube or Spotify embeds) are not reached, so their audio is not shown. Mute still works on those tabs, because it silences the whole browser. Fixing it needs `Target.setAutoAttach` or a renderer-side injection in EngineKit.
+- A Web Audio context that is running and connected to its destination counts as playing even when it outputs silence.
 - Moving a tab to another space keeps its engine tab in the old profile until it is reloaded (Phase 7 wires spaces).
-- Rows animate on drop. A reload caused by changes from elsewhere (another window, sync) does not animate. Neither do moves into or out of a folder showing only its open tabs, nor folder clicks that change several folders.
+- Rows animate on drop, and rows added or removed by any update animate. Moves and reorders that come from elsewhere (another window, sync) reload without animation. So do moves into or out of a folder showing only its open tabs, folder clicks that change several folders, and closing the last open tab of a folder collapsed to its open tabs.
 
 ## Requests filed
 
-None. The AppShell hooks this phase needed were added under Phase 3, which owns AppShell.
+`docs/requests/05-sidebar.md`: `LibraryRegistry`, done with the Library. The other AppShell hooks this phase needed were added under Phase 3, which owns AppShell.
