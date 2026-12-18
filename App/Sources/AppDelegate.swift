@@ -40,7 +40,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                           engineStorageRoot: dataDirectory.appendingPathComponent("Engine"))
         self.shell = shell
         installFeatures(into: shell.registry, dataDirectory: dataDirectory)
-        updates = Updates.start(in: shell.registry)
+        updates = Updates.start(in: shell.registry, saveState: { await shell.tabManager.saveNow() })
         shell.rebuildMenu()
         installTerminationHandler()
         shell.openExternal(pendingLinks)  // held by the shell until its window is up

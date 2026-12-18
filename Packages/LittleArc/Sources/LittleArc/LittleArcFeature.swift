@@ -6,9 +6,9 @@ import EngineKit
 import Observation
 import SwiftUI
 
-/// Little Arc (a small window for links from other apps), Peek (cross-site
-/// links from pinned tabs and Favorites, and any ⇧-clicked link, as an overlay
-/// card) and the "open external links in" setting.
+/// Keystone Mini (formerly Little Arc; a small window for links from other
+/// apps), Peek (cross-site links from pinned tabs and Favorites, and any
+/// ⇧-clicked link, as an overlay card) and the "open external links in" setting.
 @MainActor
 public struct LittleArcFeature: KeystoneFeature {
     public static let id = "little-arc"
@@ -17,7 +17,14 @@ public struct LittleArcFeature: KeystoneFeature {
 
     public func register(in registry: FeatureRegistry) {
         guard let shell = registry.shell else { return }
-        LittleArcComponents(tabs: shell.tabManager, overlays: registry.overlays).install(in: registry)
+        let components = LittleArcComponents(tabs: shell.tabManager, overlays: registry.overlays)
+        components.bringBrowserForward = { [weak shell] in
+            guard let window = shell?.windowController?.window else { return }
+            if window.isMiniaturized { window.deminiaturize(nil) }
+            window.makeKeyAndOrderFront(nil)
+            (NSApp as NSApplication?)?.activate()
+        }
+        components.install(in: registry)
     }
 }
 
@@ -37,6 +44,8 @@ final class LittleArcComponents {
     /// The latest settings save; it finishes after every earlier one.
     private(set) var settingsSave: Task<Void, Never>?
     private var favoriteHosts: Set<String> = []
+    /// Raises the main browser window (installed by the feature; nil in tests).
+    var bringBrowserForward: (@MainActor () -> Void)?
 
     init(tabs: TabManager, overlays: OverlayHost?) {
         self.tabs = tabs
@@ -60,8 +69,8 @@ final class LittleArcComponents {
                 NSLog("LittleArc: favorites stream ended: \(error)")
             }
         }
-        registry.commands.register(Command(id: "littleArc.new", title: "New Little Arc Window",
-                                           keywords: ["little arc", "mini", "quick"],
+        registry.commands.register(Command(id: "littleArc.new", title: "New Keystone Mini Window",
+                                           keywords: ["keystone mini", "mini", "quick"],
                                            shortcut: KeyboardShortcut("n", modifiers: [.command, .option]),
                                            menu: .file, menuGroup: 0) { [weak self] in
             self?.open(nil)
@@ -106,14 +115,15 @@ final class LittleArcComponents {
         favoriteHosts = Set(favorites.compactMap { PeekPolicy.host($0.url) })
     }
 
-    // MARK: Little Arc
+    // MARK: Keystone Mini
 
-    /// A Little Arc window for `url`, or an empty one with its address field focused.
+    /// A Keystone Mini window for `url`, or an empty one with its address field focused.
     @discardableResult
     func open(_ url: URL?) -> LittleArcWindowController? {
         guard let tab = tabs.makeDetachedTab(url: url) else { return nil }
         let controller = LittleArcWindowController(tab: tab, tabs: tabs, focusAddress: url == nil)
         controller.onClose = { [weak self] closed in self?.windows.removeAll { $0 === closed } }
+        controller.onMovedToSpace = { [weak self] in self?.bringBrowserForward?() }
         windows.append(controller)
         // Each new window steps down and right from the last, like document windows.
         if windows.count > 1, let previous = windows[windows.count - 2].window, let window = controller.window {
@@ -222,7 +232,7 @@ struct LinkSettingsView: View {
     var body: some View {
         Form {
             Picker("Open links from other apps in", selection: $target) {
-                Text("Little Arc").tag(ExternalLinkTarget.littleArc)
+                Text("Keystone Mini").tag(ExternalLinkTarget.littleArc)
                 Text("The current space").tag(ExternalLinkTarget.currentSpace)
                 ForEach(components?.tabs.spaces ?? [], id: \.id) { space in
                     Text(space.name).tag(ExternalLinkTarget.space(space.id))
