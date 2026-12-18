@@ -71,7 +71,7 @@ struct ThemeEditorView: View {
                 }
             }
             .frame(width: size.width, height: size.height)
-            .clipShape(RoundedRectangle(cornerRadius: 8))
+            .clipShape(RoundedRectangle.continuous(CornerRadius.row))
             ForEach(Array(theme.dots.enumerated()), id: \.offset) { index, dot in
                 Circle()
                     .fill(Color(nsColor: dot.color.nsColor))
@@ -148,8 +148,8 @@ struct ThemePreview: View {
                     .opacity(palette.sidebarOpacity)
             }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 8))
-        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.primary.opacity(0.1)))
+        .clipShape(RoundedRectangle.continuous(CornerRadius.row))
+        .overlay(RoundedRectangle.continuous(CornerRadius.row).stroke(Color.primary.opacity(0.1)))
         .accessibilityLabel("Theme preview")
     }
 
@@ -160,7 +160,7 @@ struct ThemePreview: View {
             .padding(.horizontal, 6)
             .padding(.vertical, 3)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: 5)
+            .background(RoundedRectangle.continuous(CornerRadius.control)
                 .fill(selected ? Color(nsColor: palette.selected.nsColor) : .clear))
     }
 }

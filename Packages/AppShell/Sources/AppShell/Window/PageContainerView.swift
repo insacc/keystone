@@ -10,7 +10,7 @@ public protocol DrawsOwnPageCards: NSView {}
 /// The look shared by every page card: the single one here and Split View's panes.
 @MainActor
 public enum PageCard {
-    public static let cornerRadius: CGFloat = 10
+    public static let cornerRadius: CGFloat = CornerRadius.card
 
     /// A hairline edge keeps a card visible when its page is as dark as the frame.
     public static func hairline(for appearance: NSAppearance) -> NSColor {
@@ -53,7 +53,7 @@ final class PageContainerView: NSView {
         super.init(frame: frame)
         shadowView.wantsLayer = true
         shadowView.layer?.backgroundColor = Palette.contentBackground.cgColor
-        shadowView.layer?.cornerRadius = Self.cornerRadius
+        shadowView.layer?.applyCornerRadius(Self.cornerRadius)
         shadowView.shadow = {
             let shadow = NSShadow()
             shadow.shadowBlurRadius = 6
@@ -62,7 +62,7 @@ final class PageContainerView: NSView {
             return shadow
         }()
         clip.wantsLayer = true
-        clip.layer?.cornerRadius = Self.cornerRadius
+        clip.layer?.applyCornerRadius(Self.cornerRadius)
         clip.layer?.masksToBounds = true
         clip.layer?.borderWidth = 1
         clip.setAccessibilityIdentifier("page")
@@ -128,7 +128,7 @@ final class PageContainerView: NSView {
         let drawsOwnCards = view is any DrawsOwnPageCards
         shadowView.isHidden = drawsOwnCards
         clip.layer?.borderWidth = drawsOwnCards ? 0 : 1
-        clip.layer?.cornerRadius = drawsOwnCards ? 0 : Self.cornerRadius
+        clip.layer?.applyCornerRadius(drawsOwnCards ? CornerRadius.none : Self.cornerRadius)
     }
 
     /// Whether the card (shadow and rounded page) is on screen.

@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 import SwiftUI
 
@@ -130,7 +131,7 @@ final class Essentials {
         guard tabs.activeTab != nil else { return }
         let find = find
         registry.overlays.show(FindModel.overlayID, at: .pageTopTrailing(size: FindBarView.size, inset: 10),
-                               options: .init(takesFocus: true, dismissOnOutsideClick: false, cornerRadius: 10),
+                               options: .init(takesFocus: true, dismissOnOutsideClick: false, cornerRadius: CornerRadius.card),
                                onDismiss: { [weak self] in self?.tabs.activeTab?.stopFind(clearSelection: false) },
                                content: { FindBarView(model: find) })
         find.opened()
