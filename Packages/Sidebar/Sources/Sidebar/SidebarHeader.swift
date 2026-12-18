@@ -15,29 +15,32 @@ struct SidebarHeader: View {
 
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
-
-    /// Reads `tabStates`, which is observed; `activeTab.state` is not.
-    private var activeState: TabState? {
-        tabs.activeItemID.flatMap { tabs.tabStates[$0] }
-    }
+    /// Centres the buttons on the window's own buttons, 16 pt below the window's top.
+    static let buttonRowHeight: CGFloat = 32
+    /// Gap before each button: the full 6 pt when there is room, 2 pt in the narrowest sidebar.
+    static let buttonGap: ClosedRange<CGFloat> = 2...6
+    /// As tall as a tab row.
+    static let urlBarHeight: CGFloat = SidebarOutline.rowHeight
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             // One row with the window buttons, like Arc: toggle and the nav arrows
             // clustered at the left, next to the traffic lights.
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 Spacer().frame(width: Self.windowButtonsWidth)
+                buttonGap
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
-                navButton("chevron.left", "Back", enabled: activeState?.canGoBack == true) {
-                    tabs.activeTab?.goBack()
-                }
+                buttonGap
+                BackButton(tabs: tabs).disabled(activeState?.canGoBack != true)
+                buttonGap
                 navButton("chevron.right", "Forward", enabled: activeState?.canGoForward == true) {
                     tabs.activeTab?.goForward()
                 }
+                buttonGap
                 navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
-                Spacer()
+                Spacer(minLength: 0)
             }
-            .frame(height: 28)
+            .frame(height: Self.buttonRowHeight)
             // The row is the window's title bar: drag to move, double-click to zoom.
             .background(WindowDragArea())
             HStack(spacing: 6) {
@@ -49,12 +52,22 @@ struct SidebarHeader: View {
                 URLBar(tabs: tabs, state: tabs.activeTabState, address: address, onOpenLocation: onOpenLocation)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
-            .padding(.leading, 4)
+            .padding(.leading, 6)
             .padding(.trailing, 8)
-            .frame(height: 30)
+            .frame(height: Self.urlBarHeight)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
         }
+        // With the sidebar's 10 pt section spacing: 14 pt below the URL bar, as above it.
+        .padding(.bottom, 4)
     }
+
+    private var buttonGap: some View {
+        Spacer(minLength: 0).frame(minWidth: Self.buttonGap.lowerBound, maxWidth: Self.buttonGap.upperBound)
+    }
+
+    /// The active tab's state from `tabStates`, which is observed; `activeTab.state`
+    /// is not, so reading that would leave the header on the state it first saw.
+    private var activeState: TabState? { tabs.activeItemID.flatMap { tabs.tabStates[$0] } }
 
     private func navButton(_ symbol: String, _ label: String, enabled: Bool,
                            action: @escaping () -> Void) -> some View {
@@ -112,9 +125,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
         drawsBackground = false
         focusRingType = .none
         font = .systemFont(ofSize: 13)
-        lineBreakMode = .byTruncatingTail
-        cell?.isScrollable = true
-        cell?.wraps = false
+        setScrollsText(false)
         placeholderString = "Search or Enter URL\u{2026}"
         delegate = self
         // The rounded background is drawn by SidebarHeader around the field and its accessories.
@@ -131,6 +142,17 @@ final class URLField: NSTextField, NSTextFieldDelegate {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
         return url.absoluteString
+    }
+
+    /// The domain ends with an ellipsis when it doesn't fit; the full URL scrolls while it is edited.
+    /// `lineBreakMode` is set last when truncating: making the cell scrollable resets it to clipping.
+    private func setScrollsText(_ scrolls: Bool) {
+        cell?.isScrollable = scrolls
+        if scrolls {
+            cell?.wraps = false
+        } else {
+            lineBreakMode = .byTruncatingTail
+        }
     }
 
     private func showDomain() {
@@ -162,6 +184,8 @@ final class URLField: NSTextField, NSTextFieldDelegate {
 
     override func becomeFirstResponder() -> Bool {
         guard focusRequested else { return false }
+        // Before `super`, which sets up the field editor from the cell's settings.
+        setScrollsText(true)
         let accepted = super.becomeFirstResponder()
         if accepted {
             isEditing = true
@@ -169,6 +193,8 @@ final class URLField: NSTextField, NSTextFieldDelegate {
             textColor = .labelColor
             if !opensNewTab { stringValue = currentURL?.absoluteString ?? "" }
             DispatchQueue.main.async { [weak self] in self?.currentEditor()?.selectAll(nil) }
+        } else {
+            setScrollsText(false)
         }
         return accepted
     }
@@ -199,6 +225,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
         opensNewTab = false
         address?.opensNewTab = false
         window?.makeFirstResponder(nil)
+        setScrollsText(false)
         showDomain()
     }
 }

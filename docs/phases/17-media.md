@@ -10,6 +10,9 @@
 - "Back to tab" on the floating window shows the video's tab, switching space if needed, and brings its window to the front. The video keeps playing in the page.
   - CEF has no callback for the floating window's buttons. The bridge recognises the click by the button's accessibility label (Chromium's own localized string), and the page's `leavepictureinpicture` event says which tab it was. Both are needed: the event also fires for X, for Keystone ending it, and for another video taking over.
   - Not covered: pressing the button with the keyboard, and possibly videos in cross-origin iframes. There it only closes the window.
+- The floating window shows the video's name (the media session title, else the page title) with its favicon where Chromium shows the site (e.g. `youtube.com`). Clicking it works like "Back to tab": picture-in-picture ends, the tab is shown (switching space if needed) and Keystone comes forward (`PictureInPictureTitle`).
+  - Chromium draws that label itself and CEF can't change it, so this is a native non-activating child panel over it, shown while the pointer is over the window. It is placed with the frames from Chromium's accessibility tree (the site's static text, its favicon, and the buttons to its right, which it never covers). Recheck this whenever `cef.version` changes, as with the window class name: if the label is no longer found, the panel stays hidden and Chromium's site name shows as before.
+  - The tab is found by asking candidate tabs for `document.pictureInPictureElement` each time the pointer enters the window. If no tab can be identified (cross-origin iframe, Little Arc, Peek, popup) or there is no title, nothing changes.
 - Muted or silent autoplaying videos are skipped.
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.
@@ -20,7 +23,7 @@
 - Covers every live tab in every space.
 - A small card at the bottom of the sidebar shows the most recently started playing media, or a paused one if nothing plays.
   - It has the favicon, title and artist, play/pause, mute and go to tab (switching space if needed).
-  - Right-click › Stop and Dismiss.
+  - Close button on the sidebar media card: stops the media, exits picture-in-picture and hides the card until the tab plays again. Right-click › Stop and Dismiss does the same.
   - A paused tab stays on the card until it closes or leaves the site.
 - macOS Now Playing (`MPNowPlayingInfoCenter`) gets the title, artist, artwork (fetched from the media session) and playing state.
 - Media keys and Control Center (`MPRemoteCommandCenter`) handle play, pause and toggle on the current entry. Next and previous wait on an EngineKit request.
@@ -40,7 +43,7 @@
 ## How to test
 
 ```sh
-cd Packages/Media && swift test   # 10 tests
+cd Packages/Media && swift test   # 11 tests
 scripts/check.sh
 ```
 
@@ -51,6 +54,7 @@ The tests cover:
 - Auto PiP: switching away pops out, returning restores, and muted video, site exceptions and the global switch are all skipped.
 - The corner the floating window goes to, from each quarter of the screen and from the exact middle.
 - "Back to tab": the video's tab is shown from another space, and leaving it again pops the video out.
+- Clicking the video title on the floating window ends picture-in-picture (as a user gesture) and shows its tab from another space.
 - Local-site detection and the port label.
 - Console error counting, clear site data, DevTools and hiding on remote pages.
 
@@ -61,6 +65,10 @@ Manual acceptance (real window):
 3. Turn the developer toolbar on in Settings › Media › Developer, then open a local dev server (for example `python3 -m http.server 8000`, then http://localhost:8000): the toolbar shows `localhost:8000`. Errors logged in the console bump the count.
 4. Drag the floating video window to the middle of the screen and release: it slides to the nearest corner.
 5. Pop out a video, put another app in front and click X on the floating window once: it closes, the other app stays in front and typing goes to it, and Keystone's selected tab is unchanged. Repeat with "Back to tab": Keystone comes forward. With Keystone in front, X closes the window as before.
+6. Play a YouTube video and click the card's close button (xmark, its last control): the video pauses and the card disappears, and it stays gone after about 3 seconds. Go to the tab and press play: the card returns.
+7. Play a video, switch to another tab so it pops out, then click the card's close button: the floating window closes, the video is paused and the card is gone. Right-click › Stop and Dismiss behaves the same.
+8. With music in one tab and a video in another, close the card: only the current entry goes and the card shows the other tab's media. Close the last one: Control Center no longer shows Keystone's media.
+9. Pop out a YouTube video and hover over the floating window: the video's title shows at top-left instead of `youtube.com`, and doesn't overlap "Back to tab" or X. Click the title: picture-in-picture ends, the video keeps playing in its tab, and that tab is shown (also from another space, and with another app in front). Drag the window to a corner: the title stays aligned.
 
 ## Left for later / requests
 

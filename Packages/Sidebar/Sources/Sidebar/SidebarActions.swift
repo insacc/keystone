@@ -110,6 +110,11 @@ final class SidebarActions {
         tab.setMuted(!tab.state.isMuted)
     }
 
+    /// Mutes or unmutes every live tab among `ids` (a split's panes).
+    func setMuted(_ ids: [SidebarItemID], muted: Bool) {
+        for id in ids { tabs.liveTab(for: id)?.setMuted(muted) }
+    }
+
     func close(_ item: SidebarItem) async {
         if item.kind == .folder {
             try? await store.deleteItem(item.id)

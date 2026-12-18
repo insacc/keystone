@@ -38,7 +38,9 @@ let package = Package(
             ]
         ),
         .target(name: "EngineKitCEF", dependencies: ["EngineKit", "CEFBridge"]),
-        .testTarget(name: "EngineKitTests", dependencies: ["EngineKit"]),
+        // Compiled into the CEF helper apps (project.yml); a target here so it can be tested.
+        .target(name: "AACTranscoder", linkerSettings: [.linkedFramework("AudioToolbox")]),
+        .testTarget(name: "EngineKitTests", dependencies: ["EngineKit", "AACTranscoder"]),
     ],
     cxxLanguageStandard: .cxx20
 )
