@@ -25,6 +25,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try FileManager.default.createDirectory(at: dataDirectory, withIntermediateDirectories: true)
             store = try BrowserStore.open(at: dataDirectory.appendingPathComponent("Keystone.sqlite"))
         } catch {
+            // A modal alert under the wallpaper would block the hidden tour forever.
+            if HiddenTour.isEnabled {
+                FileHandle.standardError.write(Data("Keystone cannot open its database: \(error)\n".utf8))
+                exit(1)
+            }
             let alert = NSAlert()
             alert.messageText = "Keystone cannot open its database"
             alert.informativeText = "\(error)"
