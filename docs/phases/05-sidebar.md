@@ -66,6 +66,7 @@ Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
   - A speaker icon on audible or muted tabs toggles mute. Its tooltip and accessibility label say what a click does ("Mute tab" / "Unmute tab"). Split View rows show it too, for their panes combined (`TabAudio`): playing if any unmuted pane is audible, else muted if any pane is muted; a click mutes every pane, or unmutes them all when muted.
   - Favorite tiles show a small speaker badge (top-right) while their own page plays sound or is muted. Clicking the badge toggles mute without opening the favorite.
   - Pinned tabs that have navigated away show a "back to pinned URL" button on hover.
+  - Rows that appear or disappear animate (`SidebarOutline+Animation.swift`): a closed tab's row fades out over 0.2 s while the rows below slide up, and a new tab slides in. `SidebarRows.rowChanges(from:to:)` diffs the rows shown before and after each update. It falls back to a full reload when an entry moved to another parent, kept rows were reordered, a shown folder was expanded or collapsed, more than 12 rows changed, or the space switched. After the slide, the row now under the pointer shows its hover state and ✕ without the mouse moving. With Reduce Motion on, rows only fade. When tabs change inside a folder the outline shows natively collapsed, that folder is reloaded so its cached children are fresh. If the folder sits inside another natively collapsed folder and has no row, the nearest ancestor that has a row is reloaded instead (`SidebarRows.foldersToReload`).
 - **Clicks**: a click activates a tab or toggles a folder. Double-clicking a pinned tab or a folder renames it in place.
 - **Context menu**: Pin/Unpin, Add to Favorites, Rename, Duplicate, Copy URL, Mute/Unmute (disabled without a live engine tab), Reset to Pinned URL, Move to Space (submenu of the other spaces), Close. Split rows get Mute/Unmute for all their panes. Folders get New Folder Inside, Rename, Delete Folder.
 - ⌘W on a pinned tab unloads it but keeps the item (TabManager behaviour from Phase 3).
@@ -91,7 +92,7 @@ Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 1
 ## How to test
 
 ```sh
-cd Packages/Sidebar && swift test   # 61 tests
+cd Packages/Sidebar && swift test   # 73 tests
 scripts/check.sh
 ```
 
@@ -99,6 +100,7 @@ The tests cover:
 - rows, and reusing entries when the structure has not changed;
 - drop resolution for every zone, including invalid drops;
 - animated local moves;
+- which row changes animate and which reload (closing and opening tabs, in folders, moves, reorders, collapsing, too many changes);
 - pin and unpin by dragging;
 - nested folders and cycle rejection;
 - reordering;
@@ -123,6 +125,12 @@ Manual checks:
 - Play sound in a tab (a `<video>`, a detached `new Audio(url).play()`, or an `OscillatorNode` on `ctx.destination`): the row's speaker appears within about a second and hides after pausing or `ctx.suspend()`. Click it, right-click › Mute, or use ⌃⌘M: every indicator (row, favorite badge, media card, menu) shows the same state.
 - Visit four pages in one tab and hold Back: the three earlier pages are listed. Keep holding, drag to the last one and release; Forward then leads through the others. Repeat with Escape (nothing changes), with a quick click (one page back), in the sidebar revealed at the window's edge, and in a pinned tab with a page on another site (it loads in the tab, not in a Peek).
 - ⌘S hides the sidebar; moving the pointer to the left edge reveals it, and it hides again when the pointer leaves.
+- Row animations (launch with `KEYSTONE_DATA_DIR` set to a scratch directory, open 6 Today tabs):
+  - Close a middle tab with its ✕: the row fades out over about 0.2 s and the rows below slide up, with no jump. The row now under the pointer shows its hover state and ✕ without moving the mouse.
+  - Click ✕ on three tabs quickly: each removal animates, and no rows end up blank, duplicated or out of order.
+  - ⌘T, then Enter on a URL: the new tab slides in instead of the list reloading.
+  - Still a plain reload, as before: switching spaces (Ctrl+1/2; the space is read from the contents' items, since `activeSpaceID` changes before the new contents arrive), emptying a space or opening the first tab in an empty one, Clear on more than 12 Today tabs, collapsing or expanding folders, drag-and-drop reordering.
+  - With Reduce Motion on (System Settings › Accessibility › Display), closing a tab only fades its row.
 - Open the Library from the bottom bar, go through each section, drag the window by its top row, and swipe sideways over it: the space must not change.
 
 To capture the Library without taking focus (a window does appear on screen), after `make build`:
@@ -145,7 +153,7 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
 - Sound detection runs as a page script in each frame that the DevTools on-new-document script reaches. Cross-origin iframes that run out of process (YouTube or Spotify embeds) are not reached, so their audio is not shown. Mute still works on those tabs, because it silences the whole browser. Fixing it needs `Target.setAutoAttach` or a renderer-side injection in EngineKit.
 - A Web Audio context that is running and connected to its destination counts as playing even when it outputs silence.
 - Moving a tab to another space keeps its engine tab in the old profile until it is reloaded (Phase 7 wires spaces).
-- Rows animate on drop. A reload caused by changes from elsewhere (another window, sync) does not animate. Neither do moves into or out of a folder showing only its open tabs, nor folder clicks that change several folders.
+- Rows animate on drop, and rows added or removed by any update animate. Moves and reorders that come from elsewhere (another window, sync) reload without animation. So do moves into or out of a folder showing only its open tabs, folder clicks that change several folders, and closing the last open tab of a folder collapsed to its open tabs.
 
 ## Requests filed
 
