@@ -88,8 +88,11 @@ struct UITour {
             Step(name: "space-work", settle: 5) { $0.registry.commands.perform("space.next") },
             Step(name: "space-home", settle: 3) { $0.registry.commands.perform("space.previous") },
             Step(name: "note", settle: 2) { $0.registry.commands.perform("note.new") },
-            Step(name: "library", enter: { $0.registry.commands.perform("library.show") }, leave: Self.closeOtherWindows),
-            Step(name: "archive", enter: { $0.registry.commands.perform("archive.show") }, leave: Self.closeOtherWindows),
+            Step(name: "library", enter: { $0.registry.commands.perform("library.show") }, leave: Self.closeLibrary),
+            Step(name: "archive", enter: { $0.registry.commands.perform("archive.show") }, leave: Self.closeLibrary),
+            Step(name: "library-downloads", enter: { $0.registry.library.show("downloads") }, leave: Self.closeLibrary),
+            Step(name: "library-notes", enter: { $0.registry.library.show("notes") }, leave: Self.closeLibrary),
+            Step(name: "library-spaces", enter: { $0.registry.library.show("spaces") }, leave: Self.closeLibrary),
             Step(name: "downloads", enter: { $0.registry.commands.perform("downloads.show") }, leave: Self.closePanels),
             Step(name: "settings", enter: { $0.registry.commands.perform("app.settings") }, leave: Self.closeOtherWindows),
             Step(name: "import", settle: 3, enter: { $0.registry.commands.perform("import.browser") },
@@ -177,6 +180,10 @@ struct UITour {
     /// Closes panels that float over the main window (command bar, find bar, switchers).
     private static func closePanels(_ shell: Shell) async {
         for window in NSApp.windows where window is NSPanel && window.isVisible { window.orderOut(nil) }
+    }
+
+    private static func closeLibrary(_ shell: Shell) async {
+        shell.registry.library.close()
     }
 
     /// Closes every window except the main one.
