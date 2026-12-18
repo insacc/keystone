@@ -189,6 +189,13 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
     void OnBeforeCommandLineProcessing(const CefString &process_type,
                                        CefRefPtr<CefCommandLine> command_line) override {
         if (!process_type.empty()) return;
+        // Show Chromium's PiP title only together with the controls, which Keystone covers
+        // (see Media's PictureInPictureTitleMask). Without this it also shows when the window
+        // opens and stays up on sites with little media history.
+        static const char kPipTitleFeature[] = "VideoPipForceTrustedForMediaPlaybackForTesting";
+        std::string features = command_line->GetSwitchValue("enable-features").ToString();
+        features = features.empty() ? kPipTitleFeature : features + "," + kPipTitleFeature;
+        command_line->AppendSwitchWithValue("enable-features", features);
         // FedCM's account chooser needs a Chrome browser window. Keystone's browsers are
         // Alloy style, so it dereferences null and crashes the browser process
         // (content/browser/webid). Sites fall back to popup/redirect sign-in.
