@@ -106,6 +106,37 @@ private final class OwnCardsView: NSView, DrawsOwnPageCards {}
     #expect(page.hitTest(NSPoint(x: 400, y: 596)) === page.topBar)
 }
 
+/// A pointer that jumps past the edge strip still counts as leaving through the left side.
+@MainActor
+@Test func leftEdgeExitAcceptsOnlyPointsJustLeftOfThePage() {
+    let bounds = NSRect(x: 0, y: 0, width: 800, height: 600)
+    for x: CGFloat in [-1, -5, -20, -50] {
+        #expect(PageContainerView.isLeftEdgeExit(NSPoint(x: x, y: 300), bounds: bounds), "x = \(x)")
+    }
+    let rejected: [NSPoint] = [
+        NSPoint(x: -51, y: 300),
+        NSPoint(x: 0, y: 300),
+        NSPoint(x: 400, y: 300),
+        NSPoint(x: 801, y: 300),
+        NSPoint(x: -5, y: 601),
+        NSPoint(x: -5, y: -1),
+    ]
+    for point in rejected {
+        #expect(!PageContainerView.isLeftEdgeExit(point, bounds: bounds), "\(point)")
+    }
+}
+
+/// The farthest exit that reveals the panel is still inside the zone that keeps it open,
+/// so the first pointer check does not close a panel that just opened.
+@MainActor
+@Test func leftExitReachStaysInsidePeekKeepOpenZone() {
+    // `revealSidebar()` places the panel 4 pt in from the window's left edge, where the page starts.
+    let windowMinX: CGFloat = 100
+    let panelFrame = NSRect(x: windowMinX + 4, y: 104, width: 240, height: 592)
+    let farthestExit = NSPoint(x: windowMinX - PageContainerView.leftExitReach, y: 400)
+    #expect(PeekContainerView.keepsOpen(pointer: farthestExit, panelFrame: panelFrame))
+}
+
 /// Sidebar and page frame share one themed surface: no line between them.
 @MainActor
 @Test func sidebarAndPageShareOneSurface() {
