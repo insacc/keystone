@@ -168,6 +168,15 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
             Task { await actions.togglePinned(item) }
         })
         menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
+        if item.kind == .split {
+            let paneIDs = entry.panes.map(\.id)
+            let audio = TabAudio(paneIDs.compactMap { outline.tabs.tabStates[$0] })
+            let hasLiveTab = paneIDs.contains { outline.tabs.liveTab(for: $0) != nil }
+            menu.addItem(ClosureMenuItem(title: audio == .muted ? FavoriteMenuText.unmute : FavoriteMenuText.mute,
+                                         enabled: hasLiveTab) {
+                actions.setMuted(paneIDs, muted: audio != .muted)
+            })
+        }
         menu.addItem(moveToSpaceItem(outline, item))
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(title: "Close") { Task { await actions.close(item) } })
@@ -203,6 +212,11 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: "Copy URL", enabled: url != nil) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(url ?? "", forType: .string)
+        })
+        let isMuted = outline.tabs.tabStates[item.id]?.isMuted == true
+        menu.addItem(ClosureMenuItem(title: isMuted ? FavoriteMenuText.unmute : FavoriteMenuText.mute,
+                                     enabled: outline.tabs.liveTab(for: item.id) != nil) {
+            actions.toggleMute(item.id)
         })
         if item.section == .pinned, item.pinnedURL != nil, url != item.pinnedURL {
             menu.addItem(ClosureMenuItem(title: "Reset to Pinned URL") { Task { await actions.resetToPinnedURL(item) } })

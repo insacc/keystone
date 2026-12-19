@@ -24,7 +24,7 @@ final class SplitPaneView: NSView {
         self.id = id
         super.init(frame: .zero)
         wantsLayer = true
-        layer?.cornerRadius = PageCard.cornerRadius
+        layer?.applyCornerRadius(PageCard.cornerRadius)
         layer?.masksToBounds = true
         header.font = .systemFont(ofSize: 11, weight: .medium)
         header.textColor = .secondaryLabelColor
