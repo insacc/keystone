@@ -24,6 +24,14 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     var menuRegistry: SidebarItemMenuRegistry?
     /// Set while the outline is made to match the model, so that is not taken for a click.
     var isApplyingExpansion = false
+    /// Set from the start of a drag from this list until it ends.
+    var isDragSourceActive = false
+    /// Contents that arrived during a drag, applied once it ends.
+    var pendingContents: SpaceContents?
+    /// Folders a drop went into, expanded once the drag ends.
+    var pendingDropExpansions: [SidebarItemID] = []
+    /// A drag is running from or over the list: rows must not change until it ends.
+    var isDragInProgress: Bool { isDragSourceActive || outlineView.isDropTargeted }
     /// The latest save of folders' collapsed state. The next one waits for it.
     var folderSave: Task<Void, Never>?
     private var titleBeforeRename: String?
@@ -71,6 +79,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
             return collapseKeepingOpenTabs(entry)
         }
         outlineView.onPointerChange = { [weak self] point in self?.updateHover(at: point) }
+        outlineView.onDropTargetEnded = { [weak self] in self?.dragDidEnd() }
     }
 
     private let menuBuilder = SidebarMenuBuilder()
@@ -110,6 +119,10 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     /// Applies new contents: a full reload when the structure or the open tabs shown in
     /// collapsed folders changed, otherwise a cell refresh.
     func apply(_ contents: SpaceContents) {
+        guard !isDragInProgress else {
+            pendingContents = contents
+            return
+        }
         if rows.update(contents, openItems: openItems) {
             reloadRows()
         } else {
