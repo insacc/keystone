@@ -1,0 +1,53 @@
+import AppKit
+import EngineKitCEF
+
+extension IntegrationTest {
+    func lifecycle() async {
+        await check("downloads complete to the chosen folder") {
+            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("ek-downloads-\(UUID().uuidString)")
+            events.downloadDirectory = folder
+            var finished: URL?
+            events.onDownload = { if $0.status == .complete { finished = $0.destination } }
+            defer { try? FileManager.default.removeItem(at: folder) }
+            _ = try await tab.executeJavaScript("""
+                const a = document.createElement('a'); a.href = 'data:text/plain,hello%20engine';
+                a.download = 'engine.txt'; document.body.appendChild(a); a.click(); a.remove();
+                """, userGesture: true)
+            try await waitFor("download") { finished != nil }
+            let text = try String(contentsOf: try required(finished), encoding: .utf8)
+            try expect(text == "hello engine", "content \(text)")
+        }
+        await check("cookies can be set, read and deleted") {
+            let url = URL(string: "https://cookies.invalid/")!
+            let cookies = tab.profile.cookies
+            try expect(await cookies.setCookie(EngineCookie(name: "k", value: "v", domain: "cookies.invalid"), for: url),
+                       "set")
+            try expect(await cookies.cookies(for: url).contains { $0.name == "k" && $0.value == "v" }, "read")
+            try expect(await cookies.deleteCookies(for: url, named: "k") == 1, "delete")
+        }
+        await check("playing video is detected and can enter picture-in-picture") {
+            _ = try await tab.executeJavaScript("fixture.startVideo()", userGesture: true)
+            try await waitFor("hasVideoPlaying") { tab.state.hasVideoPlaying }
+            try await tab.requestPictureInPicture()
+            try expect(try await tab.executeJavaScript("!!document.pictureInPictureElement") as? Bool == true, "pip")
+            try await tab.requestPictureInPicture()
+        }
+        await check("unload frees the browser and restore brings the page back") {
+            let view = tab.view
+            tab.unload()
+            try await waitFor("unloaded") { tab.browserID == 0 }
+            try expect(tab.state.isUnloaded, "state")
+            tab.restore()
+            try await waitFor("restored") { tab.browserID != 0 && !tab.state.isLoading && tab.state.title == "EngineKit Fixture" }
+            try expect(tab.view === view, "view identity")
+        }
+        await check("close finishes the tab") {
+            var closed = false
+            events.onClose = { if $0 === tab { closed = true } }
+            let stream = tab.stateUpdates()
+            tab.close()
+            try await waitFor("tabDidClose") { closed }
+            for await _ in stream {}
+        }
+    }
+}
