@@ -40,6 +40,15 @@ enum Ranking {
         return text
     }
 
+    /// True when `query`, typed as an address, is the start of `url`'s typed form
+    /// (case-insensitive; scheme, "www." and a trailing "/" are ignored on both sides).
+    /// This is the only match that may autocomplete the command bar's top row.
+    static func isAddressPrefix(_ query: String, of url: String) -> Bool {
+        let typed = typedForm(of: query.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
+        guard !typed.isEmpty, !typed.contains(where: \.isWhitespace) else { return false }
+        return typedForm(of: url).lowercased().hasPrefix(typed)
+    }
+
     /// `url` without the "/" that stands for a bare host's root: "https://a.com/" is "https://a.com".
     /// Slashes after a path are kept, because "/a" and "/a/" can be different pages.
     static func withoutRootSlash(_ url: String) -> String {
@@ -53,7 +62,8 @@ enum Ranking {
     /// URL matches count fully; title matches one step lower, so a site
     /// whose address starts with the query beats one that only mentions it.
     static func pageMatch(_ query: String, url: String, title: String) -> (quality: MatchQuality, onURL: Bool)? {
-        let onURL = match(query, in: typedForm(of: url))
+        // The query is normalized like the address, so "https://git" or "www.git" still finds github.com.
+        let onURL = match(typedForm(of: query), in: typedForm(of: url))
         let onTitle = match(query, in: title)
         switch (onURL, onTitle) {
         case let (url?, title?):

@@ -18,7 +18,7 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
   - It is a blurred card with rounded corners and a shadow.
   - Esc or a click outside closes it. The empty part of the panel lets clicks through.
 - Results appear as you type, in fixed groups:
-  1. Top row: "Go to" the exact typed URL or domain, else the best address match (autocomplete), else "Search for …".
+  1. Top row: "Go to" a tab/favorite/history address that starts with exactly what was typed (autocomplete; a page at exactly the typed address wins over deeper pages), else "Go to" the typed URL or domain, else "Search for …" with the configured engine. Title-only, mid-address and fuzzy matches never take the top row; they stay in their groups below.
   2. Switch to Tab: tabs in every space. Rows show only the title, with no URL or space name.
   3. Pinned and Favorites (pinned tabs that are not loaded, and favorites).
   4. History, skipping URLs already shown as tabs.

@@ -154,15 +154,19 @@ enum ResultBuilder {
                                 completion: address, pageURL: address, faviconURL: source?.faviconURL)
     }
 
-    /// The typed address exactly, else the best address match (autocomplete), else "Search for".
+    /// The typed URL or domain when its host is complete, else a known address that starts with
+    /// exactly what was typed (autocomplete), else the typed URL, else "Search for" with the configured engine.
     static func topRow(_ query: String, candidates: [CommandBarResult], searchTemplate: String) -> CommandBarResult {
-        var best = candidates.filter { $0.completion != nil && $0.score >= 2000 }.max { $0.score < $1.score }
-        if let completion = best?.completion, Ranking.match(query, in: Ranking.typedForm(of: completion)) == nil {
-            best = nil
-        }
-        if let typedURL = AddressInput.url(for: query, searchTemplate: searchTemplate),
-           typedURL != AddressInput.searchURL(query, template: searchTemplate) {
-            let known = knownPage(for: query, in: candidates)
+        // Only an address that starts with exactly what was typed may autocomplete the top row.
+        let best = candidates
+            .filter { $0.completion.map { Ranking.isAddressPrefix(query, of: $0) } ?? false }
+            .max { $0.score < $1.score }
+        let typedURL = AddressInput.url(for: query, searchTemplate: searchTemplate)
+            .flatMap { $0 == AddressInput.searchURL(query, template: searchTemplate) ? nil : $0 }
+        // A typed address whose host is already known is complete: Enter opens exactly it, never a
+        // deeper page under it. A half-typed host ("https://git", "www.git") still autocompletes.
+        if let typedURL, best == nil || hasKnownHost(typedURL, in: candidates) {
+            let known = knownPage(for: query, typedURL: typedURL, in: candidates)
             let url = known?.completion.flatMap { URL(string: $0) } ?? typedURL
             // Tab still completes to the best known page, as it does for partial input.
             return CommandBarResult(id: "top", kind: .open(url), group: .top, title: "Go to \(query)",
@@ -179,10 +183,27 @@ enum ResultBuilder {
                                 subtitle: "", icon: "magnifyingglass", score: .infinity)
     }
 
-    /// The known page at exactly the typed address, when it was typed without a scheme.
-    /// It supplies the right scheme (http-only sites) and the favicon.
-    private static func knownPage(for query: String, in candidates: [CommandBarResult]) -> CommandBarResult? {
-        let addresses = ["https://", "http://"].map { Ranking.withoutRootSlash($0 + query) }
+    /// True when some known page is on `url`'s host ("www." ignored), so the host was typed in full.
+    private static func hasKnownHost(_ url: URL, in candidates: [CommandBarResult]) -> Bool {
+        guard let host = bareHost(url) else { return false }
+        return candidates.contains { candidate in
+            candidate.completion.flatMap { URL(string: $0) }.flatMap(bareHost) == host
+        }
+    }
+
+    private static func bareHost(_ url: URL) -> String? {
+        guard var host = url.host?.lowercased(), !host.isEmpty else { return nil }
+        if host.hasPrefix("www.") { host.removeFirst(4) }
+        return host
+    }
+
+    /// The known page at exactly the typed address. Without a typed scheme it supplies
+    /// the right one (http-only sites); either way it supplies the favicon.
+    private static func knownPage(for query: String, typedURL: URL,
+                                  in candidates: [CommandBarResult]) -> CommandBarResult? {
+        let hasScheme = ["https://", "http://"].contains { query.lowercased().hasPrefix($0) }
+        let addresses = (hasScheme ? [typedURL.absoluteString] : ["https://", "http://"].map { $0 + query })
+            .map(Ranking.withoutRootSlash)
         return candidates
             .filter { candidate in
                 candidate.completion.map { addresses.contains(Ranking.withoutRootSlash($0)) } ?? false
