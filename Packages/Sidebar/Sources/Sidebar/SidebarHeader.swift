@@ -21,8 +21,14 @@ struct SidebarHeader: View {
     static let buttonRowHeight: CGFloat = 32
     /// Gap before each button: the full 6 pt when there is room, 2 pt in the narrowest sidebar.
     static let buttonGap: ClosedRange<CGFloat> = 2...6
-    /// As tall as a tab row.
-    static let urlBarHeight: CGFloat = SidebarOutline.rowHeight
+    /// Height of the URL bar row, the last row of the header: as tall as a tab row
+    /// (`SidebarOutline.rowHeight`, which is main-actor isolated, so repeated here).
+    nonisolated static let urlBarHeight: CGFloat = 36
+
+    /// The URL bar row's rect, given the header's rect in a top-left-origin space.
+    nonisolated static func urlBarRect(inHeader header: CGRect) -> CGRect {
+        CGRect(x: header.minX, y: header.maxY - urlBarHeight, width: header.width, height: urlBarHeight)
+    }
 
     /// Whether the active tab is loading: Reload becomes Stop.
     private var isLoading: Bool { activeState?.isLoading == true }

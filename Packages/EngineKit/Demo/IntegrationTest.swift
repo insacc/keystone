@@ -70,8 +70,10 @@ struct IntegrationTest {
         }
         await check("FedCM is off (its account chooser crashes CEF)") {
             try expect(try await tab.executeJavaScript("isSecureContext") as? Bool == true, "secure context")
-            try expect(try await tab.executeJavaScript("typeof IdentityCredential") as? String == "undefined",
+            try expect(try await tab.executeJavaScript("'IdentityCredential' in window") as? Bool == false,
                        "IdentityCredential is exposed")
+            try expect(try await tab.executeJavaScript("'IdentityProvider' in window") as? Bool == false,
+                       "IdentityProvider is exposed")
         }
         await check("executeJavaScript throws page exceptions") {
             do {
