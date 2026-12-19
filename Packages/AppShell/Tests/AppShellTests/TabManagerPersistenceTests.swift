@@ -26,10 +26,6 @@ private struct Harness {
     }
 }
 
-private let siteA = URL(string: "https://a.example/")!
-private let siteB = URL(string: "https://b.example/")!
-private let siteC = URL(string: "https://c.example/")!
-
 @MainActor
 @Test func staleTabsArchiveButTheActiveOneStays() async throws {
     let clock = Clock()
