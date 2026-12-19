@@ -1,3 +1,4 @@
+import CoreGraphics
 import Observation
 
 /// State of the temporary address field in the sidebar (the command bar replaces it in Phase 6).
@@ -9,6 +10,10 @@ public final class AddressBarModel {
     public var opensNewTab = false
     /// Incremented to ask the field to take focus.
     public private(set) var focusRequest = 0
+    /// The sidebar URL bar's frame in the main window's content view (top-left origin),
+    /// or nil while it is not docked in that window. Set by the sidebar; the command bar
+    /// drops down from it when the bar is clicked.
+    @ObservationIgnored public var locationAnchor: (@MainActor () -> CGRect?)?
 
     public init() {}
 
