@@ -10,6 +10,7 @@ extension Essentials {
         static let select = 3
         static let cycle = 4
         static let pin = 5
+        static let mute = 5
     }
 
     func registerCommands() {
@@ -45,6 +46,7 @@ extension Essentials {
                     shortcut: KeyboardShortcut("d"), menu: .tabs, menuGroup: Group.pin,
                     isEnabled: { [tabs] in tabs.activeItemID != nil },
                     action: { [switcher] in Task { await switcher.togglePin() } }),
+            muteCommand,
             Command(id: "tab.nextRecent", title: "Next Recent Tab", keywords: ["switch tab"],
                     shortcut: KeyboardShortcut("\t", modifiers: [.control]), menu: .tabs, menuGroup: Group.cycle) { [switcher] in
                 Task { await switcher.cycle(forward: true) }
@@ -57,6 +59,18 @@ extension Essentials {
         ]
         commands.forEach(registry.commands.register)
         registerTabSelection()
+    }
+
+    /// ⌃⌘M: mutes or unmutes the active tab.
+    private var muteCommand: Command {
+        Command(id: "tab.toggleMute", title: "Mute / Unmute Tab",
+                keywords: ["mute", "unmute", "sound", "audio", "silence"],
+                shortcut: KeyboardShortcut("m", modifiers: [.command, .control]), menu: .tabs,
+                menuGroup: Group.mute, isEnabled: { [tabs] in tabs.activeTab != nil },
+                action: { [tabs] in
+                    guard let tab = tabs.activeTab else { return }
+                    tab.setMuted(!tab.state.isMuted)
+                })
     }
 
     /// ⌘1…⌘8 and ⌘9.

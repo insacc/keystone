@@ -86,7 +86,7 @@ final class DevToolbarModel {
         guard let overlays else { return }
         if wanted {
             overlays.show(Self.overlayID, at: .page(CGRect(origin: CGPoint(x: 10, y: 10), size: Self.size)),
-                          options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: 8)) { [self] in
+                          options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: CornerRadius.row)) { [self] in
                 DevToolbarView(model: self)
             }
         } else {

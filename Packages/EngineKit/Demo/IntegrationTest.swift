@@ -1,6 +1,5 @@
 import AppKit
 import EngineKitCEF
-import os
 
 /// End-to-end checks of the CEF engine against Resources/fixture.html. Needs no
 /// network: blocked requests, popups and downloads all use local or invalid URLs.
@@ -10,17 +9,19 @@ struct IntegrationTest {
     var tab: CEFTab { app.tab }
     var events: DemoTabDelegate { app.events }
 
-    private final class Results {
+    final class Results {
         var failures: [String] = []
         var passes = 0
     }
-    private let results = Results()
+    let results = Results()
 
     func run() async -> Bool {
         log("integration: start")
         await sameDocumentHistory()
         await scripting()
         await pageActions()
+        await backHistory()
+        await aacPlayback()
         await navigation()
         await popupsAndDialogs()
         await lifecycle()
@@ -66,6 +67,11 @@ struct IntegrationTest {
             try expect(try await tab.executeJavaScript("Promise.resolve('ok')") as? String == "ok", "promise")
             try expect(try await tab.executeJavaScript("document.title") as? String == "EngineKit Fixture", "title")
             try expect(try await tab.executeJavaScript("undefined") == nil, "undefined is nil")
+        }
+        await check("FedCM is off (its account chooser crashes CEF)") {
+            try expect(try await tab.executeJavaScript("isSecureContext") as? Bool == true, "secure context")
+            try expect(try await tab.executeJavaScript("typeof IdentityCredential") as? String == "undefined",
+                       "IdentityCredential is exposed")
         }
         await check("executeJavaScript throws page exceptions") {
             do {
@@ -131,6 +137,23 @@ struct IntegrationTest {
                 """) as? String
             try expect(outcome == "error", "outcome \(outcome ?? "nil")")
             try expect(hits.value > 0, "filter not consulted")
+        }
+    }
+
+    private func backHistory() async {
+        await check("back history lists pages nearest first and jumps to one") {
+            let start = try required(tab.state.url)
+            let base = start.absoluteString.components(separatedBy: "?")[0]
+            for step in ["history=1", "history=2"] {
+                tab.load(URL(string: "\(base)?\(step)")!)
+                try await waitFor(step) { tab.state.url?.query() == step && !tab.state.isLoading }
+            }
+            let entries = await tab.backHistory()
+            try expect(entries.count >= 2 && entries[0].url.query() == "history=1" && entries[1].url == start,
+                       "entries \(entries.map(\.url))")
+            try expect(entries[0].title == "EngineKit Fixture", "title \(entries[0].title)")
+            tab.goBack(to: entries[1])
+            try await waitFor("jump back") { tab.state.url == start && !tab.state.isLoading && tab.state.canGoForward }
         }
     }
 
@@ -207,54 +230,55 @@ struct IntegrationTest {
         }
     }
 
-    private var engine: CEFEngine { app.engine }
+    var engine: CEFEngine { app.engine }
+}
 
-    // MARK: Helpers
+// MARK: - Media
 
-    func check(_ name: String, _ body: () async throws -> Void) async {
-        do {
-            try await body()
-            results.passes += 1
-            log("integration: PASS \(name)")
-        } catch {
-            results.failures.append("\(name): \(error)")
-            log("integration: FAIL \(name): \(error)")
+extension IntegrationTest {
+    /// What YouTube live streams do: AAC in fragmented MP4, appended in pieces.
+    private func aacPlayback() async {
+        await check("AAC plays through Media Source Extensions") {
+            let file = try required(Bundle.main.url(forResource: "aac-tone", withExtension: "mp4"))
+            let audio = try Data(contentsOf: file).base64EncodedString()
+            let result = try await tab.executeJavaScript("""
+                (async () => {
+                  const type = 'audio/mp4; codecs="mp4a.40.2"';
+                  if (!MediaSource.isTypeSupported(type)) return 'AAC is not supported';
+                  if (MediaSource.isTypeSupported('audio/mp4; codecs="mp4a.99"')) return 'claims any codec';
+                  const bytes = Uint8Array.from(atob('\(audio)'), c => c.charCodeAt(0));
+                  const source = new MediaSource(), player = new Audio(URL.createObjectURL(source));
+                  const event = (target, name) => new Promise((done, failed) => {
+                    target.addEventListener(name, done, { once: true });
+                    player.addEventListener('error', () => failed(new Error(player.error.message)), { once: true });
+                  });
+                  await event(source, 'sourceopen');
+                  const buffer = source.addSourceBuffer(type);
+                  for (let at = 0; at < bytes.length; at += 5000) {
+                    const appended = event(buffer, 'updateend');
+                    buffer.appendBuffer(bytes.subarray(at, at + 5000));
+                    await appended;
+                  }
+                  source.endOfStream();
+                  if (Math.abs(player.duration - 3) > 0.1) return 'duration ' + player.duration;
+                  const context = new AudioContext(), analyser = context.createAnalyser();
+                  context.createMediaElementSource(player).connect(analyser);
+                  player.currentTime = 1;
+                  await player.play();
+                  const samples = new Float32Array(analyser.fftSize);
+                  let peak = 0;
+                  for (let i = 0; i < 100 && (player.currentTime < 1.3 || peak < 0.2); i++) {
+                    await new Promise(done => setTimeout(done, 50));
+                    analyser.getFloatTimeDomainData(samples);
+                    peak = Math.max(peak, ...samples);
+                  }
+                  player.pause();
+                  await context.close();
+                  return player.currentTime >= 1.3 && peak > 0.2 && peak < 0.4 ? 'played'
+                    : `at ${player.currentTime}, peak ${peak}`;
+                })()
+                """, userGesture: true) as? String
+            try expect(result == "played", result ?? "nil")
         }
     }
-
-    func waitFor(_ what: String, timeout: Duration = .seconds(10),
-                 _ condition: () async -> Bool) async throws {
-        let deadline = ContinuousClock.now + timeout
-        while ContinuousClock.now < deadline {
-            if await condition() { return }
-            try await Task.sleep(for: .milliseconds(50))
-        }
-        throw Failure("timed out waiting for \(what)")
-    }
-
-    func expect(_ condition: Bool, _ message: String) throws {
-        if !condition { throw Failure(message) }
-    }
-
-    func required<T>(_ value: T?) throws -> T {
-        guard let value else { throw Failure("missing value") }
-        return value
-    }
-}
-
-struct Failure: Error, CustomStringConvertible {
-    let description: String
-    init(_ description: String) { self.description = description }
-}
-
-@MainActor
-final class Flag {
-    private(set) var value = false
-    func set() { value = true }
-}
-
-final class Counter: Sendable {
-    private let count = OSAllocatedUnfairLock(initialState: 0)
-    func increment() { count.withLock { $0 += 1 } }
-    var value: Int { count.withLock { $0 } }
 }

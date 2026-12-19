@@ -74,6 +74,8 @@ NS_SWIFT_UI_ACTOR
 - (void)setCookie:(KSCookie *)cookie forURL:(NSString *)url completion:(void (^)(BOOL success))completion;
 - (void)deleteCookiesForURL:(nullable NSString *)url name:(nullable NSString *)name
                  completion:(void (^)(NSInteger deleted))completion;
+/// Writes pending cookie changes to disk now; Chromium alone waits about 30 seconds.
+- (void)flushCookies;
 - (void)clearHTTPCache:(void (^)(void))completion;
 - (void)clearAuthCredentials:(void (^)(void))completion;
 @end
