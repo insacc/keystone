@@ -15,6 +15,11 @@ final class PictureInPictureTitle {
     /// Room left for Chromium's buttons when none is found to the label's right.
     private static let buttonsFallbackWidth: CGFloat = 84
     private static let buttonGap: CGFloat = 8
+    /// Distance from the window's left edge where the panel starts, so it covers Chromium's favicon
+    /// even when the favicon is not exposed to accessibility.
+    private static let leadingInset: CGFloat = 6
+    /// Tall enough to cover Chromium's 16 pt favicon plus the label's row.
+    private static let minimumHeight: CGFloat = 24
 
     let tabs: TabManager
     let center: MediaCenter
@@ -193,8 +198,16 @@ final class PictureInPictureTitle {
             .map(\.minX)
             .min()
         let rightEdge = buttonX.map { $0 - Self.buttonGap } ?? windowFrame.maxX - Self.buttonsFallbackWidth
+        // Start at the window's leading edge so Chromium's favicon is covered even if it is not in
+        // the accessibility tree.
+        frame.origin.x = min(frame.minX, windowFrame.minX + Self.leadingInset)
         frame.size.width = rightEdge - frame.minX
-        frame = frame.insetBy(dx: -4, dy: -3)
+        frame = frame.insetBy(dx: 0, dy: -3)
+        if frame.height < Self.minimumHeight {
+            frame = frame.insetBy(dx: 0, dy: -(Self.minimumHeight - frame.height) / 2)
+        }
+        // Stay inside the window's top edge.
+        if frame.maxY > windowFrame.maxY { frame.origin.y = windowFrame.maxY - frame.height }
         guard frame.width >= Self.minimumWidth else { return nil }
         return frame
     }
