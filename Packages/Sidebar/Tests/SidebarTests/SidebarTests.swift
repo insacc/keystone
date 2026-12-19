@@ -211,7 +211,7 @@ private struct Layout {
     let ids = [SidebarItemID("l"), SidebarItemID("r")]
     let panes = ids.map { SplitRowTiles.Pane(id: $0, title: $0.rawValue, image: nil, isActive: $0 == ids[1]) }
     let cell = ItemCellView(frame: NSRect(x: 0, y: 0, width: 240, height: 32))
-    cell.configureSplit(item: split, panes: panes)
+    cell.configureSplit(item: split, panes: panes, audio: .silent)
     cell.layoutSubtreeIfNeeded()
     #expect(!cell.tiles.isHidden && cell.title.isHidden && cell.icon.isHidden)
     #expect(cell.tiles.tiles.map(\.isActive) == [false, true])
@@ -223,14 +223,57 @@ private struct Layout {
     #expect(abs(cell.tiles.tiles[0].frame.width - cell.tiles.tiles[1].frame.width) <= 1)
 
     split.titleOverride = "Work"
-    cell.configureSplit(item: split, panes: panes)
+    cell.configureSplit(item: split, panes: panes, audio: .silent)
     #expect(cell.tiles.isHidden && !cell.title.isHidden && !cell.icon.isHidden)
     #expect(cell.title.stringValue == "Work")
 
     split.titleOverride = nil
-    cell.configureSplit(item: split, panes: panes)
+    cell.configureSplit(item: split, panes: panes, audio: .silent)
     cell.configure(item: tab, state: nil, image: nil)
     #expect(cell.tiles.isHidden && !cell.title.isHidden && !cell.icon.isHidden)
+}
+
+/// A split's speaker reflects its panes together: playing wins, then muted.
+@Test func tabAudioCombinesStates() {
+    let playing = TabState(isAudible: true)
+    let muted = TabState(isAudible: true, isMuted: true)
+    let silent = TabState()
+    #expect(TabAudio(nil as TabState?) == .silent)
+    #expect(TabAudio(silent) == .silent)
+    #expect(TabAudio(playing) == .playing)
+    #expect(TabAudio(muted) == .muted)
+    #expect(TabAudio([muted, playing]) == .playing)
+    #expect(TabAudio([muted, silent]) == .muted)
+    #expect(TabAudio([TabState]()) == .silent)
+    #expect(TabAudio.muted.actionLabel == "Unmute tab" && TabAudio.playing.actionLabel == "Mute tab")
+    #expect(TabAudio.muted.symbol == "speaker.slash.fill" && TabAudio.playing.symbol == "speaker.wave.2.fill")
+}
+
+/// The row speaker shows for playing or muted tabs and splits, never for folders; its label says what a click does.
+@MainActor
+@Test func speakerFollowsTabAudio() {
+    let space = SpaceID()
+    let tab = SidebarItem(spaceID: space, kind: .tab, section: .today, currentURL: "https://t.test", title: "Tab",
+                          sortKey: "a", createdAt: .now)
+    let folder = SidebarItem(spaceID: space, kind: .folder, section: .pinned, title: "F", sortKey: "b", createdAt: .now)
+    let split = SidebarItem(spaceID: space, kind: .split, section: .today, sortKey: "c", createdAt: .now)
+    let cell = ItemCellView(frame: NSRect(x: 0, y: 0, width: 240, height: 32))
+
+    cell.configure(item: tab, state: TabState(), image: nil)
+    #expect(cell.speaker.isHidden)
+    cell.configure(item: tab, state: TabState(isAudible: true), image: nil)
+    #expect(!cell.speaker.isHidden && cell.speaker.accessibilityLabel() == "Mute tab")
+    cell.configure(item: tab, state: TabState(isMuted: true), image: nil)
+    #expect(!cell.speaker.isHidden && cell.speaker.symbol == "speaker.slash.fill")
+    #expect(cell.speaker.accessibilityLabel() == "Unmute tab" && cell.speaker.toolTip == "Unmute tab")
+    cell.configure(item: folder, state: TabState(isAudible: true), image: nil)
+    #expect(cell.speaker.isHidden)
+
+    let pane = SplitRowTiles.Pane(id: SidebarItemID("p"), title: "p", image: nil, isActive: false)
+    cell.configureSplit(item: split, panes: [pane], audio: .playing)
+    #expect(!cell.speaker.isHidden && cell.speaker.accessibilityLabel() == "Mute tab")
+    cell.configureSplit(item: split, panes: [pane], audio: .silent)
+    #expect(cell.speaker.isHidden)
 }
 
 @MainActor

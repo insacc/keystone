@@ -30,8 +30,8 @@ struct CommandBarView: View {
         // not a grey blur of the page behind it.
         .background(Color(nsColor: .textBackgroundColor).opacity(0.82))
         .background(VisualEffectBackground())
-        .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(.separator, lineWidth: 0.5))
+        .clipShape(RoundedRectangle.continuous(CornerRadius.panel))
+        .overlay(RoundedRectangle.continuous(CornerRadius.panel).strokeBorder(.separator, lineWidth: 0.5))
         // The blur must fade out inside the panel's 24 pt margin, or the panel edge cuts it
         // into a visible rectangle.
         .shadow(color: .black.opacity(0.22), radius: 9, y: 5)
@@ -51,6 +51,7 @@ struct CommandBarView: View {
                 .onKeyPress(.downArrow) { model.moveSelection(1); return .handled }
                 .onKeyPress(.upArrow) { model.moveSelection(-1); return .handled }
                 .onKeyPress(.tab) { model.autocomplete(); return .handled }
+                .onKeyPress(keys: [.rightArrow], phases: .down) { press in acceptSuggestion(press) }
                 .onKeyPress(.escape) { model.close(); return .handled }
                 .onKeyPress(keys: [.return], phases: .down) { press in
                     let background = press.modifiers.contains(.command)
@@ -61,6 +62,18 @@ struct CommandBarView: View {
         .padding(.horizontal, 16)
         .frame(height: 52)
         .onChange(of: model.focusRequest, initial: true) { fieldFocused = true }
+    }
+
+    /// → at the end of the text takes the highlighted URL; anywhere else it moves the caret.
+    private func acceptSuggestion(_ press: KeyPress) -> KeyPress.Result {
+        guard press.modifiers.isDisjoint(with: [.shift, .control, .option, .command]),
+              let editor = NSApp.keyWindow?.firstResponder as? NSTextView, !editor.hasMarkedText(),
+              model.acceptWithRightArrow(selectedRange: editor.selectedRange(),
+                                         textLength: editor.string.utf16.count) else { return .ignored }
+        DispatchQueue.main.async {
+            editor.setSelectedRange(NSRange(location: editor.string.utf16.count, length: 0))
+        }
+        return .handled
     }
 
     private var resultList: some View {
@@ -120,7 +133,7 @@ private struct ResultRow: View {
         .padding(.vertical, 8)
         // The selection follows the pointer, so it is the row's hover: the active
         // space's accent, with the shared row radius and timing.
-        .background(RoundedRectangle(cornerRadius: Interaction.rowCornerRadius)
+        .background(RoundedRectangle.continuous(CornerRadius.row)
             .fill(isSelected ? Color(nsColor: Palette.accent).opacity(0.22) : .clear))
         .animation(Interaction.animation, value: isSelected)
         .padding(.horizontal, 6)
@@ -136,7 +149,7 @@ private struct ResultRow: View {
                 .interpolation(.high)
                 .scaledToFit()
                 .frame(width: 16, height: 16)
-                .clipShape(RoundedRectangle(cornerRadius: 3))
+                .clipShape(RoundedRectangle.continuous(CornerRadius.image))
         } else {
             Image(systemName: result.icon)
                 .foregroundStyle(isSelected ? .primary : .secondary)

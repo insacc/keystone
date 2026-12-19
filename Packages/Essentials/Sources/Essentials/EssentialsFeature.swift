@@ -1,6 +1,7 @@
 import AppKit
 import AppShell
 import BrowserCore
+import DesignSystem
 import EngineKit
 import SwiftUI
 
@@ -75,6 +76,10 @@ final class Essentials {
         registry.sidebarSections.register(SidebarSection(id: "essentials.downloads", placement: .bottomBar, order: 50) {
             DownloadsButton(model: downloads)
         })
+        registry.library.register(LibrarySection(id: "downloads", title: DownloadsLibraryText.title,
+                                                 icon: "arrow.down.circle", order: 10) {
+            DownloadsLibraryView(model: downloads)
+        })
         registry.settingsPanes.register(SettingsPane(id: "downloads", title: "Downloads", icon: "arrow.down.circle",
                                                      order: 20) { [downloads, tabs] in
             DownloadsSettingsView(model: downloads) { url in
@@ -126,7 +131,7 @@ final class Essentials {
         guard tabs.activeTab != nil else { return }
         let find = find
         registry.overlays.show(FindModel.overlayID, at: .pageTopTrailing(size: FindBarView.size, inset: 10),
-                               options: .init(takesFocus: true, dismissOnOutsideClick: false, cornerRadius: 10),
+                               options: .init(takesFocus: true, dismissOnOutsideClick: false, cornerRadius: CornerRadius.card),
                                onDismiss: { [weak self] in self?.tabs.activeTab?.stopFind(clearSelection: false) },
                                content: { FindBarView(model: find) })
         find.opened()
