@@ -24,6 +24,14 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     var menuRegistry: SidebarItemMenuRegistry?
     /// Set while the outline is made to match the model, so that is not taken for a click.
     var isApplyingExpansion = false
+    /// Set from the start of a drag from this list until it ends.
+    var isDragSourceActive = false
+    /// Contents that arrived during a drag, applied once it ends.
+    var pendingContents: SpaceContents?
+    /// Folders a drop went into, expanded once the drag ends.
+    var pendingDropExpansions: [SidebarItemID] = []
+    /// A drag is running from or over the list: rows must not change until it ends.
+    var isDragInProgress: Bool { isDragSourceActive || outlineView.isDropTargeted }
     /// The latest save of folders' collapsed state. The next one waits for it.
     var folderSave: Task<Void, Never>?
     private var titleBeforeRename: String?
@@ -75,39 +83,13 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
             return collapseKeepingOpenTabs(entry)
         }
         outlineView.onPointerChange = { [weak self] point in self?.updateHover(at: point) }
+        outlineView.onDropTargetEnded = { [weak self] in self?.dragDidEnd() }
     }
 
     private let menuBuilder = SidebarMenuBuilder()
 
-    // MARK: Hover
-
     /// The only row showing hover. Held by view, not index: rows move and reload.
-    private weak var hoveredRowView: SidebarRowView?
-
-    /// Recomputes hover as the list scrolls under a pointer that may not move.
-    func followScrolling(of scrollView: NSScrollView) {
-        scrollView.contentView.postsBoundsChangedNotifications = true
-        NotificationCenter.default.addObserver(self, selector: #selector(listDidScroll(_:)),
-                                               name: NSView.boundsDidChangeNotification,
-                                               object: scrollView.contentView)
-    }
-
-    @objc private func listDidScroll(_ notification: Notification) { outlineView.reportPointer() }
-
-    /// A fast scroll reports its new position before the rows there have views.
-    func outlineView(_ outlineView: NSOutlineView, didAdd rowView: NSTableRowView, forRow row: Int) {
-        self.outlineView.reportPointer()
-    }
-
-    private func updateHover(at point: NSPoint?) {
-        let row = point.map { outlineView.row(at: $0) } ?? -1
-        let rowView = row >= 0
-            ? outlineView.rowView(atRow: row, makeIfNecessary: false) as? SidebarRowView : nil
-        guard rowView !== hoveredRowView else { return }
-        hoveredRowView?.setHovered(false)
-        hoveredRowView = rowView
-        rowView?.setHovered(true)
-    }
+    weak var hoveredRowView: SidebarRowView?
 
     // MARK: Updating from TabManager
 
@@ -115,6 +97,10 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     /// animate safely (a move, a reorder, an expansion change, a space switch, many rows)
     /// reloads; a change to content only refreshes the cells.
     func apply(_ contents: SpaceContents) {
+        guard !isDragInProgress else {
+            pendingContents = contents
+            return
+        }
         // The space comes from the contents, not `tabs.activeSpaceID`: a switch sets the
         // ID first and re-runs this with the old space's contents. Empty contents count
         // as their own space, so emptying a space or filling an empty one reloads.
@@ -153,22 +139,6 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
                 configure(cell, entry)
             }
         }
-    }
-
-    // MARK: Data source
-
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        guard let entry = item as? SidebarEntry else { return rows.roots.count }
-        return entry.shownChildren.count
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        guard let entry = item as? SidebarEntry else { return rows.roots[index] }
-        return entry.shownChildren[index]
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        (item as? SidebarEntry)?.isFolder ?? false
     }
 
     // MARK: Views

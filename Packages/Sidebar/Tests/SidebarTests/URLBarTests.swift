@@ -55,7 +55,8 @@ private func urlField(in view: NSView) -> URLField? {
     #expect(field.stringValue == "c.example")
 }
 
-/// An address that doesn't fit ends with an ellipsis; only the URL being edited scrolls.
+/// An address that doesn't fit ends with an ellipsis instead of being clipped; only the URL
+/// being edited scrolls, and truncation returns however editing ends.
 @MainActor
 @Test(arguments: [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:)), nil])
 func urlFieldTruncatesUnlessEditing(endingWith command: Selector?) throws {
