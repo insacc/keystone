@@ -24,9 +24,21 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     var menuRegistry: SidebarItemMenuRegistry?
     /// Set while the outline is made to match the model, so that is not taken for a click.
     var isApplyingExpansion = false
+    /// Set from the start of a drag from this list until it ends.
+    var isDragSourceActive = false
+    /// Contents that arrived during a drag, applied once it ends.
+    var pendingContents: SpaceContents?
+    /// Folders a drop went into, expanded once the drag ends.
+    var pendingDropExpansions: [SidebarItemID] = []
+    /// A drag is running from or over the list: rows must not change until it ends.
+    var isDragInProgress: Bool { isDragSourceActive || outlineView.isDropTargeted }
     /// The latest save of folders' collapsed state. The next one waits for it.
     var folderSave: Task<Void, Never>?
     private var titleBeforeRename: String?
+    /// The space of the contents last applied (nil: empty). A change reloads instead of
+    /// animating rows.
+    private var lastSpaceID: SpaceID?
+    private var hasLoadedRows = false
     /// Height of a row's highlight. With `rowSpacing`, rows are 40 pt apart; Arc's measure 41.
     static let rowHeight: CGFloat = 36
     /// Gap between two rows' highlights. The split between height and gap is estimated from Arc.
@@ -71,6 +83,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
             return collapseKeepingOpenTabs(entry)
         }
         outlineView.onPointerChange = { [weak self] point in self?.updateHover(at: point) }
+        outlineView.onDropTargetEnded = { [weak self] in self?.dragDidEnd() }
     }
 
     private let menuBuilder = SidebarMenuBuilder()
@@ -107,14 +120,37 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
 
     // MARK: Updating from TabManager
 
-    /// Applies new contents: a full reload when the structure or the open tabs shown in
-    /// collapsed folders changed, otherwise a cell refresh.
+    /// Applies new contents. Rows that appear or disappear animate; a change that cannot
+    /// animate safely (a move, a reorder, an expansion change, a space switch, many rows)
+    /// reloads; a change to content only refreshes the cells.
     func apply(_ contents: SpaceContents) {
-        if rows.update(contents, openItems: openItems) {
-            reloadRows()
-        } else {
-            refreshVisibleRows()
+        guard !isDragInProgress else {
+            pendingContents = contents
+            return
         }
+        // The space comes from the contents, not `tabs.activeSpaceID`: a switch sets the
+        // ID first and re-runs this with the old space's contents. Empty contents count
+        // as their own space, so emptying a space or filling an empty one reloads.
+        let contentsSpace = contents.flattened.first?.spaceID
+        let spaceChanged = contentsSpace != lastSpaceID
+        lastSpaceID = contentsSpace
+        // Snapshots first: `update` changes the same entry objects.
+        let before = rows.displayedRows()
+        let childrenBefore = rows.folderChildren()
+        guard rows.update(contents, openItems: openItems) else {
+            refreshVisibleRows()
+            return
+        }
+        // Until the first reload the outline has no rows to animate from. Theming already
+        // cross-fades a space switch and follows the swipe.
+        guard hasLoadedRows, !spaceChanged,
+              var changes = SidebarRows.rowChanges(from: before, to: rows.displayedRows()) else {
+            hasLoadedRows = true
+            reloadRows()
+            return
+        }
+        changes.hiddenChangedFolders = rows.hiddenChangedFolders(since: childrenBefore)
+        animateRowChanges(changes)
     }
 
     /// Re-renders visible rows (titles, favicons, active highlight) without reloading.
@@ -130,22 +166,6 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
                 configure(cell, entry)
             }
         }
-    }
-
-    // MARK: Data source
-
-    func outlineView(_ outlineView: NSOutlineView, numberOfChildrenOfItem item: Any?) -> Int {
-        guard let entry = item as? SidebarEntry else { return rows.roots.count }
-        return entry.shownChildren.count
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, child index: Int, ofItem item: Any?) -> Any {
-        guard let entry = item as? SidebarEntry else { return rows.roots[index] }
-        return entry.shownChildren[index]
-    }
-
-    func outlineView(_ outlineView: NSOutlineView, isItemExpandable item: Any) -> Bool {
-        (item as? SidebarEntry)?.isFolder ?? false
     }
 
     // MARK: Views
@@ -204,17 +224,20 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         guard let item = entry.item else { return }
         let state = tabs.tabStates[item.id]
         if item.kind == .split {
+            let paneIDs = entry.panes.map(\.id)
+            let audio = TabAudio(paneIDs.compactMap { tabs.tabStates[$0] })
             cell.configureSplit(item: item, panes: entry.panes.map { pane in
                 let liveTitle = tabs.tabStates[pane.id]?.title ?? ""
                 return SplitRowTiles.Pane(id: pane.id, title: liveTitle.isEmpty ? pane.displayTitle : liveTitle,
                                           image: favicon(pane), isActive: pane.id == tabs.activeItemID)
-            })
+            }, audio: audio)
+            cell.onSpeaker = { [weak self] in self?.actions.setMuted(paneIDs, muted: audio != .muted) }
         } else {
             cell.configure(item: item, state: state, image: favicon(item))
+            cell.onSpeaker = { [weak self] in self?.actions.toggleMute(item.id) }
         }
         cell.title.delegate = self
         cell.onClose = { [weak self] in Task { await self?.actions.close(item) } }
-        cell.onSpeaker = { [weak self] in self?.actions.toggleMute(item.id) }
         cell.onBackToPinned = { [weak self] in Task { await self?.actions.resetToPinnedURL(item) } }
     }
 

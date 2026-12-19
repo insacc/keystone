@@ -631,6 +631,9 @@ class KSClient : public CefClient,
     CefRefPtr<CefBrowser> _browser;
     std::map<uint32_t, CefRefPtr<CefDownloadItemCallback>> _downloadCallbacks;
     NSMutableDictionary<NSNumber *, void (^)(BOOL, NSData *)> *_devToolsCompletions;
+    // Replies that arrived while their command was still being sent, as @[success, data].
+    NSMutableDictionary<NSNumber *, NSArray *> *_earlyDevToolsReplies;
+    NSInteger _devToolsSendDepth;  // > 0 while inside ExecuteDevToolsMethod
     BOOL _startHidden;
     BOOL _closedForGood;
     BOOL _creating;          // CreateBrowser called, OnAfterCreated not yet
@@ -667,6 +670,7 @@ class KSClient : public CefClient,
     _delegate = delegate;
     _client = new KSClient(self);
     _devToolsCompletions = [NSMutableDictionary dictionary];
+    _earlyDevToolsReplies = [NSMutableDictionary dictionary];
     self.autoresizesSubviews = YES;
     self.wantsLayer = YES;
 }
@@ -940,9 +944,19 @@ class KSClient : public CefClient,
         }
         params = parsed->GetDictionary();
     }
+    // Chromium answers some commands (Page.getNavigationHistory) inside this call,
+    // before there is an ID to store the completion under.
+    _devToolsSendDepth += 1;
     int messageID = _browser->GetHost()->ExecuteDevToolsMethod(0, ks::Std(method), params);
+    _devToolsSendDepth -= 1;
+    NSArray *reply = _earlyDevToolsReplies[@(messageID)];
+    [_earlyDevToolsReplies removeObjectForKey:@(messageID)];
     if (messageID == 0) {
         completion(NO, [@"{\"message\":\"DevTools call failed\"}" dataUsingEncoding:NSUTF8StringEncoding]);
+        return;
+    }
+    if (reply) {
+        completion([reply[0] boolValue], reply[1]);
         return;
     }
     _devToolsCompletions[@(messageID)] = [completion copy];
@@ -950,7 +964,10 @@ class KSClient : public CefClient,
 
 - (void)ks_devToolsResult:(int)messageID success:(BOOL)success data:(NSData *)data {
     void (^completion)(BOOL, NSData *) = _devToolsCompletions[@(messageID)];
-    if (!completion) return;
+    if (!completion) {
+        if (_devToolsSendDepth > 0) _earlyDevToolsReplies[@(messageID)] = @[@(success), data];
+        return;
+    }
     [_devToolsCompletions removeObjectForKey:@(messageID)];
     completion(success, data);
 }
