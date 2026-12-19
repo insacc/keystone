@@ -186,6 +186,61 @@ private var pool: CandidatePool {
     #expect(words?.title == "Search for \u{201C}best pizza\u{201D}")
 }
 
+@Test func addressPrefixIgnoresSchemeWwwSlashAndCase() {
+    for query in ["git", "https://git", "www.git", "GIT", "github.com/"] {
+        #expect(Ranking.isAddressPrefix(query, of: "https://github.com/"), "\(query)")
+    }
+    #expect(!Ranking.isAddressPrefix("hub", of: "https://github.com/"))
+    #expect(!Ranking.isAddressPrefix("news y", of: "https://news.ycombinator.com/"))
+    #expect(!Ranking.isAddressPrefix("  ", of: "https://github.com/"))
+}
+
+/// Only an address that starts with what was typed autocompletes the top row;
+/// title, mid-address and fuzzy matches search instead and stay in their groups.
+@Test func topRowSearchesUnlessTheAddressStartsWithTheQuery() {
+    for query in ["hacker", "ycombinator", "combinator"] {
+        let results = ResultBuilder.results(for: query, pool: pool, now: now)
+        #expect(results.first?.kind == .search(query), "\(query)")
+        #expect(results.first?.title == "Search for \u{201C}\(query)\u{201D}")
+        #expect(results.contains { $0.group == .history && $0.pageURL == "https://news.ycombinator.com/" }, "\(query)")
+    }
+    for query in ["https://git", "www.git", "GIT", "github.com/"] {
+        let top = ResultBuilder.results(for: query, pool: pool, now: now).first
+        #expect(top?.kind == .open(URL(string: "https://github.com/")!), "\(query)")
+    }
+    let news = ResultBuilder.results(for: "news", pool: pool, now: now).first
+    #expect(news?.title == "news.ycombinator.com")
+
+    var pizza = CandidatePool()
+    pizza.history = [entry("https://food.example/menu", "Best pizza in town", daysAgo: 0.1, visits: 30)]
+    #expect(ResultBuilder.results(for: "pizza", pool: pizza, now: now).first?.kind == .search("pizza"))
+}
+
+/// A typed address on a known host opens exactly what was typed, never a deeper page under it.
+@Test func aCompleteTypedAddressIsNotTakenOverByADeeperPage() {
+    var deep = CandidatePool()
+    deep.history = [
+        entry("https://github.com/apple/swift", "Swift", daysAgo: 0.1, visits: 50),
+        entry("https://github.com/", "GitHub", daysAgo: 30),
+        entry("https://example.com/a?x=1&y=2", "A", daysAgo: 0.1, visits: 50),
+    ]
+    let expected = [
+        "github.com": "https://github.com/",
+        "https://github.com": "https://github.com/",
+        "https://github.com/apple": "https://github.com/apple",
+        "https://example.com/a?x=1": "https://example.com/a?x=1",
+    ]
+    for (query, address) in expected {
+        let top = ResultBuilder.results(for: query, pool: deep, now: now).first
+        #expect(top?.kind == .open(URL(string: address)!), "\(query)")
+    }
+    deep.history.removeAll { $0.url == "https://github.com/" }
+    let onlyDeep = ResultBuilder.results(for: "github.com", pool: deep, now: now).first
+    #expect(onlyDeep?.kind == .open(URL(string: "https://github.com")!))
+    #expect(ResultBuilder.results(for: "https://git", pool: deep, now: now).first?.kind
+        == .open(URL(string: "https://github.com/apple/swift")!), "a half-typed host still autocompletes")
+}
+
 @Test func historyAlreadyShownAsATabIsNotRepeated() {
     var custom = pool
     custom.history.append(entry("https://forums.swift.org/", "Swift Forums", daysAgo: 1))
