@@ -69,7 +69,7 @@ struct SidebarView: View {
                         .padding(.vertical, 5)
                         .padding(.horizontal, 6)
                 }
-                .buttonStyle(ChromeButtonStyle(cornerRadius: Interaction.rowCornerRadius))
+                .buttonStyle(ChromeButtonStyle(cornerRadius: CornerRadius.row))
                 ForEach(tabs.contents.today) { node in row(node.item, depth: 0) }
             }
         }
@@ -95,7 +95,7 @@ struct SidebarView: View {
         }
         .padding(.vertical, 5)
         .padding(.horizontal, 6)
-        .chromeHover(isActive: isActive, cornerRadius: Interaction.rowCornerRadius)
+        .chromeHover(isActive: isActive, cornerRadius: CornerRadius.row)
         .onTapGesture { Task { await tabs.activate(item.id) } }
         .accessibilityIdentifier("tab-row")
     }

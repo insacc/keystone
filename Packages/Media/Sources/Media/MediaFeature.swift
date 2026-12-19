@@ -1,5 +1,6 @@
 import AppKit
 import AppShell
+import BrowserCore
 import EngineKit
 import SwiftUI
 
@@ -25,6 +26,9 @@ final class MediaComponents {
     let center: MediaCenter
     let pip: AutoPictureInPicture
     let pipCorners = PictureInPictureCorners()
+    let pipShape = PictureInPictureShape()
+    let pipTitleMask = PictureInPictureTitleMask()
+    let pipTitle: PictureInPictureTitle
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
     private var appObservers: [any NSObjectProtocol] = []
@@ -33,6 +37,7 @@ final class MediaComponents {
         self.tabs = tabs
         center = MediaCenter(tabs: tabs)
         pip = AutoPictureInPicture(tabs: tabs)
+        pipTitle = PictureInPictureTitle(tabs: tabs, center: center, pip: pip)
         devToolbar = DevToolbarModel(tabs: tabs, overlays: overlays)
         nowPlaying = NowPlayingBridge(media: center, publisher: publisher)
         center.onChange = { [weak nowPlaying] in nowPlaying?.update() }
@@ -49,8 +54,9 @@ final class MediaComponents {
         }
 
         let center = center
-        registry.sidebarSections.register(SidebarSection(id: "media.card", placement: .bottom, order: 90) {
-            MediaCard(media: center)
+        // keepAlive above holds self; weak avoids a cycle through the registry.
+        registry.sidebarSections.register(SidebarSection(id: "media.card", placement: .bottom, order: 90) { [weak self] in
+            MediaCard(media: center, onClose: { id in Task { await self?.close(id) } })
         })
         let pip = pip
         let devToolbar = devToolbar
@@ -61,6 +67,13 @@ final class MediaComponents {
         observe()
         observeApp(shell: registry.shell)
         pipCorners.start()
+        pipShape.start()
+        // Before pipTitle, so the video name attaches after (above) the band that hides Chromium's title.
+        pipTitleMask.start()
+        pipTitle.onOpen = { [weak self, weak shell = registry.shell] id in
+            Task { await self?.openFromPictureInPicture(id, shell: shell) }
+        }
+        pipTitle.start()
         Task {
             await pip.load()
             await devToolbar.load()
@@ -131,6 +144,19 @@ final class MediaComponents {
         // Before raising the window, so it never shows the wrong tab first.
         await center.goTo(id)
         bringForward(shell?.windowController?.window)
+    }
+
+    /// The card's close button: takes the video out of picture-in-picture, stops it, hides the card.
+    func close(_ id: SidebarItemID) async {
+        await pip.exit(id)
+        await center.dismiss(id)
+    }
+
+    /// The video title on the floating window was clicked: end picture-in-picture and show its tab.
+    func openFromPictureInPicture(_ id: SidebarItemID, shell: Shell?) async {
+        guard let tab = tabs.liveTab(for: id) else { return }
+        _ = try? await tab.executeJavaScript(AutoPictureInPicture.exitScript, userGesture: true)
+        await returnToTab(tab, shell: shell)
     }
 
     private func bringForward(_ window: NSWindow?) {

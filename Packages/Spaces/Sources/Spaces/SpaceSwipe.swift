@@ -67,6 +67,9 @@ final class SpaceSwipe {
 
     private var content: NSView? { shell?.windowController?.sidebarContentView }
 
+    /// Not while a swipe settles, nor over the open Library.
+    var acceptsSwipe: Bool { !animating && shell?.registry.library.isPresented != true }
+
     private func handle(_ event: NSEvent) -> NSEvent? {
         // Momentum after a tracked swipe belongs to it.
         if event.phase.isEmpty, !event.momentumPhase.isEmpty { return (tracking || animating) ? nil : event }
@@ -76,7 +79,7 @@ final class SpaceSwipe {
         if !event.isDirectionInvertedFromDevice { delta = -delta }
         switch event.phase {
         case .began, .mayBegin:
-            candidate = !animating && container.bounds.contains(container.convert(event.locationInWindow, from: nil))
+            candidate = acceptsSwipe && container.bounds.contains(container.convert(event.locationInWindow, from: nil))
             tracking = false
             travel = 0
             velocity = 0
