@@ -38,6 +38,13 @@ import Testing
     #expect(URLField.displayText(for: nil) == "")
 }
 
+/// The URL bar is the header's last row, so the command bar drops down from its bottom.
+@Test func urlBarIsTheBottomRowOfTheHeader() {
+    let header = CGRect(x: 10, y: 0, width: 220, height: 66)
+    #expect(SidebarHeader.urlBarRect(inHeader: header)
+        == CGRect(x: 10, y: 66 - SidebarHeader.urlBarHeight, width: 220, height: SidebarHeader.urlBarHeight))
+}
+
 /// The window must not focus the URL field on its own: it would stay in editing
 /// mode and show the full URL (or nothing) instead of the domain.
 @MainActor
