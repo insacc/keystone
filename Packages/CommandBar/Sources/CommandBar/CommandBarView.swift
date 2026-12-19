@@ -8,14 +8,38 @@ struct CommandBarView: View {
     static let maxHeight: CGFloat = 470
 
     @Bindable var model: CommandBarModel
+    var layout: CommandBarLayout = .centered
     @FocusState private var fieldFocused: Bool
 
     var body: some View {
-        VStack(spacing: 0) {
-            card
-            Spacer(minLength: 0)  // the rest of the panel is transparent and click-through
+        if layout == .centered {
+            VStack(spacing: 0) {
+                card
+                Spacer(minLength: 0)  // the rest of the panel is transparent and click-through
+            }
+            .frame(width: Self.width, height: Self.maxHeight, alignment: .top)
+        } else {
+            // The panel is sized to the card plus its margins, so the card fills its width.
+            VStack(spacing: 0) {
+                card
+                Spacer(minLength: 0)
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
-        .frame(width: Self.width, height: Self.maxHeight, alignment: .top)
+    }
+
+    /// The card's fixed width when anchored; centred, it takes the view's width.
+    private var cardWidth: CGFloat? {
+        guard case let .anchored(cardWidth, _) = layout else { return nil }
+        return cardWidth
+    }
+
+    /// How tall the result list may grow below the field.
+    private var listMaxHeight: CGFloat {
+        switch layout {
+        case .centered: Self.maxHeight - 70
+        case let .anchored(_, maxHeight): maxHeight - layout.fieldHeight - 1
+        }
     }
 
     private var card: some View {
@@ -26,6 +50,7 @@ struct CommandBarView: View {
                 resultList
             }
         }
+        .frame(width: cardWidth)
         // Arc's bar is a near-solid system surface (white in light, dark grey in dark),
         // not a grey blur of the page behind it.
         .background(Color(nsColor: .textBackgroundColor).opacity(0.82))
@@ -45,7 +70,7 @@ struct CommandBarView: View {
                 .foregroundStyle(.secondary)
             TextField(model.mode == .newTab ? "Search or enter address" : "Enter address", text: $model.query)
                 .textFieldStyle(.plain)
-                .font(.system(size: 18))
+                .font(.system(size: layout.fieldFontSize))
                 .focused($fieldFocused)
                 .accessibilityIdentifier("command-bar-field")
                 .onKeyPress(.downArrow) { model.moveSelection(1); return .handled }
@@ -60,7 +85,7 @@ struct CommandBarView: View {
                 }
         }
         .padding(.horizontal, 16)
-        .frame(height: 52)
+        .frame(height: layout.fieldHeight)
         .onChange(of: model.focusRequest, initial: true) { fieldFocused = true }
     }
 
@@ -98,7 +123,7 @@ struct CommandBarView: View {
                 }
                 .padding(.vertical, 6)
             }
-            .frame(maxHeight: Self.maxHeight - 70)
+            .frame(maxHeight: listMaxHeight)
             .fixedSize(horizontal: false, vertical: true)
             .onChange(of: model.selection) { proxy.scrollTo(model.results[safe: model.selection]?.id) }
         }
