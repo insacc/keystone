@@ -112,9 +112,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
         drawsBackground = false
         focusRingType = .none
         font = .systemFont(ofSize: 13)
-        lineBreakMode = .byTruncatingTail
-        cell?.isScrollable = true
-        cell?.wraps = false
+        setScrollsText(false)
         placeholderString = "Search or Enter URL\u{2026}"
         delegate = self
         // The rounded background is drawn by SidebarHeader around the field and its accessories.
@@ -131,6 +129,17 @@ final class URLField: NSTextField, NSTextFieldDelegate {
             return host.hasPrefix("www.") ? String(host.dropFirst(4)) : host
         }
         return url.absoluteString
+    }
+
+    /// The domain ends with an ellipsis when it doesn't fit; the full URL scrolls while it is edited.
+    /// `lineBreakMode` is set last when truncating: making the cell scrollable resets it to clipping.
+    private func setScrollsText(_ scrolls: Bool) {
+        cell?.isScrollable = scrolls
+        if scrolls {
+            cell?.wraps = false
+        } else {
+            lineBreakMode = .byTruncatingTail
+        }
     }
 
     private func showDomain() {
@@ -162,6 +171,8 @@ final class URLField: NSTextField, NSTextFieldDelegate {
 
     override func becomeFirstResponder() -> Bool {
         guard focusRequested else { return false }
+        // Before `super`, which sets up the field editor from the cell's settings.
+        setScrollsText(true)
         let accepted = super.becomeFirstResponder()
         if accepted {
             isEditing = true
@@ -169,6 +180,8 @@ final class URLField: NSTextField, NSTextFieldDelegate {
             textColor = .labelColor
             if !opensNewTab { stringValue = currentURL?.absoluteString ?? "" }
             DispatchQueue.main.async { [weak self] in self?.currentEditor()?.selectAll(nil) }
+        } else {
+            setScrollsText(false)
         }
         return accepted
     }
@@ -199,6 +212,7 @@ final class URLField: NSTextField, NSTextFieldDelegate {
         opensNewTab = false
         address?.opensNewTab = false
         window?.makeFirstResponder(nil)
+        setScrollsText(false)
         showDomain()
     }
 }

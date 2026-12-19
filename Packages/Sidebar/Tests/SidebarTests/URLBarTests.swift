@@ -54,3 +54,26 @@ private func urlField(in view: NSView) -> URLField? {
     field.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification))
     #expect(field.stringValue == "c.example")
 }
+
+/// A long domain ends with an ellipsis instead of being clipped; while editing, the full URL scrolls.
+@MainActor
+@Test func urlFieldTruncatesUnlessEditing() throws {
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled],
+                          backing: .buffered, defer: false)
+    let field = URLField()
+    field.frame = NSRect(x: 0, y: 0, width: 80, height: 22)
+    window.contentView?.addSubview(field)
+    field.currentURL = URL(string: "https://developer.mozilla.org/")
+    let cell = try #require(field.cell)
+    #expect(field.lineBreakMode == .byTruncatingTail)
+    #expect(!cell.isScrollable)
+
+    field.beginEditing(newTab: false)
+    #expect(field.isEditing)
+    #expect(cell.isScrollable)
+
+    field.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification))
+    #expect(!field.isEditing)
+    #expect(!cell.isScrollable)
+    #expect(field.lineBreakMode == .byTruncatingTail)
+}
