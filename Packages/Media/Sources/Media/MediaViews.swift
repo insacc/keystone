@@ -9,6 +9,10 @@ struct MediaCard: View {
     /// Exits picture-in-picture, stops the media and hides it from the card.
     let onClose: (SidebarItemID) -> Void
 
+    @State private var isHovered = false
+
+    private static let closeBadgeSize: CGFloat = 16
+
     var body: some View {
         if let entry = media.current {
             HStack(spacing: 8) {
@@ -32,18 +36,28 @@ struct MediaCard: View {
                     media.toggleMute(entry.id)
                 }
                 control("arrow.up.forward.square", "Go to Tab") { Task { await media.goTo(entry.id) } }
-                control("xmark", "Close") { onClose(entry.id) }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)
             .background(RoundedRectangle.continuous(CornerRadius.row).fill(Color.primary.opacity(0.06)))
+            .overlay(alignment: .topTrailing) {
+                closeBadge(entry)
+                    .offset(x: Self.closeBadgeSize / 2 - 2, y: -(Self.closeBadgeSize / 2 - 2))
+            }
+            // Room for the badge's overhang, so the hosting view neither clips nor stops hit-testing it.
             .padding(.horizontal, 8)
+            .padding(.top, Self.closeBadgeSize / 2)
             .padding(.bottom, 4)
+            // Hover covers the overhanging badge too, so moving onto it doesn't hide it.
+            .contentShape(Rectangle())
+            .onHover { isHovered = $0 }
+            .onDisappear { isHovered = false }
             .contextMenu {
                 Button("Stop and Dismiss") { onClose(entry.id) }
             }
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Now playing: \(entry.displayTitle)")
+            .accessibilityAction(named: Text("Close")) { onClose(entry.id) }
         }
     }
 
@@ -58,6 +72,27 @@ struct MediaCard: View {
 
     private func control(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
         ChromeIconButton(symbol, label: label, size: CGSize(width: 20, height: 20), pointSize: 11, action: action)
+    }
+
+    /// A round × on the card's top-right corner, shown only while the pointer is over the card.
+    private func closeBadge(_ entry: MediaEntry) -> some View {
+        Button { onClose(entry.id) } label: {
+            Image(systemName: "xmark")
+                .font(.system(size: 8, weight: .bold))
+                .foregroundStyle(.secondary)
+                .frame(width: Self.closeBadgeSize, height: Self.closeBadgeSize)
+                .background(Circle().fill(.background))
+                .overlay(Circle().strokeBorder(Color.primary.opacity(0.12), lineWidth: 0.5))
+                .shadow(color: .black.opacity(0.15), radius: 1.5, y: 0.5)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help("Close")
+        .accessibilityLabel("Close")
+        .opacity(isHovered ? 1 : 0)
+        .allowsHitTesting(isHovered)
+        .accessibilityHidden(!isHovered)
+        .animation(Interaction.animation, value: isHovered)
     }
 }
 
