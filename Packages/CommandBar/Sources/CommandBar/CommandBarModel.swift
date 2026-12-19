@@ -32,6 +32,8 @@ final class CommandBarModel {
     @ObservationIgnored let fetcher: SuggestionFetcher
     @ObservationIgnored var onClose: (() -> Void)?
     @ObservationIgnored var now: () -> Date = Date.init
+    /// The full URL last put in the field by Tab or →, until the text changes.
+    @ObservationIgnored private var acceptedAddress: String?
 
     init(tabs: TabManager, commands: CommandRegistry, providers: CommandBarProviderRegistry? = nil,
          fetcher: SuggestionFetcher? = nil) {
@@ -90,6 +92,7 @@ final class CommandBarModel {
     // MARK: Typing
 
     private func queryChanged() {
+        if let acceptedAddress, Ranking.typedForm(of: acceptedAddress) != query { self.acceptedAddress = nil }
         rebuild()
         let current = query
         fetcher.request(current) { [weak self] suggestions in
@@ -102,7 +105,7 @@ final class CommandBarModel {
     func rebuild(keepingSelection: Bool = false) {
         let previous = selectedResult?.id
         results = ResultBuilder.results(for: query, pool: pool, suggestions: suggestions,
-                                        searchTemplate: tabs.searchTemplate, now: now())
+                                        searchTemplate: tabs.searchTemplate, accepted: acceptedAddress, now: now())
         if keepingSelection, let previous, let index = results.firstIndex(where: { $0.id == previous }) {
             selection = index
         } else {
@@ -115,10 +118,27 @@ final class CommandBarModel {
         selection = (selection + delta + results.count) % results.count
     }
 
-    /// Tab: completes the field to the highlighted result's address.
-    func autocomplete() {
-        guard let completion = selectedResult?.completion else { return }
-        query = Ranking.typedForm(of: completion)
+    /// Tab or →: completes the field to the highlighted result's address.
+    /// The short form is safe: the accepted address stays the top row, scheme and all.
+    @discardableResult
+    func autocomplete() -> Bool {
+        guard let address = selectedResult?.address else { return false }
+        let typed = Ranking.typedForm(of: address)
+        guard !typed.isEmpty, typed != query else { return false }
+        acceptedAddress = address  // before `query`, whose didSet rebuilds the results
+        query = typed
+        return true
+    }
+
+    /// →: accepts the highlighted address, or returns false so the key moves the caret as usual.
+    func acceptWithRightArrow(selectedRange: NSRange, textLength: Int) -> Bool {
+        let caretAtEnd = selectedRange.length == 0 && selectedRange.location == textLength
+        let allSelected = textLength > 0 && selectedRange.length == textLength
+        // ⌘L opens with its URL selected: → only deselects it, unless another row was highlighted.
+        guard caretAtEnd || (allSelected && selection != 0) else { return false }
+        guard let address = selectedResult?.address,
+              Ranking.typedForm(of: address) != Ranking.typedForm(of: query) else { return false }
+        return autocomplete()
     }
 
     // MARK: Acting

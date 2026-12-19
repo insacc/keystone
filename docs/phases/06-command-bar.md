@@ -18,7 +18,7 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
   - It is a blurred card with rounded corners and a shadow.
   - Esc or a click outside closes it. The empty part of the panel lets clicks through.
 - Results appear as you type, in fixed groups:
-  1. Top row: "Go to" the best address match (autocomplete), else "Go to" the typed URL or domain, else "Search for …".
+  1. Top row: "Go to" the exact typed URL or domain, else the best address match (autocomplete), else "Search for …".
   2. Switch to Tab: tabs in every space. Rows show only the title, with no URL or space name.
   3. Pinned and Favorites (pinned tabs that are not loaded, and favorites).
   4. History, skipping URLs already shown as tabs.
@@ -35,7 +35,7 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
 - Keys:
   - ↑ and ↓ move the selection (it wraps around).
   - Enter opens; ⌘Enter opens a URL in a background tab.
-  - Tab completes the field to the highlighted result's address.
+  - Tab completes the field to the highlighted result's address. When the top row is a typed address, it completes to the best matching known page, if there is one. → does the same when the caret is at the end of the text, or when all the text is selected and a row other than the first is highlighted.
   - Esc closes.
 
 **Commands registered**
@@ -53,7 +53,7 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
 ## How to test
 
 ```sh
-cd Packages/CommandBar && swift test   # 20 tests
+cd Packages/CommandBar && swift test   # 28 tests
 scripts/check.sh
 ```
 
@@ -65,6 +65,7 @@ Covered by the tests:
 - An open tab offers Switch to Tab, including across spaces.
 - ⌘L loads in place; ⌘Enter opens in the background.
 - Arrow keys wrap; Tab autocompletes.
+- → accepts the highlighted URL only at the end of the text, and Enter then opens exactly that URL.
 - Commands run from the bar.
 - Reopen Closed Tab works.
 - History grouping, search, clearing a range and deleting an entry.

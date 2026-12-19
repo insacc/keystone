@@ -22,6 +22,9 @@ public final class CEFEngine: Engine {
 
     private var profiles: [String: CEFProfile] = [:]
     private var started = false
+    /// A crash or force quit loses cookies not yet on disk, which signs people out.
+    private static let cookieFlushInterval: TimeInterval = 5
+    private var cookieFlushTimer: Timer?
     nonisolated let tabRegistry = TabRegistry()
 
     private init() {}
@@ -53,6 +56,7 @@ public final class CEFEngine: Engine {
         let code = KSEngine.start(withArgc: CommandLine.argc, argv: CommandLine.unsafeArgv, settings: settings)
         guard code == 0 else { throw EngineError.startFailed(exitCode: code) }
         started = true
+        startFlushingCookies()
     }
 
     /// Creates the directory and resolves symlinks (/var → /private/var): CEF
@@ -77,8 +81,22 @@ public final class CEFEngine: Engine {
 
     /// Releases CEF after `runMessageLoop()` returned.
     public func finishShutdown() {
+        cookieFlushTimer?.invalidate()
+        cookieFlushTimer = nil
         profiles.removeAll()
         KSEngine.shutdown()
+    }
+
+    private func startFlushingCookies() {
+        let timer = Timer(timeInterval: Self.cookieFlushInterval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.profiles.values.forEach { $0.ksProfile.flushCookies() }
+            }
+        }
+        timer.tolerance = 1
+        // Common modes: keep saving while a menu, drag or alert is tracking.
+        RunLoop.main.add(timer, forMode: .common)
+        cookieFlushTimer = timer
     }
 
     /// Called just before quitting starts (save state here).

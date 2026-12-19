@@ -20,12 +20,42 @@ extension SidebarOutline {
     func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
                      willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
         let id = (draggedItems.first as? SidebarEntry)?.itemID?.rawValue
+        isDragSourceActive = true
         NotificationCenter.default.post(name: SidebarDrag.began, object: id)
     }
 
     func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
                      endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        isDragSourceActive = false
         NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
+        dragDidEnd()
+    }
+
+    /// Runs after AppKit has finished the drag and removed its drop gap.
+    func dragDidEnd() {
+        guard !isDragInProgress else { return }
+        Task { @MainActor [weak self] in self?.flushDeferredRowChanges() }
+    }
+
+    private func flushDeferredRowChanges() {
+        // A new drag may have started before this turn.
+        guard !isDragInProgress else { return }
+        if let contents = pendingContents {
+            pendingContents = nil
+            apply(contents)
+        }
+        let folders = pendingDropExpansions
+        pendingDropExpansions = []
+        for id in folders {
+            guard let folder = rows.entry(for: id), folder.isFolder,
+                  outlineView.row(forItem: folder) >= 0 else { continue }
+            // Before `isItemExpanded`, which reports these folders as collapsed.
+            if folder.showsOpenTabsOnly {
+                setFolderCollapsed(folder, false)
+            } else if !outlineView.isItemExpanded(folder) {
+                outlineView.animator().expandItem(folder)
+            }
+        }
     }
 
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo,
@@ -85,12 +115,11 @@ extension SidebarOutline {
                 outlineView.moveItem(at: move.fromIndex, inParent: move.fromParent, to: move.toIndex, inParent: parent)
             }
         }
-        guard let parent else { return }
-        if parent.showsOpenTabsOnly {
-            setFolderCollapsed(parent, false)
-        } else if !outlineView.isItemExpanded(parent) {
-            outlineView.animator().expandItem(parent)
-        }
+        // Expanding changes rows, which must wait until AppKit has removed the drop gap.
+        guard let parent, let parentID = parent.itemID else { return }
+        pendingDropExpansions.append(parentID)
+        // A drop delivered outside a drag session (tests) has nothing to wait for.
+        dragDidEnd()
     }
 
     func draggedEntry(_ info: any NSDraggingInfo) -> SidebarEntry? {
@@ -139,6 +168,15 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
             Task { await actions.togglePinned(item) }
         })
         menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
+        if item.kind == .split {
+            let paneIDs = entry.panes.map(\.id)
+            let audio = TabAudio(paneIDs.compactMap { outline.tabs.tabStates[$0] })
+            let hasLiveTab = paneIDs.contains { outline.tabs.liveTab(for: $0) != nil }
+            menu.addItem(ClosureMenuItem(title: audio == .muted ? FavoriteMenuText.unmute : FavoriteMenuText.mute,
+                                         enabled: hasLiveTab) {
+                actions.setMuted(paneIDs, muted: audio != .muted)
+            })
+        }
         menu.addItem(moveToSpaceItem(outline, item))
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(title: "Close") { Task { await actions.close(item) } })
@@ -174,6 +212,11 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: "Copy URL", enabled: url != nil) {
             NSPasteboard.general.clearContents()
             NSPasteboard.general.setString(url ?? "", forType: .string)
+        })
+        let isMuted = outline.tabs.tabStates[item.id]?.isMuted == true
+        menu.addItem(ClosureMenuItem(title: isMuted ? FavoriteMenuText.unmute : FavoriteMenuText.mute,
+                                     enabled: outline.tabs.liveTab(for: item.id) != nil) {
+            actions.toggleMute(item.id)
         })
         if item.section == .pinned, item.pinnedURL != nil, url != item.pinnedURL {
             menu.addItem(ClosureMenuItem(title: "Reset to Pinned URL") { Task { await actions.resetToPinnedURL(item) } })

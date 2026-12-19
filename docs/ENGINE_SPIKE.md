@@ -32,10 +32,10 @@ Two capabilities do **not** come with the stock CEF build and must be decided:
    `--load-extension` switch loads unpacked extensions into every profile, and they
    run in our tabs. Extension UI (toolbar buttons, popups) does not exist there.
 2. **No H.264/AAC and no Widevine.** Standard CEF builds ship only open codecs.
-   Ordinary YouTube uploads work (VP9/AV1/Opus), but YouTube live streams that
-   offer only AAC audio ("Your browser can't play this video"), plain MP4 video,
-   many social and news sites, and every DRM service (Netflix, Spotify Web,
-   Disney+, Prime Video) do not.
+   Ordinary YouTube uploads work (VP9/AV1/Opus), but plain MP4 video, many
+   social and news sites, and every DRM service (Netflix, Spotify Web,
+   Disney+, Prime Video) do not. *(Updated 2026-12-16: YouTube live streams with
+   AAC-only audio now play; macOS decodes the AAC. See docs/phases/02-enginekit.md.)*
    Recommendation: build CEF from source with proprietary codecs before any public
    release (Phase 17 or earlier); for DRM, offer "Open in Safari/Chrome" until a
    Widevine licence is obtained (see options below).
@@ -60,7 +60,7 @@ Two capabilities do **not** come with the stock CEF build and must be decided:
 | `window.open` with a gesture, Google OAuth popups | **manual** | Default CEF popup windows are allowed in `OnBeforePopup` and keep `window.opener`. Click any "Sign in with Google" button to check. |
 | File upload | **manual** | Alloy uses CEF's default `NSOpenPanel`. |
 | Camera / microphone | **partial** | `getUserMedia` present; permission callbacks implemented (spike grants all and logs). Info.plist has usage strings. **Manual:** https://webcamtests.com or a Meet test call. |
-| VP9, AV1, Opus, MP3, MSE (VP9) | **works** | `canPlayType` "probably"; ordinary YouTube uploads play. Live streams with AAC-only audio do not (next row). |
+| VP9, AV1, Opus, MP3, MSE (VP9) | **works** | `canPlayType` "probably"; ordinary YouTube uploads play. Live streams with AAC-only audio play through EngineKit's AAC support, not in plain CEF. |
 | H.264, AAC, HEVC | **no** | `canPlayType` "" and an H.264 MP4 does not play. Needs a proprietary-codec build. |
 | Widevine DRM (Netflix, Spotify Web) | **no** | `requestMediaKeySystemAccess('com.widevine.alpha')` → `NotSupportedError`. |
 | Memory, 20 tabs + 2 | **measured** | Baseline (2 tabs + Chrome window + DevTools) 11 processes, ~1.4 GB. With 20 more tabs: 59-82 processes (53-76 renderers), summed RSS 7.7-9.0 GB across runs. Summed RSS overcounts shared pages; the shape matters more: site isolation gives every cross-site iframe its own renderer. |
