@@ -1,4 +1,5 @@
 import AppShell
+import DesignSystem
 import SwiftUI
 
 /// Brief, non-interactive messages over the page's top-right corner
@@ -21,7 +22,8 @@ final class Toaster {
         guard let overlays else { return }
         let size = CGSize(width: max(90, CGFloat(text.count) * 8 + (icon == nil ? 36 : 60)), height: 34)
         overlays.show(Self.overlayID, at: .pageTopTrailing(size: size, inset: 12),
-                      options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: 17)) {
+                      options: .init(takesFocus: false, dismissOnOutsideClick: false,
+                                     cornerRadius: CornerRadius.capsule(height: size.height))) {
             ToastView(text: text, icon: icon)
         }
         hideTask?.cancel()
