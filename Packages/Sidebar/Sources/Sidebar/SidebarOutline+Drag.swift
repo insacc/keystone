@@ -20,12 +20,42 @@ extension SidebarOutline {
     func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
                      willBeginAt screenPoint: NSPoint, forItems draggedItems: [Any]) {
         let id = (draggedItems.first as? SidebarEntry)?.itemID?.rawValue
+        isDragSourceActive = true
         NotificationCenter.default.post(name: SidebarDrag.began, object: id)
     }
 
     func outlineView(_ outlineView: NSOutlineView, draggingSession session: NSDraggingSession,
                      endedAt screenPoint: NSPoint, operation: NSDragOperation) {
+        isDragSourceActive = false
         NotificationCenter.default.post(name: SidebarDrag.ended, object: nil)
+        dragDidEnd()
+    }
+
+    /// Runs after AppKit has finished the drag and removed its drop gap.
+    func dragDidEnd() {
+        guard !isDragInProgress else { return }
+        Task { @MainActor [weak self] in self?.flushDeferredRowChanges() }
+    }
+
+    private func flushDeferredRowChanges() {
+        // A new drag may have started before this turn.
+        guard !isDragInProgress else { return }
+        if let contents = pendingContents {
+            pendingContents = nil
+            apply(contents)
+        }
+        let folders = pendingDropExpansions
+        pendingDropExpansions = []
+        for id in folders {
+            guard let folder = rows.entry(for: id), folder.isFolder,
+                  outlineView.row(forItem: folder) >= 0 else { continue }
+            // Before `isItemExpanded`, which reports these folders as collapsed.
+            if folder.showsOpenTabsOnly {
+                setFolderCollapsed(folder, false)
+            } else if !outlineView.isItemExpanded(folder) {
+                outlineView.animator().expandItem(folder)
+            }
+        }
     }
 
     func outlineView(_ outlineView: NSOutlineView, validateDrop info: any NSDraggingInfo,
@@ -85,12 +115,11 @@ extension SidebarOutline {
                 outlineView.moveItem(at: move.fromIndex, inParent: move.fromParent, to: move.toIndex, inParent: parent)
             }
         }
-        guard let parent else { return }
-        if parent.showsOpenTabsOnly {
-            setFolderCollapsed(parent, false)
-        } else if !outlineView.isItemExpanded(parent) {
-            outlineView.animator().expandItem(parent)
-        }
+        // Expanding changes rows, which must wait until AppKit has removed the drop gap.
+        guard let parent, let parentID = parent.itemID else { return }
+        pendingDropExpansions.append(parentID)
+        // A drop delivered outside a drag session (tests) has nothing to wait for.
+        dragDidEnd()
     }
 
     func draggedEntry(_ info: any NSDraggingInfo) -> SidebarEntry? {
