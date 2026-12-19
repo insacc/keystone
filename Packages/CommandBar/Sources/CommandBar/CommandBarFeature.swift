@@ -24,6 +24,10 @@ public struct CommandBarFeature: KeystoneFeature {
             },
             Command(id: "history.show", title: "Open History", keywords: ["visited", "past"],
                     shortcut: KeyboardShortcut("y"), menu: .history, menuGroup: 1) { presenter.showHistory() },
+            // The sidebar URL bar's click: the bar drops down from it (no menu item, no shortcut).
+            Command(id: "commandbar.location.sidebar", title: "Open Location from Sidebar") { [weak registry] in
+                presenter.show(.currentTab, from: registry?.shell?.addressBar.locationAnchor?())
+            },
         ]
         commands.forEach(registry.commands.register)
     }
@@ -44,7 +48,9 @@ final class CommandBarPresenter {
 
     var tabs: TabManager? { registry?.shell?.tabManager }
 
-    func show(_ mode: CommandBarModel.Mode) {
+    /// Shows the bar centred in the window, or dropped down from `urlBar` (the sidebar URL
+    /// bar's rect in window content, top-left origin) when given and there is room.
+    func show(_ mode: CommandBarModel.Mode, from urlBar: CGRect? = nil) {
         guard let registry, let tabs else { return }
         let model = self.model ?? CommandBarModel(tabs: tabs, commands: registry.commands,
                                                   providers: registry.commandBarProviders)
@@ -53,14 +59,34 @@ final class CommandBarPresenter {
         model.onClose = { overlays.hide(Self.overlayID) }
         Task {
             await model.prepare(mode)
-            overlays.show(Self.overlayID,
-                          at: .windowCentered(size: CGSize(width: CommandBarView.width + 48,
-                                                           height: CommandBarView.maxHeight + 40), top: 70),
+            let contentSize = overlays.window?.contentView?.bounds.size ?? .zero
+            let placement = urlBar.flatMap { Self.anchoredPlacement(over: $0, contentSize: contentSize) }
+            let anchor = placement.map { OverlayHost.Anchor.window($0.frame) }
+                ?? .windowCentered(size: CGSize(width: CommandBarView.width + 48,
+                                                height: CommandBarView.maxHeight + 40), top: 70)
+            let layout = placement?.layout ?? .centered
+            overlays.show(Self.overlayID, at: anchor,
                           options: .init(takesFocus: true, dismissOnOutsideClick: true, cornerRadius: CornerRadius.none,
                                          hasShadow: false)) {
-                CommandBarView(model: model)
+                CommandBarView(model: model, layout: layout)
             }
         }
+    }
+
+    /// The panel frame (window content, top-left origin) that puts the card's top-left
+    /// corner on the URL bar's, or nil when the window is too small to anchor it.
+    static func anchoredPlacement(over urlBar: CGRect, contentSize: CGSize)
+        -> (frame: CGRect, layout: CommandBarLayout)? {
+        let cardWidth = min(CommandBarLayout.anchoredWidth,
+                            contentSize.width - urlBar.minX - CommandBarLayout.windowGap)
+        let maxHeight = min(CommandBarView.maxHeight,
+                            contentSize.height - urlBar.minY - CommandBarLayout.windowGap)
+        guard cardWidth >= urlBar.width, maxHeight >= CommandBarLayout.minimumAnchoredHeight else { return nil }
+        let frame = CGRect(x: urlBar.minX - CommandBarLayout.horizontalMargin,
+                           y: urlBar.minY - CommandBarLayout.topMargin,
+                           width: cardWidth + 2 * CommandBarLayout.horizontalMargin,
+                           height: maxHeight + CommandBarLayout.topMargin + CommandBarLayout.bottomMargin)
+        return (frame, .anchored(cardWidth: cardWidth, maxHeight: maxHeight))
     }
 
     /// Restores the most recently closed or cleared tab, in any space, into its
