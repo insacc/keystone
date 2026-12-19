@@ -41,6 +41,12 @@ final class PageContainerView: NSView {
         }
     }
     private lazy var edgeStrip = EdgeHoverView { [weak self] in self?.onLeftEdgeHover?() }
+    /// How far past the left side a pointer that left the page may be and still reveal
+    /// the sidebar. A fast sweep skips over `edgeStrip`; its first point outside the page
+    /// lands somewhere in this reach. It stays inside `PeekContainerView.leftTolerance`, so
+    /// the first pointer check does not close a panel that just opened.
+    static let leftExitReach: CGFloat = 50
+    private var leftExitArea: NSTrackingArea?
     /// The margin above the card is title bar: drag moves, double-click zooms.
     let topBar = WindowDragView()
 
@@ -107,6 +113,34 @@ final class PageContainerView: NSView {
         topBar.frame = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - Self.inset,
                               width: bounds.width, height: Self.inset)
         edgeStrip.frame = NSRect(x: 0, y: 0, width: EdgeHoverView.width, height: bounds.height)
+    }
+
+    /// Whether a pointer that left the page at `point` (this view's coordinates)
+    /// went out through the left side: left of the page, within reach, and level with it.
+    static func isLeftEdgeExit(_ point: NSPoint, bounds: NSRect) -> Bool {
+        point.x < bounds.minX
+            && point.x >= bounds.minX - leftExitReach
+            && point.y >= bounds.minY && point.y <= bounds.maxY
+    }
+
+    /// Spans the whole view. Only `leftExitArea` is replaced, so areas other code adds survive.
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let leftExitArea { removeTrackingArea(leftExitArea) }
+        let area = NSTrackingArea(rect: .zero,
+                                  options: [.mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+                                  owner: self)
+        addTrackingArea(area)
+        leftExitArea = area
+    }
+
+    /// A pointer that skips the edge strip in one event still reveals the sidebar when it
+    /// leaves through the left side. Exits from other areas (forwarded by subviews) go up the chain.
+    override func mouseExited(with event: NSEvent) {
+        guard event.trackingArea === leftExitArea else { return super.mouseExited(with: event) }
+        guard watchesLeftEdge, NSEvent.pressedMouseButtons == 0,
+              Self.isLeftEdgeExit(convert(event.locationInWindow, from: nil), bounds: bounds) else { return }
+        onLeftEdgeHover?()
     }
 
     /// Shows `view` (the active tab's) or nothing.
