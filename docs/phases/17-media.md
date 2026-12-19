@@ -28,7 +28,7 @@
 - Covers every live tab in every space.
 - A small card at the bottom of the sidebar shows the most recently started playing media, or a paused one if nothing plays.
   - It has the favicon, title and artist, play/pause, mute and go to tab (switching space if needed).
-  - Close button on the sidebar media card: stops the media, exits picture-in-picture and hides the card until the tab plays again. Right-click › Stop and Dismiss does the same.
+  - Close button (a round × at the card's top-right corner, shown while the pointer is over the card): stops the media, exits picture-in-picture and hides the card until the tab plays again. Right-click › Stop and Dismiss does the same.
   - A paused tab stays on the card until it closes or leaves the site.
 - macOS Now Playing (`MPNowPlayingInfoCenter`) gets the title, artist, artwork (fetched from the media session) and playing state.
 - Media keys and Control Center (`MPRemoteCommandCenter`) handle play, pause and toggle on the current entry. Next and previous wait on an EngineKit request.
@@ -71,7 +71,7 @@ Manual acceptance (real window):
 4. Drag the floating video window to the middle of the screen and release: it starts toward the nearest corner straight away (no visible pause) and slows into it without overshooting or stuttering. Fling it quickly toward a corner: it carries that speed into the corner. Grab it again mid-glide: it stays under the cursor, with no tug back toward the corner. With Reduce Motion on, a dropped window jumps straight to its corner. To check that the display link stops, put a temporary `print` in `step(_:)`: it stops printing once the window is in its corner.
 5. Pop out a video, put another app in front and click X on the floating window once: it closes, the other app stays in front and typing goes to it, and Keystone's selected tab is unchanged. Repeat with "Back to tab": Keystone comes forward. With Keystone in front, X closes the window as before.
 6. Pop out a video, put another app in front and click Minimize on the floating window once: it closes, the other app stays in front and typing goes to it, and Keystone's selected tab is unchanged. With Keystone in front, Minimize closes the window as before.
-7. Play a YouTube video and click the card's close button (xmark, its last control): the video pauses and the card disappears, and it stays gone after about 3 seconds. Go to the tab and press play: the card returns.
+7. Play a YouTube video, hover over the card and click the round × at its top-right corner: the video pauses and the card disappears, and it stays gone after about 3 seconds. Go to the tab and press play: the card returns.
 8. Play a video, switch to another tab so it pops out, then click the card's close button: the floating window closes, the video is paused and the card is gone. Right-click › Stop and Dismiss behaves the same.
 9. With music in one tab and a video in another, close the card: only the current entry goes and the card shows the other tab's media. Close the last one: Control Center no longer shows Keystone's media.
 10. Pop out a YouTube video and hover over the floating window: the video's title shows at top-left instead of `youtube.com`, and doesn't overlap "Back to tab" or X. Click the title: picture-in-picture ends, the video keeps playing in its tab, and that tab is shown (also from another space, and with another app in front). Drag the window to a corner: the title stays aligned.
