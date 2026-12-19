@@ -4,7 +4,7 @@ import BrowserCore
 import EngineKit
 import Observation
 
-/// A small window for one link from another app: a slim bar (domain, copy URL,
+/// Keystone Mini, a small window for one link from another app: a slim bar (domain, copy URL,
 /// "Open in <Space>") over the page. It is an ordinary window, not a floating
 /// one, so other apps can come in front of it. ⌘O moves the page into the
 /// current space; closing the window archives it.
@@ -19,6 +19,8 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
     /// Set once the page has moved into a space, so closing does not archive it.
     private var adopted = false
     var onClose: ((LittleArcWindowController) -> Void)?
+    /// Called after the page has moved into a space, to raise the main window.
+    var onMovedToSpace: (() -> Void)?
 
     init(tab: any EngineTab, tabs: TabManager, focusAddress: Bool) {
         self.tab = tab
@@ -84,7 +86,7 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
 
     private func update(_ state: TabState) {
         bar.show(url: state.url, title: state.title)
-        window?.title = state.title.isEmpty ? (state.url?.host() ?? "Little Arc") : state.title
+        window?.title = state.title.isEmpty ? (state.url?.host() ?? "Keystone Mini") : state.title
     }
 
     private func load(_ input: String) {
@@ -115,9 +117,12 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
         tab.view.translatesAutoresizingMaskIntoConstraints = true
         let tabs = tabs
         let tab = tab
+        // Captured now: closing the window below may release this controller.
+        let onMovedToSpace = onMovedToSpace
         Task {
-            await tabs.adopt(tab, into: space)
-            (NSApp as NSApplication?)?.activate()
+            // Raise the main window only once the new tab exists and is active.
+            guard await tabs.adopt(tab, into: space) != nil else { return }
+            onMovedToSpace?()
         }
         window?.close()
     }

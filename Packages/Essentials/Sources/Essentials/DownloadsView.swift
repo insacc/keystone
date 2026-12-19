@@ -65,7 +65,7 @@ struct DownloadsList: View {
     }
 }
 
-private struct DownloadRow: View {
+struct DownloadRow: View {
     let record: DownloadRecord
     let model: DownloadsModel
 

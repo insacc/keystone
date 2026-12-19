@@ -23,21 +23,30 @@ public struct ArchiveFeature: KeystoneFeature {
 final class ArchiveComponents {
     let tabs: TabManager
     let archiver: AutoArchiver
-    private var window: ArchiveWindowController?
+    /// The Library section's state, kept between visits.
+    let model: ArchiveModel
+    static let librarySectionID = "archive"
 
     init(tabs: TabManager) {
         self.tabs = tabs
         archiver = AutoArchiver(tabs: tabs)
+        model = ArchiveModel(tabs: tabs)
     }
 
     func install(in registry: FeatureRegistry) {
         registry.keepAlive(self)
+        let model = model
+        registry.library.register(LibrarySection(id: Self.librarySectionID, title: ArchiveLibraryText.title,
+                                                 icon: "archivebox", order: 40) { ArchiveView(model: model) })
         registry.commands.register(Command(id: "archive.show", title: "Show Archive", keywords: ["archived", "closed", "library"],
                                            menu: .history, menuGroup: 2,
-                                           action: { [weak self] in self?.showWindow() }))
-        // The sidebar's Library button.
+                                           action: { [weak registry] in registry?.library.show(Self.librarySectionID) }))
+        // The sidebar's Library button: the last section used, else the archive.
         registry.commands.register(Command(id: "library.show", title: "Library", keywords: ["archive"],
-                                           action: { [weak self] in self?.showWindow() }))
+                                           action: { [weak registry] in
+                                               guard let library = registry?.library else { return }
+                                               library.show(library.selectedID ?? Self.librarySectionID)
+                                           }))
         let tabs = tabs
         let archiver = archiver
         registry.settingsPanes.register(SettingsPane(id: "archive", title: "Archive", icon: "archivebox", order: 35) {
@@ -46,12 +55,6 @@ final class ArchiveComponents {
         registry.commandBarProviders.register(CommandBarProvider(id: "archive", title: "Archived", order: 10) { [weak self] in
             await self?.commandBarItems() ?? []
         })
-    }
-
-    func showWindow() {
-        let controller = window ?? ArchiveWindowController(tabs: tabs)
-        window = controller
-        controller.present()
     }
 
     /// Recent archive entries for the command bar; choosing one restores it.
