@@ -4,7 +4,7 @@ import BrowserCore
 import EngineKit
 import Observation
 
-/// A small window for one link from another app: a slim bar (domain, copy URL,
+/// Keystone Mini, a small window for one link from another app: a slim bar (domain, copy URL,
 /// "Open in <Space>") over the page. It is an ordinary window, not a floating
 /// one, so other apps can come in front of it. ⌘O moves the page into the
 /// current space; closing the window archives it.
@@ -19,6 +19,8 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
     /// Set once the page has moved into a space, so closing does not archive it.
     private var adopted = false
     var onClose: ((LittleArcWindowController) -> Void)?
+    /// Called after the page has moved into a space, to raise the main window.
+    var onMovedToSpace: (() -> Void)?
 
     init(tab: any EngineTab, tabs: TabManager, focusAddress: Bool) {
         self.tab = tab
@@ -84,7 +86,7 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
 
     private func update(_ state: TabState) {
         bar.show(url: state.url, title: state.title)
-        window?.title = state.title.isEmpty ? (state.url?.host() ?? "Little Arc") : state.title
+        window?.title = state.title.isEmpty ? (state.url?.host() ?? "Keystone Mini") : state.title
     }
 
     private func load(_ input: String) {
@@ -115,9 +117,12 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
         tab.view.translatesAutoresizingMaskIntoConstraints = true
         let tabs = tabs
         let tab = tab
+        // Captured now: closing the window below may release this controller.
+        let onMovedToSpace = onMovedToSpace
         Task {
-            await tabs.adopt(tab, into: space)
-            (NSApp as NSApplication?)?.activate()
+            // Raise the main window only once the new tab exists and is active.
+            guard await tabs.adopt(tab, into: space) != nil else { return }
+            onMovedToSpace?()
         }
         window?.close()
     }
@@ -171,12 +176,24 @@ final class LittleArcWindow: NSWindow {
 @MainActor
 final class LittleArcBar: NSView, NSTextFieldDelegate {
     static let height: CGFloat = 38
+    static let leadingInset: CGFloat = 80      // clear of the traffic lights
+    static let trailingInset: CGFloat = 10
+    static let spacing: CGFloat = 8
+    /// The address field never gets narrower than this.
+    static let minAddressWidth: CGFloat = 160
+    /// "Open in <Space>" never gets wider than this; longer names are shortened.
+    static let maxOpenInWidth: CGFloat = 260
 
     private let address = NSTextField()
     private let copy = NSButton()
     /// The label moves the page into the current space; the chevron lists the spaces.
     private let openIn = NSComboButton(title: "", menu: nil, target: nil, action: nil)
     private let openInMenu = NSMenu()
+    /// The untruncated name of the current space; the button may show a shortened form.
+    private var spaceName = "Space"
+    /// Measures candidate titles. It is never added to a view, so it has the same chrome as `openIn`
+    /// without being on screen.
+    private let measuringButton = NSComboButton(title: "", menu: nil, target: nil, action: nil)
     var onCopy: (() -> Void)?
     var onOpenIn: ((SpaceID?) -> Void)?
     var onAddress: ((String) -> Void)?
@@ -205,18 +222,27 @@ final class LittleArcBar: NSView, NSTextFieldDelegate {
         openIn.action = #selector(openInCurrentClicked)
         openIn.menu = openInMenu
         openIn.setContentHuggingPriority(.defaultHigh, for: .horizontal)
+        // Give way when the window is dragged narrower instead of holding it wide.
+        openIn.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
+        measuringButton.style = .split
+        measuringButton.controlSize = .small
         openInMenu.delegate = self
         let stack = NSStackView(views: [address, copy, openIn])
         stack.orientation = .horizontal
-        stack.spacing = 8
-        stack.edgeInsets = NSEdgeInsets(top: 0, left: 80, bottom: 0, right: 10)  // clear of the traffic lights
+        stack.spacing = Self.spacing
+        stack.edgeInsets = NSEdgeInsets(top: 0, left: Self.leadingInset, bottom: 0, right: Self.trailingInset)
         stack.translatesAutoresizingMaskIntoConstraints = false
         address.setContentHuggingPriority(.defaultLow, for: .horizontal)
         addSubview(stack)
+        // Above the window drag priority (510), so this sets the window's real minimum width.
+        let addressMinWidth = address.widthAnchor.constraint(greaterThanOrEqualToConstant: Self.minAddressWidth)
+        addressMinWidth.priority = .defaultHigh
         NSLayoutConstraint.activate([
             stack.leadingAnchor.constraint(equalTo: leadingAnchor),
             stack.trailingAnchor.constraint(equalTo: trailingAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
+            addressMinWidth,
+            openIn.widthAnchor.constraint(lessThanOrEqualToConstant: Self.maxOpenInWidth),
         ])
         updateSpaces()
     }
@@ -265,8 +291,64 @@ final class LittleArcBar: NSView, NSTextFieldDelegate {
 
     /// Refreshes the button's title and menu from the current spaces.
     func updateSpaces() {
-        openIn.title = "Open in \(currentSpaceName())"
+        spaceName = currentSpaceName()
+        fitOpenInTitle(barWidth: bounds.width)
         rebuildMenu()
+    }
+
+    // Refit here rather than in `layout()`: changing the title invalidates the button's intrinsic
+    // size, which during a layout pass can make layout recurse. This runs before the subview layout.
+    override func setFrameSize(_ newSize: NSSize) {
+        let widthChanged = newSize.width != frame.width
+        super.setFrameSize(newSize)
+        if widthChanged { fitOpenInTitle(barWidth: newSize.width) }
+    }
+
+    /// The widest the button may be at a bar width of `barWidth`.
+    private func openInBudget(forBarWidth barWidth: CGFloat) -> CGFloat {
+        let fixed = Self.leadingInset + Self.trailingInset + Self.spacing * 2
+            + copy.intrinsicContentSize.width + Self.minAddressWidth
+        return min(Self.maxOpenInWidth, barWidth - fixed)
+    }
+
+    /// Shows "Open in <space>" shortened with "…" so the button fits its width budget.
+    private func fitOpenInTitle(barWidth: CGFloat) {
+        let full = "Open in \(spaceName)"
+        let fitted: String
+        if barWidth <= 0 {
+            fitted = full   // not laid out yet; the first real frame refits
+        } else {
+            fitted = fittedTitle(full: full, budget: openInBudget(forBarWidth: barWidth))
+        }
+        if openIn.title != fitted { openIn.title = fitted }
+        openIn.toolTip = fitted == full ? nil : full
+        openIn.setAccessibilityLabel(full)
+    }
+
+    private func titleWidth(_ title: String) -> CGFloat {
+        measuringButton.title = title
+        return measuringButton.intrinsicContentSize.width
+    }
+
+    private func fittedTitle(full: String, budget: CGFloat) -> String {
+        if titleWidth(full) <= budget { return full }
+        let shortest = "Open in…"
+        let characters = Array(spaceName)   // Characters, so grapheme clusters are never split
+        var low = 0
+        var high = characters.count - 1
+        var best = shortest
+        while low <= high {
+            let middle = (low + high) / 2
+            let prefix = String(characters[0..<middle]).trimmingCharacters(in: .whitespaces)
+            let candidate = prefix.isEmpty ? shortest : "Open in \(prefix)…"
+            if titleWidth(candidate) <= budget {
+                best = candidate
+                low = middle + 1
+            } else {
+                high = middle - 1
+            }
+        }
+        return best
     }
 
     fileprivate func rebuildMenu() {

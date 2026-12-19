@@ -16,6 +16,32 @@ final class SidebarOutlineView: NSOutlineView {
     /// Called before an item collapses. Returns true if that replaced the native collapse.
     var onCollapse: ((Any) -> Bool)?
 
+    /// True from the moment a drag enters the list until it leaves or ends.
+    private(set) var isDropTargeted = false
+    /// Called once a drag over the list has left it or ended.
+    var onDropTargetEnded: (() -> Void)?
+
+    override func draggingEntered(_ sender: any NSDraggingInfo) -> NSDragOperation {
+        isDropTargeted = true
+        return super.draggingEntered(sender)
+    }
+
+    override func draggingExited(_ sender: (any NSDraggingInfo)?) {
+        super.draggingExited(sender)
+        endDropTargeting()
+    }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        super.draggingEnded(sender)
+        endDropTargeting()
+    }
+
+    private func endDropTargeting() {
+        guard isDropTargeted else { return }
+        isDropTargeted = false
+        onDropTargetEnded?()
+    }
+
     /// Accessibility reads a row's expanded state from here.
     override func isItemExpanded(_ item: Any?) -> Bool {
         if let item, showsOpenTabsOnly?(item) == true { return false }
@@ -23,6 +49,8 @@ final class SidebarOutlineView: NSOutlineView {
     }
 
     override func expandItem(_ item: Any?, expandChildren: Bool) {
+        // Hovering a drag over such a folder must not change rows mid-drag; a drop expands it afterwards.
+        if isDropTargeted, let item, showsOpenTabsOnly?(item) == true { return }
         if let item { onExpand?(item, expandChildren) }
         super.expandItem(item, expandChildren: expandChildren)
     }

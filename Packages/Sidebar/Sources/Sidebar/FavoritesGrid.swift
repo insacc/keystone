@@ -49,7 +49,7 @@ struct FavoritesGrid: View {
     var body: some View {
         Group {
             if model.favorites.isEmpty {
-                RoundedRectangle(cornerRadius: 8)
+                RoundedRectangle.continuous(CornerRadius.row)
                     .strokeBorder(style: StrokeStyle(lineWidth: 1, dash: [4]))
                     .foregroundStyle(.tertiary)
                     .overlay(Text("Drop tabs here for Favorites").font(.caption).foregroundStyle(.secondary))
@@ -59,7 +59,9 @@ struct FavoritesGrid: View {
                 LazyVGrid(columns: columns, spacing: Self.spacing) {
                     ForEach(model.favorites, id: \.id) { favorite in
                         FavoriteTile(favorite: favorite, state: tileState(favorite),
-                                     liveIcon: liveTabState(favorite)?.favicon)
+                                     liveIcon: liveTabState(favorite)?.favicon,
+                                     audio: tileAudio(favorite),
+                                     onSpeaker: { toggleMute(favorite) })
                             .onTapGesture { Task { await actions.openFavorite(favorite) } }
                             .contextMenu { menu(for: favorite) }
                             .onDrop(of: [.url], isTargeted: nil) { providers in
@@ -84,6 +86,18 @@ struct FavoritesGrid: View {
               let page = tabs.tabStates[session] else { return .idle }
         if tabs.activeItemID == session { return .active }
         return page.isUnloaded ? .idle : .loaded
+    }
+
+    /// The sound state of the favorite's own page; silent when it has none.
+    func tileAudio(_ favorite: Favorite) -> TabAudio {
+        guard let session = tabs.favoriteSessionID(for: favorite.id) else { return .silent }
+        return TabAudio(tabs.tabStates[session])
+    }
+
+    /// Mutes or unmutes the page the tile's badge reflects, without switching tabs.
+    private func toggleMute(_ favorite: Favorite) {
+        guard let session = tabs.favoriteSessionID(for: favorite.id) else { return }
+        actions.toggleMute(session)
     }
 
     private func menu(for favorite: Favorite) -> FavoriteMenu {
@@ -133,6 +147,9 @@ struct FavoriteTile: View {
     let state: State
     /// The favicon of an open tab on this site, when it has one.
     let liveIcon: NSImage?
+    /// Whether its page plays sound or is muted; a badge shows unless silent.
+    let audio: TabAudio
+    let onSpeaker: () -> Void
 
     var body: some View {
         // Arc's Favorites sit on visible cards: always there, lighter on hover, brightest when active.
@@ -143,6 +160,19 @@ struct FavoriteTile: View {
             .overlay(alignment: .bottom) {
                 if state != .idle {
                     Circle().fill(Color.primary.opacity(0.6)).frame(width: 4, height: 4).padding(.bottom, 4)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                if audio != .silent {
+                    Button(action: onSpeaker) {
+                        Image(systemName: audio.symbol)
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(.secondary)
+                            .padding(4)
+                    }
+                    .buttonStyle(.plain)
+                    .help(audio.actionLabel)
+                    .accessibilityLabel(audio.actionLabel)
                 }
             }
             .chromeTile(isActive: state == .active)

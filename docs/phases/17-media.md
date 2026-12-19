@@ -6,21 +6,29 @@
 - When you switch away from a tab whose video is playing with sound, Media asks the page for picture-in-picture (`EngineTab.requestPictureInPicture`). That picks the largest playing video.
 - Switching to another app does the same for the active tab.
 - Returning to the tab (or to the browser window) ends it. A video the user popped out by hand is left alone.
-- Closing the floating window with X leaves the current tab alone. If another app is in front, that app stays in front. The hook is in EngineKit (`KSEngine.mm`), because the window belongs to Chromium.
+- Closing the floating window with X, or with Minimize, leaves the current tab alone. If another app is in front, that app stays in front. The hook is in EngineKit (`KSEngine.mm`), because the window belongs to Chromium.
 - "Back to tab" on the floating window shows the video's tab, switching space if needed, and brings its window to the front. The video keeps playing in the page.
   - CEF has no callback for the floating window's buttons. The bridge recognises the click by the button's accessibility label (Chromium's own localized string), and the page's `leavepictureinpicture` event says which tab it was. Both are needed: the event also fires for X, for Keystone ending it, and for another video taking over.
   - Not covered: pressing the button with the keyboard, and possibly videos in cross-origin iframes. There it only closes the window.
+- The floating window shows the video's name (the media session title, else the page title) with its favicon where Chromium shows the site (e.g. `youtube.com`). Clicking it works like "Back to tab": picture-in-picture ends, the tab is shown (switching space if needed) and Keystone comes forward (`PictureInPictureTitle`).
+  - Chromium draws that label itself and CEF can't change it, so this is a native non-activating child panel over it, shown while the pointer is over the window. It is placed with the frames from Chromium's accessibility tree (the site's static text, its favicon, and the buttons to its right, which it never covers). Recheck this whenever `cef.version` changes, as with the window class name: if the label is no longer found, the panel stays hidden and Chromium's site name shows as before.
+  - The tab is found by asking candidate tabs for `document.pictureInPictureElement` each time the pointer enters the window. If no tab can be identified (cross-origin iframe, Little Arc, Peek, popup) or there is no title, nothing changes.
 - Muted or silent autoplaying videos are skipped.
 - Settings › Media has a switch, and a list of sites where it never happens. Add the current site with the command "Turn Off Auto Picture in Picture for This Site" (it toggles).
 - "Picture in Picture" (View menu and command bar) toggles it by hand.
-- After the floating window is dragged or resized, it slides to the nearest corner of its screen (`PictureInPictureCorners`). Chromium owns that window and CEF doesn't expose it, so it is recognised by Chromium's window class name, `NativeWidgetMacFramelessNSWindow`. Recheck the name whenever `cef.version` changes: if it no longer matches, the window just stays where it is dropped.
+- After the floating window is dragged or resized, it springs to the nearest corner of its screen (`PictureInPictureCorners`). The snap starts as soon as the mouse button comes up. Moves Chromium makes itself wait for 80 ms of quiet first. The snap is a critically damped spring (0.32 s response, no overshoot) driven by the window's `CADisplayLink`. It starts at the release speed, measured over the last 100 ms of the drag and capped at 4000 pt/s, and stays inside the screen's visible frame. The window's own moves during the snap are ignored, so a main-thread stall cannot restart it. Grabbing the window mid-snap stops the spring, and the display link is invalidated once the spring settles or after 1 s, whichever comes first. If Chromium resizes the window mid-snap, it snaps once more to the corner for the new size. With Reduce Motion on, the window jumps straight to the corner. Chromium owns that window and CEF doesn't expose it, so it is recognised by Chromium's window class name, `NativeWidgetMacFramelessNSWindow`. Recheck the name whenever `cef.version` changes: if it no longer matches, the window just stays where it is dropped.
+- The floating window's corners are rounded to the page-card radius (`PictureInPictureShape`, `CornerRadius.card`). Like corner snapping, it finds Chromium's window by class name; if that stops matching, the window stays square.
+- Chromium's own site icon and title at the top-left of the floating window are covered (`PictureInPictureTitleMask`), so on hover it shows only the controls and, when the tab is known, Keystone's video name (`PictureInPictureTitle`, which sits above the band). CEF can't turn them off, so a borderless, click-through child panel covers that strip with black that fades softly into Chromium's scrim. It fades in and out with Chromium's controls (on hover and clicks, 250 ms fade, hidden 2.5 s after the last mouse event or when the pointer leaves). The buttons at the top right stay uncovered.
+  - EngineKit (`KSEngine.mm`) turns on the Chromium feature `VideoPipForceTrustedForMediaPlaybackForTesting`, so the title shows only together with the controls, not when the window opens or on sites with little media history.
+  - The band's size comes from Chromium's layout in `video_overlay_window_views.cc`: `kTopControlsHeight` (34) and `kOriginRightMargin` (80). Recheck both, and that the feature still exists, whenever `cef.version` changes. If they drift, the band no longer lines up; nothing breaks.
+  - Not covered: when Chromium shows its controls without the mouse (keyboard focus), the band stays hidden and the title shows. The window opens without becoming key, so this is rare.
 
 **Media controls** (`MediaCenter`, `MediaCard`, `NowPlayingBridge`)
 - Fed by tab state (audible, video playing, muted) and EngineKit's media session events. These come through a new AppShell hook, `TabEventHooks.mediaSessionChanged` (Phase 3 commit 923f5fb).
 - Covers every live tab in every space.
 - A small card at the bottom of the sidebar shows the most recently started playing media, or a paused one if nothing plays.
   - It has the favicon, title and artist, play/pause, mute and go to tab (switching space if needed).
-  - Right-click › Stop and Dismiss.
+  - Close button on the sidebar media card: stops the media, exits picture-in-picture and hides the card until the tab plays again. Right-click › Stop and Dismiss does the same.
   - A paused tab stays on the card until it closes or leaves the site.
 - macOS Now Playing (`MPNowPlayingInfoCenter`) gets the title, artist, artwork (fetched from the media session) and playing state.
 - Media keys and Control Center (`MPRemoteCommandCenter`) handle play, pause and toggle on the current entry. Next and previous wait on an EngineKit request.
@@ -40,7 +48,7 @@
 ## How to test
 
 ```sh
-cd Packages/Media && swift test   # 10 tests
+cd Packages/Media && swift test   # 11 tests
 scripts/check.sh
 ```
 
@@ -51,6 +59,7 @@ The tests cover:
 - Auto PiP: switching away pops out, returning restores, and muted video, site exceptions and the global switch are all skipped.
 - The corner the floating window goes to, from each quarter of the screen and from the exact middle.
 - "Back to tab": the video's tab is shown from another space, and leaving it again pops the video out.
+- Clicking the video title on the floating window ends picture-in-picture (as a user gesture) and shows its tab from another space.
 - Local-site detection and the port label.
 - Console error counting, clear site data, DevTools and hiding on remote pages.
 
@@ -59,8 +68,14 @@ Manual acceptance (real window):
    Pop it out again and click "Back to tab" on the floating window: its tab is shown and the video keeps playing. Click X instead: the current tab stays.
 2. Play Spotify Web: the sidebar card appears and Control Center shows the track. Play/pause media keys pause and resume it.
 3. Turn the developer toolbar on in Settings › Media › Developer, then open a local dev server (for example `python3 -m http.server 8000`, then http://localhost:8000): the toolbar shows `localhost:8000`. Errors logged in the console bump the count.
-4. Drag the floating video window to the middle of the screen and release: it slides to the nearest corner.
+4. Drag the floating video window to the middle of the screen and release: it starts toward the nearest corner straight away (no visible pause) and slows into it without overshooting or stuttering. Fling it quickly toward a corner: it carries that speed into the corner. Grab it again mid-glide: it stays under the cursor, with no tug back toward the corner. With Reduce Motion on, a dropped window jumps straight to its corner. To check that the display link stops, put a temporary `print` in `step(_:)`: it stops printing once the window is in its corner.
 5. Pop out a video, put another app in front and click X on the floating window once: it closes, the other app stays in front and typing goes to it, and Keystone's selected tab is unchanged. Repeat with "Back to tab": Keystone comes forward. With Keystone in front, X closes the window as before.
+6. Pop out a video, put another app in front and click Minimize on the floating window once: it closes, the other app stays in front and typing goes to it, and Keystone's selected tab is unchanged. With Keystone in front, Minimize closes the window as before.
+7. Play a YouTube video and click the card's close button (xmark, its last control): the video pauses and the card disappears, and it stays gone after about 3 seconds. Go to the tab and press play: the card returns.
+8. Play a video, switch to another tab so it pops out, then click the card's close button: the floating window closes, the video is paused and the card is gone. Right-click › Stop and Dismiss behaves the same.
+9. With music in one tab and a video in another, close the card: only the current entry goes and the card shows the other tab's media. Close the last one: Control Center no longer shows Keystone's media.
+10. Pop out a YouTube video and hover over the floating window: the video's title shows at top-left instead of `youtube.com`, and doesn't overlap "Back to tab" or X. Click the title: picture-in-picture ends, the video keeps playing in its tab, and that tab is shown (also from another space, and with another app in front). Drag the window to a corner: the title stays aligned.
+11. Pop out a video: the floating window has rounded corners like the page card, with transparent corners and a shadow that follows the curve. Resize it and drag it to a corner: it stays rounded. Hover it: the title overlay is a rounded rectangle, not a pill.
 
 ## Left for later / requests
 

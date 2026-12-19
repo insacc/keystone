@@ -55,6 +55,16 @@ struct CommandBarResult: Identifiable, Equatable {
     var faviconURL: String?
 
     var heading: String? { section ?? group.title }
+
+    /// The URL that Tab or → puts in the field, if the row stands for one.
+    var address: String? {
+        if let completion { return completion }
+        // Provided rows may carry free text here (a note's body), so accept only real web URLs.
+        guard let pageURL, !pageURL.contains(where: \.isWhitespace),
+              let scheme = URL(string: pageURL)?.scheme?.lowercased(),
+              ["http", "https"].contains(scheme) else { return nil }
+        return pageURL
+    }
 }
 
 /// What the command bar searches, captured when it opens.
@@ -106,7 +116,7 @@ enum ResultBuilder {
     static let limits: [CommandBarResult.Group: Int] = [.tabs: 5, .pinned: 4, .history: 6, .commands: 4, .suggestions: 4]
 
     static func results(for query: String, pool: CandidatePool, suggestions: [String] = [],
-                        searchTemplate: String = AddressInput.defaultSearchTemplate,
+                        searchTemplate: String = AddressInput.defaultSearchTemplate, accepted: String? = nil,
                         now: Date = Date()) -> [CommandBarResult] {
         let trimmed = query.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return recentTabs(pool) }
@@ -129,26 +139,55 @@ enum ResultBuilder {
             let members = rows.filter { $0.group == group }.sorted { $0.score > $1.score }
             grouped += members.prefix(limits[group] ?? 5)
         }
-        return [topRow(trimmed, candidates: grouped, searchTemplate: searchTemplate)] + grouped
+        // Every candidate, not just the capped groups: a known page beyond a group's cap still counts.
+        let top = accepted.flatMap { acceptedRow($0, candidates: grouped + rows) }
+            ?? topRow(trimmed, candidates: rows, searchTemplate: searchTemplate)
+        return [top] + grouped
     }
 
-    /// "Go to" the best address match (autocomplete), else the typed URL, else "Search for".
+    /// The top row after Tab or →: exactly the accepted URL, whatever else ranks higher.
+    private static func acceptedRow(_ address: String, candidates: [CommandBarResult]) -> CommandBarResult? {
+        guard let url = URL(string: address) else { return nil }
+        let source = candidates.first { $0.address == address }
+        return CommandBarResult(id: "top", kind: .open(url), group: .top, title: Ranking.typedForm(of: address),
+                                subtitle: source?.title ?? "", icon: "arrow.right.circle", score: .infinity,
+                                completion: address, pageURL: address, faviconURL: source?.faviconURL)
+    }
+
+    /// The typed address exactly, else the best address match (autocomplete), else "Search for".
     static func topRow(_ query: String, candidates: [CommandBarResult], searchTemplate: String) -> CommandBarResult {
-        let best = candidates.filter { $0.completion != nil && $0.score >= 2000 }.max { $0.score < $1.score }
-        if let best, let completion = best.completion, let url = URL(string: completion),
-           Ranking.match(query, in: Ranking.typedForm(of: completion)) != nil {
+        var best = candidates.filter { $0.completion != nil && $0.score >= 2000 }.max { $0.score < $1.score }
+        if let completion = best?.completion, Ranking.match(query, in: Ranking.typedForm(of: completion)) == nil {
+            best = nil
+        }
+        if let typedURL = AddressInput.url(for: query, searchTemplate: searchTemplate),
+           typedURL != AddressInput.searchURL(query, template: searchTemplate) {
+            let known = knownPage(for: query, in: candidates)
+            let url = known?.completion.flatMap { URL(string: $0) } ?? typedURL
+            // Tab still completes to the best known page, as it does for partial input.
+            return CommandBarResult(id: "top", kind: .open(url), group: .top, title: "Go to \(query)",
+                                    subtitle: url.absoluteString, icon: "globe", score: .infinity,
+                                    completion: best?.completion ?? url.absoluteString,
+                                    pageURL: known?.completion, faviconURL: known?.faviconURL)
+        }
+        if let best, let completion = best.completion, let url = URL(string: completion) {
             return CommandBarResult(id: "top", kind: .open(url), group: .top, title: Ranking.typedForm(of: completion),
                                     subtitle: best.title, icon: "arrow.right.circle", score: .infinity,
                                     completion: completion, pageURL: completion, faviconURL: best.faviconURL)
         }
-        if let url = AddressInput.url(for: query, searchTemplate: searchTemplate),
-           url != AddressInput.searchURL(query, template: searchTemplate) {
-            return CommandBarResult(id: "top", kind: .open(url), group: .top, title: "Go to \(query)",
-                                    subtitle: url.absoluteString, icon: "globe", score: .infinity,
-                                    completion: url.absoluteString)
-        }
         return CommandBarResult(id: "top", kind: .search(query), group: .top, title: "Search for \u{201C}\(query)\u{201D}",
                                 subtitle: "", icon: "magnifyingglass", score: .infinity)
+    }
+
+    /// The known page at exactly the typed address, when it was typed without a scheme.
+    /// It supplies the right scheme (http-only sites) and the favicon.
+    private static func knownPage(for query: String, in candidates: [CommandBarResult]) -> CommandBarResult? {
+        let addresses = ["https://", "http://"].map { Ranking.withoutRootSlash($0 + query) }
+        return candidates
+            .filter { candidate in
+                candidate.completion.map { addresses.contains(Ranking.withoutRootSlash($0)) } ?? false
+            }
+            .max { $0.score < $1.score }
     }
 
     private static func recentTabs(_ pool: CandidatePool) -> [CommandBarResult] {

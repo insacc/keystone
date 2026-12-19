@@ -5,7 +5,8 @@ import SwiftUI
 
 /// The whole sidebar: header and URL bar, favorites, the Pinned/Today outline,
 /// and the bottom bar. One instance per window; AppShell moves it into the
-/// hover-reveal panel while the sidebar is hidden.
+/// hover-reveal panel while the sidebar is hidden. While the Library is open it
+/// takes the place of all of them.
 @MainActor
 public final class SidebarContainerView: NSView {
     /// Leading and trailing inset of every section; also the tab list's scroller gutter.
@@ -14,11 +15,18 @@ public final class SidebarContainerView: NSView {
     let favorites = FavoritesModel()
     private weak var shell: Shell?
     private var observing = false
+    private var stack = NSStackView()
+    private let scroll: SidebarScrollView
+    private(set) var libraryView: LibraryHostingView?
+    /// What was on screen at the last change; the Library closes when it moves on.
+    private var lastActive: (item: SidebarItemID?, space: SpaceID?)
 
     public init(shell: Shell) {
         self.shell = shell
         let actions = SidebarActions(tabs: shell.tabManager)
         outline = SidebarOutline(actions: actions)
+        scroll = SidebarScrollView(trailingGutter: Self.sideInset)
+        lastActive = (shell.tabManager.activeItemID, shell.tabManager.activeSpaceID)
         super.init(frame: NSRect(x: 0, y: 0, width: 240, height: 600))
         let address = shell.addressBar
         // "tab.new" is the command bar when installed (AppShell's fallback focuses the URL bar).
@@ -39,7 +47,6 @@ public final class SidebarContainerView: NSView {
         let top = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .top))
         let lower = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .bottom))
 
-        let scroll = SidebarScrollView(trailingGutter: Self.sideInset)
         scroll.documentView = outline.outlineView
         scroll.translatesAutoresizingMaskIntoConstraints = false
         // Holds the tab list's place in the stack; the scroll view itself reaches
@@ -49,11 +56,11 @@ public final class SidebarContainerView: NSView {
         let spaceTitle = NSHostingView(rootView: SpaceTitle(tabs: shell.tabManager))
 
         let stack = NSStackView(views: [header, grid, top, spaceTitle, tabsSlot, lower, bottom])
+        self.stack = stack
         stack.orientation = .vertical
         stack.alignment = .width
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 8, right: Self.sideInset)
-        stack.translatesAutoresizingMaskIntoConstraints = false
         stack.setCustomSpacing(2, after: spaceTitle)
         for view in [header, grid, top, spaceTitle, lower, bottom] {
             view.setContentHuggingPriority(.required, for: .vertical)
@@ -61,22 +68,29 @@ public final class SidebarContainerView: NSView {
         }
         tabsSlot.setContentHuggingPriority(.defaultLow, for: .vertical)
         tabsSlot.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
-        addSubview(stack)
-        NSLayoutConstraint.activate([
-            stack.leadingAnchor.constraint(equalTo: leadingAnchor),
-            stack.trailingAnchor.constraint(equalTo: trailingAnchor),
-            stack.topAnchor.constraint(equalTo: topAnchor),
-            stack.bottomAnchor.constraint(equalTo: bottomAnchor),
-        ])
+        fill(with: stack)
         Self.stretchSections(of: stack)
         installTabList(scroll, in: tabsSlot)
         setAccessibilityIdentifier("sidebar-content")
         favorites.start(shell.tabManager.store)
         startObserving()
+        observeLibrary()
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    /// Adds `view` pinned to all four edges.
+    private func fill(with view: NSView) {
+        view.translatesAutoresizingMaskIntoConstraints = false
+        addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: trailingAnchor),
+            view.topAnchor.constraint(equalTo: topAnchor),
+            view.bottomAnchor.constraint(equalTo: bottomAnchor),
+        ])
+    }
 
     private static func makeFavoritesGrid(_ model: FavoritesModel, shell: Shell,
                                           actions: SidebarActions) -> NSHostingView<FavoritesGrid> {
@@ -153,10 +167,50 @@ public final class SidebarContainerView: NSView {
         withObservationTracking {
             outline.apply(tabs.contents)
             _ = tabs.activeItemID
+            _ = tabs.activeSpaceID
             _ = tabs.tabStates
         } onChange: { [weak self] in
             Task { @MainActor in self?.startObserving() }
         }
+        closeLibraryIfActiveChanged(tabs)
+    }
+
+    // MARK: Library
+
+    /// Showing another item or space (a restored tab, ⌘T, a space shortcut) ends browsing.
+    private func closeLibraryIfActiveChanged(_ tabs: TabManager) {
+        let active = (item: tabs.activeItemID, space: tabs.activeSpaceID)
+        guard active != lastActive else { return }
+        lastActive = active
+        shell?.registry.library.close()
+    }
+
+    private func observeLibrary() {
+        guard let library = shell?.registry.library else { return }
+        let presented = withObservationTracking {
+            library.isPresented
+        } onChange: { [weak self] in
+            Task { @MainActor in self?.observeLibrary() }
+        }
+        setLibraryShown(presented, library: library)
+    }
+
+    /// Swaps the normal sidebar for the Library, or back.
+    private func setLibraryShown(_ shown: Bool, library: LibraryRegistry) {
+        guard shown != (libraryView != nil) else { return }
+        stack.isHidden = shown
+        scroll.isHidden = shown
+        guard shown else {
+            libraryView?.removeFromSuperview()
+            libraryView = nil
+            return
+        }
+        let view = LibraryHostingView(rootView: LibraryView(library: library))
+        // Its top row sits in the title bar, and the split view alone sets its width.
+        view.safeAreaRegions = []
+        view.sizingOptions = []
+        fill(with: view)
+        libraryView = view
     }
 }
 
