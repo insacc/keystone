@@ -66,7 +66,14 @@ extension CEFTab: KSBrowserViewDelegate {
         update { $0.progress = progress }
     }
 
-    public func browserView(_ view: KSBrowserView, loadStartedInMainFrame url: String) {}
+    public func browserView(_ view: KSBrowserView, loadStartedInMainFrame url: String) {
+        // Every frame's media report belongs to the old page.
+        mediaFrames.removeAll()
+        update {
+            $0.isAudible = false
+            $0.hasVideoPlaying = false
+        }
+    }
 
     public func browserView(_ view: KSBrowserView, loadEndedWithStatus status: Int) { pageLoaded() }
 
@@ -264,6 +271,7 @@ extension CEFTab: KSBrowserViewDelegate {
         case 0: .abnormal
         default: .other
         }
+        mediaFrames.removeAll()
         update {
             $0.isCrashed = true
             $0.isLoading = false

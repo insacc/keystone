@@ -1,4 +1,5 @@
 import AppKit
+import DesignSystem
 import SwiftUI
 
 /// Shows SwiftUI content in child panels of the browser window: the command bar,
@@ -28,7 +29,7 @@ public final class OverlayHost {
         public var cornerRadius: CGFloat
         public var hasShadow: Bool
 
-        public init(takesFocus: Bool = true, dismissOnOutsideClick: Bool = true, cornerRadius: CGFloat = 12,
+        public init(takesFocus: Bool = true, dismissOnOutsideClick: Bool = true, cornerRadius: CGFloat = CornerRadius.panel,
                     hasShadow: Bool = true) {
             self.takesFocus = takesFocus
             self.dismissOnOutsideClick = dismissOnOutsideClick
@@ -82,7 +83,7 @@ public final class OverlayHost {
         guard let window else { return }
         let panel = OverlayPanel(takesFocus: options.takesFocus)
         view.wantsLayer = true
-        view.layer?.cornerRadius = options.cornerRadius
+        view.layer?.applyCornerRadius(options.cornerRadius)
         view.layer?.masksToBounds = true
         panel.contentView = view
         panel.hasShadow = options.hasShadow
