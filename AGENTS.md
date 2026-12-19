@@ -52,6 +52,11 @@ work on this repo in parallel; these rules exist so their branches merge cleanly
 - Tests use Swift Testing (`import Testing`). Every module keeps its tests passing.
 - Multi-line collection literals end with a trailing comma (SwiftLint enforces it).
 
+## Releases
+
+Deploying a new version follows `RELEASE.md`: bump the version, green check,
+`make release`, which tags the source commit. Only release when the user asks.
+
 ## Before handing back
 
 1. `scripts/check.sh` passes (it generates the project, builds the app, runs

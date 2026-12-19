@@ -28,8 +28,9 @@ struct PictureInPictureTitleView: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            // Filled, so Chromium's site name underneath is fully hidden.
-            .background(RoundedRectangle.continuous(CornerRadius.control).fill(Color.black.opacity(0.6)))
+            // Opaque, so Chromium's own favicon and site name underneath never show through,
+            // even after PictureInPictureTitleMask has faded out.
+            .background(RoundedRectangle.continuous(CornerRadius.control).fill(Color.black))
             .contentShape(RoundedRectangle.continuous(CornerRadius.control))
         }
         .buttonStyle(.plain)
