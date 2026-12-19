@@ -15,6 +15,13 @@ struct SidebarHeader: View {
 
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
+    /// Height of the URL bar row, the last row of the header.
+    nonisolated static let urlBarHeight: CGFloat = 30
+
+    /// The URL bar row's rect, given the header's rect in a top-left-origin space.
+    nonisolated static func urlBarRect(inHeader header: CGRect) -> CGRect {
+        CGRect(x: header.minX, y: header.maxY - urlBarHeight, width: header.width, height: urlBarHeight)
+    }
 
     /// Reads `tabStates`, which is observed; `activeTab.state` is not.
     private var activeState: TabState? {
@@ -51,7 +58,7 @@ struct SidebarHeader: View {
             }
             .padding(.leading, 4)
             .padding(.trailing, 8)
-            .frame(height: 30)
+            .frame(height: Self.urlBarHeight)
             .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
         }
     }

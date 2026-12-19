@@ -14,6 +14,38 @@ import Testing
     }
     #expect(registry.commands.command("tab.reopen")?.shortcut == KeyboardShortcut("t", modifiers: [.command, .shift]))
     #expect(registry.shortcuts.conflicts.isEmpty)
+    let sidebar = registry.commands.command("commandbar.location.sidebar")
+    #expect(sidebar != nil)
+    #expect(sidebar?.menu == nil && sidebar?.shortcut == nil, "the sidebar's click only: no menu item, no shortcut")
+}
+
+// MARK: Anchored placement
+
+/// The card's top-left corner sits on the URL bar's; the panel adds the shadow margins.
+@MainActor
+@Test func anchoredPlacementPutsTheCardOnTheURLBar() throws {
+    let urlBar = CGRect(x: 10, y: 44, width: 220, height: 30)
+    let placement = try #require(CommandBarPresenter.anchoredPlacement(over: urlBar,
+                                                                       contentSize: CGSize(width: 1400, height: 900)))
+    #expect(placement.layout == .anchored(cardWidth: CommandBarLayout.anchoredWidth, maxHeight: CommandBarView.maxHeight))
+    #expect(placement.frame.minX + CommandBarLayout.horizontalMargin == urlBar.minX)
+    #expect(placement.frame.minY + CommandBarLayout.topMargin == urlBar.minY)
+    #expect(placement.frame.width == CommandBarLayout.anchoredWidth + 2 * CommandBarLayout.horizontalMargin)
+    #expect(placement.frame.height
+        == CommandBarView.maxHeight + CommandBarLayout.topMargin + CommandBarLayout.bottomMargin)
+}
+
+@MainActor
+@Test func anchoredPlacementShrinksToANarrowWindowOrGivesUp() throws {
+    let urlBar = CGRect(x: 10, y: 44, width: 220, height: 30)
+    let narrow = try #require(CommandBarPresenter.anchoredPlacement(over: urlBar,
+                                                                    contentSize: CGSize(width: 400, height: 300)))
+    #expect(narrow.layout == .anchored(cardWidth: 400 - 10 - CommandBarLayout.windowGap,
+                                       maxHeight: 300 - 44 - CommandBarLayout.windowGap))
+    #expect(CommandBarPresenter.anchoredPlacement(over: urlBar, contentSize: CGSize(width: 230, height: 900)) == nil,
+            "narrower than the URL bar")
+    #expect(CommandBarPresenter.anchoredPlacement(over: urlBar, contentSize: CGSize(width: 1400, height: 160)) == nil,
+            "too little room below the bar")
 }
 
 // MARK: Ranking

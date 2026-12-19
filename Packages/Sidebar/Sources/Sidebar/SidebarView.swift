@@ -30,10 +30,9 @@ public final class SidebarContainerView: NSView {
         let header = NSHostingView(rootView: SidebarHeader(tabs: shell.tabManager, address: address,
                                                            accessories: shell.registry.urlBarAccessories,
                                                            onToggleSidebar: { commands.perform("sidebar.toggle") },
-                                                           onOpenLocation: { commands.perform("address.focus") },
+                                                           onOpenLocation: { Self.openLocation(commands) },
                                                            onSearch: { [weak self] in self?.openLocation() }))
-        // The header's first row sits in the title bar beside the window buttons.
-        header.safeAreaRegions = []
+        configureHeader(header, address: address)
         let grid = Self.makeFavoritesGrid(favorites, shell: shell, actions: actions)
         let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
                                                               actions: actions, onNewTab: newTab))
@@ -98,12 +97,34 @@ public final class SidebarContainerView: NSView {
         ])
     }
 
-    /// The URL bar's search icon: same as ⌘L (the command bar when installed).
+    /// The URL bar's search icon: same as clicking the bar (the command bar drops down
+    /// from it when installed).
     private func openLocation() {
         guard let shell else { return }
         // End inline editing first, or the URL bar keeps the typed text after navigating.
         if let window, window.firstResponder is NSTextView { window.makeFirstResponder(nil) }
-        if !shell.registry.commands.perform("address.focus") { shell.addressBar.focus(newTab: false) }
+        if !Self.openLocation(shell.registry.commands) { shell.addressBar.focus(newTab: false) }
+    }
+
+    /// The command bar dropped down from the URL bar when installed, else AppShell's
+    /// "address.focus". False when neither ran.
+    private static func openLocation(_ commands: CommandRegistry) -> Bool {
+        commands.perform("commandbar.location.sidebar") || commands.perform("address.focus")
+    }
+
+    private func configureHeader(_ header: NSHostingView<some View>, address: AddressBarModel) {
+        // The header's first row sits in the title bar beside the window buttons.
+        header.safeAreaRegions = []
+        // Tells the command bar where the URL bar is, so it drops down from it. Nil while the
+        // sidebar is in the hover-reveal panel, so the bar opens centred there.
+        address.locationAnchor = { [weak self, weak header] in
+            guard let header, let window = header.window, window === self?.shell?.overlays.window,
+                  let content = window.contentView else { return nil }
+            let rect = content.convert(header.bounds, from: header)
+            let topLeft = content.isFlipped ? rect
+                : CGRect(x: rect.minX, y: content.bounds.height - rect.maxY, width: rect.width, height: rect.height)
+            return SidebarHeader.urlBarRect(inHeader: topLeft)
+        }
     }
 
     /// Every section spans the sidebar. Without this a SwiftUI section keeps its
