@@ -105,13 +105,10 @@ private struct ResultRow: View {
     var body: some View {
         HStack(spacing: 10) {
             icon.frame(width: 18)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(result.title).lineLimit(1)
-                if !result.subtitle.isEmpty, result.group != .commands {
-                    Text(result.subtitle).font(.caption).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            Spacer()
+            // One line per row: the URL / space name stays on the data (matching,
+            // tests) but is not drawn.
+            Text(result.title).lineLimit(1).truncationMode(.tail)
+            Spacer(minLength: 8)
             if result.group == .commands, !result.subtitle.isEmpty {
                 Text(result.subtitle).font(.caption.monospaced()).foregroundStyle(.secondary)
             }
@@ -120,7 +117,7 @@ private struct ResultRow: View {
             }
         }
         .padding(.horizontal, 10)
-        .padding(.vertical, 6)
+        .padding(.vertical, 8)
         // The selection follows the pointer, so it is the row's hover: the active
         // space's accent, with the shared row radius and timing.
         .background(RoundedRectangle(cornerRadius: Interaction.rowCornerRadius)
