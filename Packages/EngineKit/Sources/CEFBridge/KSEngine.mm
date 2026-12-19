@@ -70,7 +70,8 @@ KSRequestFilterBlock CurrentRequestFilter() {
 
 #pragma mark - Picture-in-picture window buttons
 
-/// Set while a press on the picture-in-picture X is handled with Keystone in the background.
+/// Set while a press on the picture-in-picture X or Minimize button is handled with Keystone
+/// in the background.
 static bool g_keep_in_background = false;
 
 /// When "Back to tab" was last clicked (NSEvent timestamp); 0 once consumed.
@@ -94,9 +95,12 @@ static BOOL IsOverPictureInPictureButton(NSEvent *event, const char *label_name)
     return [label isEqualToString:expected] || [title isEqualToString:expected];
 }
 
-static BOOL IsPictureInPictureClosePress(NSEvent *event) {
+/// A press on a picture-in-picture button that dismisses the window without returning to
+/// its tab: X ("Close") or "Minimize".
+static BOOL IsPictureInPictureDismissPress(NSEvent *event) {
     return g_running && event.type == NSEventTypeLeftMouseDown
-        && IsOverPictureInPictureButton(event, "IDS_PICTURE_IN_PICTURE_CLOSE_CONTROL_TEXT");
+        && (IsOverPictureInPictureButton(event, "IDS_PICTURE_IN_PICTURE_CLOSE_CONTROL_TEXT")
+            || IsOverPictureInPictureButton(event, "IDS_PICTURE_IN_PICTURE_MINIMIZE_CONTROL_TEXT"));
 }
 
 static BOOL IsBackToTabClick(NSEvent *event) {
@@ -105,20 +109,20 @@ static BOOL IsBackToTabClick(NSEvent *event) {
 }
 
 static BOOL ShouldDelayWindowOrdering(NSView *view, SEL selector, NSEvent *event) {
-    if (NSApp.active || !IsPictureInPictureClosePress(event)) return NO;
+    if (NSApp.active || !IsPictureInPictureDismissPress(event)) return NO;
     g_keep_in_background = true;
     return YES;
 }
 
-/// Closing picture-in-picture must not bring Keystone in front of the app in use.
+/// Closing or minimizing picture-in-picture must not bring Keystone in front of the app in use.
 /// Adds an AppKit hook that Chromium's view does not implement; never replaces one.
-static void InstallPictureInPictureCloseHook() {
+static void InstallPictureInPictureDismissHook() {
     Class viewClass = NSClassFromString(@"BridgedContentView");
     SEL selector = @selector(shouldDelayWindowOrderingForEvent:);
     Method original = class_getInstanceMethod(NSView.class, selector);
     if (!viewClass || !class_addMethod(viewClass, selector, (IMP)ShouldDelayWindowOrdering,
                                        method_getTypeEncoding(original))) {
-        NSLog(@"EngineKit: closing picture-in-picture will bring Keystone to the front.");
+        NSLog(@"EngineKit: closing or minimizing picture-in-picture will bring Keystone to the front.");
     }
 }
 
@@ -167,6 +171,17 @@ static void InstallPictureInPictureCloseHook() {
 
 namespace {
 
+/// Appends `feature` to Chromium's `--disable-features` list, keeping any features already listed.
+void DisableChromiumFeature(CefRefPtr<CefCommandLine> command_line, const std::string &feature) {
+    static const char kDisableFeatures[] = "disable-features";
+    std::string value = feature;
+    if (command_line->HasSwitch(kDisableFeatures)) {
+        std::string existing = command_line->GetSwitchValue(kDisableFeatures).ToString();
+        if (!existing.empty()) value = existing + "," + feature;
+    }
+    command_line->AppendSwitchWithValue(kDisableFeatures, value);
+}
+
 class KSApp : public CefApp, public CefBrowserProcessHandler {
  public:
     /// `extension_paths`: comma-separated folders, empty for none.
@@ -178,6 +193,17 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
     void OnBeforeCommandLineProcessing(const CefString &process_type,
                                        CefRefPtr<CefCommandLine> command_line) override {
         if (!process_type.empty()) return;
+        // Show Chromium's PiP title only together with the controls, which Keystone covers
+        // (see Media's PictureInPictureTitleMask). Without this it also shows when the window
+        // opens and stays up on sites with little media history.
+        static const char kPipTitleFeature[] = "VideoPipForceTrustedForMediaPlaybackForTesting";
+        std::string features = command_line->GetSwitchValue("enable-features").ToString();
+        features = features.empty() ? kPipTitleFeature : features + "," + kPipTitleFeature;
+        command_line->AppendSwitchWithValue("enable-features", features);
+        // FedCM's account chooser needs a Chrome browser window. Keystone's browsers are
+        // Alloy style, so it dereferences null and crashes the browser process
+        // (content/browser/webid). Sites fall back to popup/redirect sign-in.
+        DisableChromiumFeature(command_line, "FedCm");
         if (mock_keychain_) command_line->AppendSwitch("use-mock-keychain");
         if (!extension_paths_.empty()) {
             command_line->AppendSwitchWithValue("load-extension", extension_paths_);
@@ -246,7 +272,7 @@ static void (^g_will_quit_handler)(void) = nil;
         return code == 0 ? -1 : code;
     }
     g_running = true;
-    InstallPictureInPictureCloseHook();
+    InstallPictureInPictureDismissHook();
     return 0;
 }
 
@@ -479,6 +505,11 @@ class CompletionDone : public CefCompletionCallback {
     if (![self cookieManager]->DeleteCookies(ks::Std(url), ks::Std(name), new DeleteCookiesDone(completion))) {
         completion(0);
     }
+}
+
+- (void)flushCookies {
+    auto manager = [self cookieManager];
+    if (manager) manager->FlushStore(nullptr);
 }
 
 - (void)clearHTTPCache:(void (^)(void))completion {

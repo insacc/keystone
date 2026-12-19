@@ -128,6 +128,43 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     harness.tabs.stop()
 }
 
+@MainActor
+@Test func closedMediaStaysHiddenWhileTheTabStillSoundsAudible() async throws {
+    let harness = try await Harness()
+    let center = harness.media.center
+    var exits: [Bool] = []
+    harness.media.pip.setPictureInPicture = { _, enter in
+        exits.append(enter)
+        return true
+    }
+    let (id, tab) = try await harness.open("https://youtube.example/watch")
+    tab.simulateMedia(audible: true, videoPlaying: true, session: session("Video"))
+    try await harness.settle(id) { $0.hasVideoPlaying }
+    #expect(center.current?.id == id)
+
+    await harness.media.close(id)
+    #expect(center.entries[id] == nil)
+    #expect(exits.contains(false), "picture-in-picture exited")
+    #expect(tab.executedScripts.last?.script == MediaCenter.pauseScript)
+
+    // The paused session arrives and video stops, but audible lags for a couple of seconds.
+    tab.simulateMedia(audible: true, videoPlaying: false, session: session("Video", playing: false))
+    try await harness.settle(id) { !$0.hasVideoPlaying }
+    await harness.media.tabsChanged()
+    #expect(center.entries[id] == nil, "the paused session wins over the lagging audible flag")
+    #expect(harness.nowPlaying.published.last == .some(nil), "Now Playing cleared")
+
+    tab.simulateMedia(audible: false, videoPlaying: false, session: session("Video", playing: false))
+    try await harness.settle(id) { !$0.isAudible }
+    #expect(center.entries[id] == nil)
+
+    // Playing again brings it back.
+    tab.simulateMedia(audible: true, videoPlaying: true, session: session("Video"))
+    try await harness.settle(id) { $0.hasVideoPlaying }
+    #expect(center.current?.id == id)
+    harness.tabs.stop()
+}
+
 /// MediaPlayer reads the artwork on a background queue; that used to crash the app.
 @Test func artworkCanBeReadOffTheMainThread() async {
     let size = await Task.detached {
@@ -284,6 +321,26 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     await harness.media.tabsChanged()
     #expect(calls == [true, true])
     #expect(pip.poppedOut == [video])
+    harness.tabs.stop()
+}
+
+@MainActor
+@Test func clickingTheFloatingTitleEndsPictureInPictureAndShowsTheTab() async throws {
+    let harness = try await Harness()
+    let (video, videoTab) = try await harness.open("https://youtube.example/watch")
+    videoTab.simulateMedia(audible: true, videoPlaying: true)
+    try await harness.settle(video) { $0.hasVideoPlaying }
+    let videoSpace = harness.tabs.activeSpaceID
+
+    let space = try await harness.shell.store.createSpace(name: "Other")
+    await harness.tabs.switchToSpace(space.id)
+    _ = try await harness.open("https://docs.example/")
+
+    await harness.media.openFromPictureInPicture(video, shell: harness.shell)
+    #expect(harness.tabs.activeItemID == video)
+    #expect(harness.tabs.activeSpaceID == videoSpace)
+    let exit = videoTab.executedScripts.first { $0.script == AutoPictureInPicture.exitScript }
+    #expect(exit?.userGesture == true)
     harness.tabs.stop()
 }
 

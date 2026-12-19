@@ -15,29 +15,37 @@ struct SidebarHeader: View {
 
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
+    /// Point size of the toggle and navigation glyphs: one size so they share a baseline and weight.
+    static let navGlyphSize: CGFloat = 13
+    /// Centres the buttons on the window's own buttons, 16 pt below the window's top.
+    static let buttonRowHeight: CGFloat = 32
+    /// Gap before each button: the full 6 pt when there is room, 2 pt in the narrowest sidebar.
+    static let buttonGap: ClosedRange<CGFloat> = 2...6
+    /// As tall as a tab row.
+    static let urlBarHeight: CGFloat = SidebarOutline.rowHeight
 
-    /// Reads `tabStates`, which is observed; `activeTab.state` is not.
-    private var activeState: TabState? {
-        tabs.activeItemID.flatMap { tabs.tabStates[$0] }
-    }
+    /// Whether the active tab is loading: Reload becomes Stop.
+    private var isLoading: Bool { activeState?.isLoading == true }
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 10) {
             // One row with the window buttons, like Arc: toggle and the nav arrows
             // clustered at the left, next to the traffic lights.
-            HStack(spacing: 2) {
+            HStack(spacing: 0) {
                 Spacer().frame(width: Self.windowButtonsWidth)
+                buttonGap
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
-                navButton("chevron.left", "Back", enabled: activeState?.canGoBack == true) {
-                    tabs.activeTab?.goBack()
-                }
-                navButton("chevron.right", "Forward", enabled: activeState?.canGoForward == true) {
+                buttonGap
+                BackButton(tabs: tabs).disabled(activeState?.canGoBack != true)
+                buttonGap
+                navButton("arrow.right", "Forward", enabled: activeState?.canGoForward == true) {
                     tabs.activeTab?.goForward()
                 }
-                navButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
-                Spacer()
+                buttonGap
+                reloadButton
+                Spacer(minLength: 0)
             }
-            .frame(height: 28)
+            .frame(height: Self.buttonRowHeight)
             // The row is the window's title bar: drag to move, double-click to zoom.
             .background(WindowDragArea())
             HStack(spacing: 6) {
@@ -49,17 +57,43 @@ struct SidebarHeader: View {
                 URLBar(tabs: tabs, state: tabs.activeTabState, address: address, onOpenLocation: onOpenLocation)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
-            .padding(.leading, 4)
+            .padding(.leading, 6)
             .padding(.trailing, 8)
-            .frame(height: 30)
-            .background(RoundedRectangle(cornerRadius: 8).fill(Color.primary.opacity(0.07)))
+            .frame(height: Self.urlBarHeight)
+            .background(RoundedRectangle.continuous(CornerRadius.row).fill(Color.primary.opacity(0.07)))
         }
+        // With the sidebar's 10 pt section spacing: 14 pt below the URL bar, as above it.
+        .padding(.bottom, 4)
     }
 
+    /// Reload, or Stop while the active tab loads. `xmark` is drawn 1pt smaller:
+    /// at the same size it looks bigger than the arrows.
+    private var reloadButton: some View {
+        let loading = isLoading
+        return navButton(loading ? "xmark" : "arrow.clockwise",
+                         loading ? "Stop" : "Reload",
+                         enabled: tabs.activeTab != nil,
+                         pointSize: loading ? Self.navGlyphSize - 1 : Self.navGlyphSize) {
+            if loading { tabs.activeTab?.stop() } else { tabs.activeTab?.reload() }
+        }
+        .contentTransition(.symbolEffect(.replace))
+        .animation(Interaction.animation, value: loading)
+    }
+
+    private var buttonGap: some View {
+        Spacer(minLength: 0).frame(minWidth: Self.buttonGap.lowerBound, maxWidth: Self.buttonGap.upperBound)
+    }
+
+    /// The active tab's state from `tabStates`, which is observed; `activeTab.state`
+    /// is not, so reading that would leave the header on the state it first saw.
+    private var activeState: TabState? { tabs.activeItemID.flatMap { tabs.tabStates[$0] } }
+
+    /// Secondary like the search glyph and the sidebar's `ChromeButton`s; one step fainter when disabled.
     private func navButton(_ symbol: String, _ label: String, enabled: Bool,
+                           pointSize: CGFloat = SidebarHeader.navGlyphSize,
                            action: @escaping () -> Void) -> some View {
-        ChromeIconButton(symbol, label: label, action: action)
-            .foregroundStyle(enabled ? .primary : .tertiary)
+        ChromeIconButton(symbol, label: label, pointSize: pointSize, action: action)
+            .foregroundStyle(enabled ? .secondary : .quaternary)
             .disabled(!enabled)
     }
 }

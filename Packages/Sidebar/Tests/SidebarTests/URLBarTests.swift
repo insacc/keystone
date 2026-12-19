@@ -55,15 +55,17 @@ private func urlField(in view: NSView) -> URLField? {
     #expect(field.stringValue == "c.example")
 }
 
-/// A long domain ends with an ellipsis instead of being clipped; while editing, the full URL scrolls.
+/// An address that doesn't fit ends with an ellipsis instead of being clipped; only the URL
+/// being edited scrolls, and truncation returns however editing ends.
 @MainActor
-@Test func urlFieldTruncatesUnlessEditing() throws {
+@Test(arguments: [#selector(NSResponder.insertNewline(_:)), #selector(NSResponder.cancelOperation(_:)), nil])
+func urlFieldTruncatesUnlessEditing(endingWith command: Selector?) throws {
     let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled],
                           backing: .buffered, defer: false)
     let field = URLField()
-    field.frame = NSRect(x: 0, y: 0, width: 80, height: 22)
+    field.frame = NSRect(x: 0, y: 0, width: 80, height: 16)
     window.contentView?.addSubview(field)
-    field.currentURL = URL(string: "https://developer.mozilla.org/")
+    field.currentURL = URL(string: "https://developer.mozilla.org/en-US/docs/Web")
     let cell = try #require(field.cell)
     #expect(field.lineBreakMode == .byTruncatingTail)
     #expect(!cell.isScrollable)
@@ -71,9 +73,17 @@ private func urlField(in view: NSView) -> URLField? {
     field.beginEditing(newTab: false)
     #expect(field.isEditing)
     #expect(cell.isScrollable)
+    #expect(!cell.wraps)
+    let editor = try #require(field.currentEditor() as? NSTextView)
+    #expect(editor.selectedRange().length == field.stringValue.utf16.count)
 
-    field.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification))
+    if let command {
+        #expect(field.control(field, textView: editor, doCommandBy: command))
+    } else {
+        window.makeFirstResponder(nil)
+    }
     #expect(!field.isEditing)
-    #expect(!cell.isScrollable)
+    #expect(field.stringValue == "developer.mozilla.org")
     #expect(field.lineBreakMode == .byTruncatingTail)
+    #expect(!cell.isScrollable)
 }
