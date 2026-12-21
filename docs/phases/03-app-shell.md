@@ -70,6 +70,7 @@
 | ⌘W | close tab |
 | ⌘L | focus the address field |
 | ⌘R | reload |
+| ⇧⌘R | reload without cache |
 | ⌘[ | back |
 | ⌘] | forward |
 | ⌥⌘I | DevTools |
