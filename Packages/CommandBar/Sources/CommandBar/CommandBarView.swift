@@ -84,7 +84,7 @@ struct CommandBarView: View {
                     return .handled
                 }
         }
-        .padding(.horizontal, 16)
+        .padding(.horizontal, 20)
         .frame(height: layout.fieldHeight)
         .onChange(of: model.focusRequest, initial: true) { fieldFocused = true }
     }
@@ -110,9 +110,9 @@ struct CommandBarView: View {
                             Text(title)
                                 .font(.caption.weight(.semibold))
                                 .foregroundStyle(.secondary)
-                                .padding(.horizontal, 16)
-                                .padding(.top, 8)
-                                .padding(.bottom, 2)
+                                .padding(.horizontal, 20)
+                                .padding(.top, 12)
+                                .padding(.bottom, 4)
                         }
                         ResultRow(result: result, isSelected: index == model.selection)
                             .id(result.id)
@@ -121,7 +121,7 @@ struct CommandBarView: View {
                             .onHover { if $0 { model.selection = index } }
                     }
                 }
-                .padding(.vertical, 6)
+                .padding(.vertical, 8)
             }
             .frame(maxHeight: listMaxHeight)
             .fixedSize(horizontal: false, vertical: true)
@@ -154,14 +154,14 @@ private struct ResultRow: View {
                 Text("Switch to Tab").font(.caption).foregroundStyle(.secondary)
             }
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 9)
         // The selection follows the pointer, so it is the row's hover: the active
         // space's accent, with the shared row radius and timing.
         .background(RoundedRectangle.continuous(CornerRadius.row)
             .fill(isSelected ? Color(nsColor: Palette.accent).opacity(0.22) : .clear))
         .animation(Interaction.animation, value: isSelected)
-        .padding(.horizontal, 6)
+        .padding(.horizontal, 8)
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
     }
