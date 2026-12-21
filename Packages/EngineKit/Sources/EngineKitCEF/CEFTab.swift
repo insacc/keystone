@@ -80,6 +80,10 @@ public final class CEFTab: NSObject, EngineTab {
     public func goBack() { browserView.goBack() }
     public func goForward() { browserView.goForward() }
 
+    public func historyURL(_ direction: HistoryDirection) -> URL? {
+        browserView.historyURL(atOffset: direction == .back ? -1 : 1).flatMap(URL.init(string:))
+    }
+
     public func backHistory() async -> [NavigationEntry] {
         // Without a browser `devTools` would wait for one that is still being created.
         guard browserView.hasBrowser,

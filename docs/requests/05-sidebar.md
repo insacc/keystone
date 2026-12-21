@@ -27,3 +27,25 @@
 
 - Workaround in place: none needed.
 - Status: done (added to AppShell together with the Library, as a cross-module task rather than a phase)
+
+## Neighbouring history entry
+
+- Module: EngineKit
+- Needed by: 05-sidebar. ⌘-clicking Back or Forward opens the previous or next page in a background tab while the current tab stays put. `EngineTab` can move through history but could not report the URL of the neighbouring entry without going there.
+- Proposed API:
+
+  ```swift
+  /// A step through a tab's history.
+  public enum HistoryDirection: Sendable {
+      case back, forward
+  }
+
+  // EngineTab
+  /// The page `goBack()` or `goForward()` would lead to, without going there. Nil when there is none.
+  func historyURL(_ direction: HistoryDirection) -> URL?
+  ```
+
+  Backed by `-[KSBrowserView historyURLAtOffset:]` in CEFBridge (reads `GetNavigationEntries`). AppShell gained `TabManager.openHistoryPage(_:of:)`, which opens that URL in a background tab below the current one.
+
+- Workaround in place: none needed.
+- Status: done (added with the feature as an approved exception, like `tabDidRequestActivation` in `17-media.md`)

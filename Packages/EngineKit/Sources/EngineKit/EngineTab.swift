@@ -106,6 +106,11 @@ public struct NavigationEntry: Sendable, Equatable, Identifiable {
     }
 }
 
+/// A step through a tab's history.
+public enum HistoryDirection: Sendable {
+    case back, forward
+}
+
 /// One web page: a view to put on screen, navigation, state and page actions.
 @MainActor
 public protocol EngineTab: AnyObject {
@@ -127,6 +132,9 @@ public protocol EngineTab: AnyObject {
     func load(_ url: URL)
     func goBack()
     func goForward()
+    /// The page `goBack()` or `goForward()` would lead to, without going there.
+    /// Nil when there is none.
+    func historyURL(_ direction: HistoryDirection) -> URL?
     /// The pages behind the current one, nearest first. Empty when there are none.
     func backHistory() async -> [NavigationEntry]
     /// Goes straight to an entry from `backHistory()`. No-op if it no longer exists.
