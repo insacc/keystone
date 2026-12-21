@@ -313,15 +313,9 @@ private struct SplitRowFixture {
     let (outline, cell) = (fixture.outline, fixture.cell)
     let row = outline.outlineView.row(forItem: fixture.entry)
 
-    let application = NSApplication.shared
     for (tile, pane) in zip(cell.tiles.tiles, fixture.panes) {
         let point = tile.convert(NSPoint(x: tile.bounds.midX, y: tile.bounds.midY), to: nil)
-        let click = try #require(NSEvent.mouseEvent(with: .leftMouseUp, location: point, modifierFlags: [], timestamp: 0,
-                                                    windowNumber: fixture.window.windowNumber, context: nil,
-                                                    eventNumber: 0, clickCount: 1, pressure: 0))
-        application.postEvent(click, atStart: true)
-        _ = application.nextEvent(matching: .leftMouseUp, until: .now + 1, inMode: .default, dequeue: true)
-        #expect(outline.clickedPane(inRow: row) == pane)
+        #expect(outline.pane(inRow: row, atWindowLocation: point) == pane)
     }
 
     outline.beginRename(fixture.entry)
