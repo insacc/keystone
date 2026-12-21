@@ -140,12 +140,16 @@ enum ResultBuilder {
             grouped += members.prefix(limits[group] ?? 5)
         }
         // Every candidate, not just the capped groups: a known page beyond a group's cap still counts.
-        let top = accepted.flatMap { acceptedRow($0, candidates: grouped + rows) }
-            ?? topRow(trimmed, candidates: rows, searchTemplate: searchTemplate)
-        return [top] + grouped
+        let acceptedAddress = accepted.flatMap { acceptedRow($0, candidates: grouped + rows) }
+        let address = acceptedAddress ?? addressRow(trimmed, candidates: rows, searchTemplate: searchTemplate)
+        let search = searchRow(trimmed, completion: address?.completion, searchTemplate: searchTemplate)
+        // Search comes first unless the text is itself an address (typed, or accepted with Tab or →).
+        let isAddress = acceptedAddress != nil || typedURL(trimmed, searchTemplate: searchTemplate) != nil
+        let top = isAddress ? [address, search] : [search, address]
+        return top.compactMap { $0 } + grouped
     }
 
-    /// The top row after Tab or →: exactly the accepted URL, whatever else ranks higher.
+    /// The address row after Tab or →: exactly the accepted URL, whatever else ranks higher.
     private static func acceptedRow(_ address: String, candidates: [CommandBarResult]) -> CommandBarResult? {
         guard let url = URL(string: address) else { return nil }
         let source = candidates.first { $0.address == address }
@@ -154,15 +158,22 @@ enum ResultBuilder {
                                 completion: address, pageURL: address, faviconURL: source?.faviconURL)
     }
 
+    /// The URL `query` spells out, or nil when it is search text.
+    private static func typedURL(_ query: String, searchTemplate: String) -> URL? {
+        guard let url = AddressInput.url(for: query, searchTemplate: searchTemplate),
+              url != AddressInput.searchURL(query, template: searchTemplate) else { return nil }
+        return url
+    }
+
     /// The typed URL or domain when its host is complete, else a known address that starts with
-    /// exactly what was typed (autocomplete), else the typed URL, else "Search for" with the configured engine.
-    static func topRow(_ query: String, candidates: [CommandBarResult], searchTemplate: String) -> CommandBarResult {
-        // Only an address that starts with exactly what was typed may autocomplete the top row.
+    /// exactly what was typed (autocomplete), else the typed URL, else nothing.
+    private static func addressRow(_ query: String, candidates: [CommandBarResult],
+                                   searchTemplate: String) -> CommandBarResult? {
+        // Only an address that starts with exactly what was typed may autocomplete the address row.
         let best = candidates
             .filter { $0.completion.map { Ranking.isAddressPrefix(query, of: $0) } ?? false }
             .max { $0.score < $1.score }
-        let typedURL = AddressInput.url(for: query, searchTemplate: searchTemplate)
-            .flatMap { $0 == AddressInput.searchURL(query, template: searchTemplate) ? nil : $0 }
+        let typedURL = typedURL(query, searchTemplate: searchTemplate)
         // A typed address whose host is already known is complete: Enter opens exactly it, never a
         // deeper page under it. A half-typed host ("https://git", "www.git") still autocompletes.
         if let typedURL, best == nil || hasKnownHost(typedURL, in: candidates) {
@@ -174,13 +185,20 @@ enum ResultBuilder {
                                     completion: best?.completion ?? url.absoluteString,
                                     pageURL: known?.completion, faviconURL: known?.faviconURL)
         }
-        if let best, let completion = best.completion, let url = URL(string: completion) {
-            return CommandBarResult(id: "top", kind: .open(url), group: .top, title: Ranking.typedForm(of: completion),
-                                    subtitle: best.title, icon: "arrow.right.circle", score: .infinity,
-                                    completion: completion, pageURL: completion, faviconURL: best.faviconURL)
-        }
-        return CommandBarResult(id: "top", kind: .search(query), group: .top, title: "Search for \u{201C}\(query)\u{201D}",
-                                subtitle: "", icon: "magnifyingglass", score: .infinity)
+        guard let best, let completion = best.completion, let url = URL(string: completion) else { return nil }
+        return CommandBarResult(id: "top", kind: .open(url), group: .top, title: Ranking.typedForm(of: completion),
+                                subtitle: best.title, icon: "arrow.right.circle", score: .infinity,
+                                completion: completion, pageURL: completion, faviconURL: best.faviconURL)
+    }
+
+    /// Searches the configured engine. `completion` is the address row's, so Tab still
+    /// completes to the best match while this row is selected.
+    private static func searchRow(_ query: String, completion: String?, searchTemplate: String) -> CommandBarResult {
+        let quoted = "\u{201C}\(query)\u{201D}"
+        let title = SearchEngineName.name(searchTemplate: searchTemplate).map { "Search \(quoted) with \($0)" }
+            ?? "Search for \(quoted)"
+        return CommandBarResult(id: "search", kind: .search(query), group: .top, title: title,
+                                subtitle: "", icon: "magnifyingglass", score: .infinity, completion: completion)
     }
 
     /// True when some known page is on `url`'s host ("www." ignored), so the host was typed in full.
