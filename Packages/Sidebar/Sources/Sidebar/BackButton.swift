@@ -8,15 +8,17 @@ import SwiftUI
 /// tab's previous pages. AppKit, so the menu can take over the held mouse.
 /// Turn it off with `.disabled(_:)`: SwiftUI sets an NSControl's `isEnabled` from
 /// the environment after `updateNSView`, so a value set there would not last.
+/// The header sets how a disabled button looks (`SidebarHeader.navState`).
 struct BackButton: NSViewRepresentable {
     let tabs: TabManager
 
     func makeCoordinator() -> Coordinator { Coordinator(tabs: tabs) }
 
     func makeNSView(context: Context) -> ChromeButton {
-        let button = ChromeButton(symbol: "chevron.left", label: "Back",
-                                  size: ChromeIconButton.defaultSize.width, pointSize: 13)
-        // Match the SwiftUI buttons beside it, which only change colour when disabled.
+        // Forward's glyph mirrored, in `ChromeButton`'s own secondary colour like the rest of the row.
+        let button = ChromeButton(symbol: "arrow.left", label: "Back",
+                                  size: ChromeIconButton.defaultSize.width, pointSize: SidebarHeader.navGlyphSize)
+        // The header dims every disabled nav button by the same opacity; don't dim twice.
         (button.cell as? NSButtonCell)?.imageDimsWhenDisabled = false
         button.target = context.coordinator
         button.action = #selector(Coordinator.goBack)
@@ -27,9 +29,7 @@ struct BackButton: NSViewRepresentable {
         return button
     }
 
-    func updateNSView(_ button: ChromeButton, context: Context) {
-        button.contentTintColor = context.environment.isEnabled ? .labelColor : .tertiaryLabelColor
-    }
+    func updateNSView(_ button: ChromeButton, context: Context) {}
 
     func sizeThatFits(_ proposal: ProposedViewSize, nsView: ChromeButton, context: Context) -> CGSize? {
         ChromeIconButton.defaultSize
