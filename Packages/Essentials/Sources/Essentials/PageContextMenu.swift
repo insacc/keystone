@@ -18,7 +18,7 @@ struct PageContextMenu {
         let menu = NSMenu()
         // Keep the items' own enabled flags; AppKit would otherwise enable every item that has a target.
         menu.autoenablesItems = false
-        if let link = params.linkURL { addLinkItems(link, to: menu) }
+        if let link = params.linkURL { addLinkItems(link, tab: tab, to: menu) }
         if params.mediaKind == .image, let image = params.mediaURL { addImageItems(image, tab: tab, to: menu) }
         if params.isEditable {
             addEditingItems(params, tab: tab, to: menu)
@@ -33,9 +33,10 @@ struct PageContextMenu {
 
     // MARK: Sections
 
-    private func addLinkItems(_ link: URL, to menu: NSMenu) {
+    private func addLinkItems(_ link: URL, tab: any EngineTab, to menu: NSMenu) {
+        let placement = placementBelow(tab)
         menu.addItem(ClosureMenuItem(title: "Open Link in New Tab") {
-            Task { await tabs.openTab(link, activate: false) }
+            Task { await openInBackground(link, placement: placement) }
         })
         let others = tabs.spaces.filter { $0.id != tabs.activeSpaceID }
         if !others.isEmpty {
@@ -54,8 +55,9 @@ struct PageContextMenu {
     }
 
     private func addImageItems(_ image: URL, tab: any EngineTab, to menu: NSMenu) {
+        let placement = placementBelow(tab)
         menu.addItem(ClosureMenuItem(title: "Open Image in New Tab") {
-            Task { await tabs.openTab(image, activate: false) }
+            Task { await openInBackground(image, placement: placement) }
         })
         menu.addItem(ClosureMenuItem(title: "Save Image As…") { Task { await saveImage(image, page: tab.state.url) } })
         menu.addItem(ClosureMenuItem(title: "Copy Image") { Task { await copyImage(image) } })
@@ -111,6 +113,26 @@ struct PageContextMenu {
             menu.addItem(ClosureMenuItem(title: "Copy Page URL") { copy(url.absoluteString, toast: "Copied") })
         }
         menu.addItem(ClosureMenuItem(title: "Print…") { tab.print() })
+    }
+
+    // MARK: Placement
+
+    /// Where a tab opened from `tab`'s context menu goes: right below it when it is a
+    /// top-level Today tab of the active space, else the top of Today.
+    private func placementBelow(_ tab: any EngineTab) -> Placement<SidebarItemID> {
+        guard let id = tabs.tabStates.keys.first(where: { tabs.liveTab(for: $0) === tab }),
+              let item = tabs.item(id),
+              item.section == .today, item.parentID == nil,
+              item.spaceID == tabs.activeSpaceID else { return .top }
+        return .after(id)
+    }
+
+    /// Opens `url` as a background tab at `placement`; falls back to the top of Today when
+    /// the anchor is gone by click time (closed, archived, or the space changed).
+    private func openInBackground(_ url: URL, placement: Placement<SidebarItemID>) async {
+        if await tabs.openTab(url, placement: placement, activate: false) == nil, placement != .top {
+            await tabs.openTab(url, activate: false)
+        }
     }
 
     // MARK: Actions

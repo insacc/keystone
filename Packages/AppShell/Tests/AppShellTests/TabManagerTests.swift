@@ -95,6 +95,36 @@ import Testing
 }
 
 @MainActor
+@Test func historyPagesOpenInABackgroundTabBelowAndLeaveTheTabInPlace() async throws {
+    let harness = try TabManagerHarness()
+    await harness.tabs.start()
+    let other = try #require(await harness.tabs.openTab(siteA))
+    let current = try #require(await harness.tabs.openTab(siteA))
+    let tab = try #require(harness.fake(current))
+    tab.load(siteB)
+    tab.load(siteC)
+    tab.goBack()  // on B, with A behind and C ahead
+
+    // Nothing ahead of the newest tab: nothing opens.
+    let untouched = try #require(harness.fake(other))
+    await harness.tabs.openHistoryPage(.forward, of: untouched)
+    await harness.tabs.openHistoryPage(.forward, of: tab)
+    await harness.tabs.openHistoryPage(.back, of: tab)
+    await settle()
+
+    let today = try await harness.store.contents(of: #require(harness.tabs.activeSpaceID)).today.map(\.item)
+    #expect(today.first?.id == current && today.last?.id == other)
+    #expect(today.dropFirst().dropLast().map(\.currentURL) == [siteA, siteC].map(\.absoluteString),
+            "each opens right below the tab, the latest first")
+    #expect(harness.tabs.activeItemID == current, "the new tabs open in the background")
+    #expect(tab.state.url == siteB, "the tab stays on its page")
+    #expect(tab.state.canGoBack && tab.state.canGoForward)
+    let opened = try #require(today.dropFirst().first)
+    #expect(harness.fake(opened.id)?.state.url == siteA, "the new tab starts loading")
+    harness.tabs.stop()
+}
+
+@MainActor
 @Test func popupsGoToThePresenterAndCloseWithThePage() async throws {
     let harness = try TabManagerHarness()
     var presented: [(any EngineTab, PopupRequest)] = []
