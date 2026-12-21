@@ -95,12 +95,13 @@ private struct HeaderHarness {
     // Navigating in the same tab must reach the header too.
     harness.tabs.activeTab?.load(try #require(URL(string: "about:page1")))
     #expect(try await harness.waitForEnabled(true))
-    #expect(harness.button.contentTintColor == .labelColor)
+    #expect(harness.button.symbol == "arrow.left")
+    #expect(harness.button.contentTintColor == .secondaryLabelColor)
     #expect(harness.button.washOpacity == Interaction.hoverOpacity)
 
     harness.tabs.activeTab?.goBack()
     #expect(try await harness.waitForEnabled(false))
-    #expect(harness.button.contentTintColor == .tertiaryLabelColor)
+    #expect(harness.button.contentTintColor == .secondaryLabelColor, "disabled only dims, in the same colour")
 
     harness.tabs.activeTab?.goForward()
     #expect(try await harness.waitForEnabled(true))
