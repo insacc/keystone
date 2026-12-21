@@ -4,7 +4,7 @@ import DesignSystem
 import EngineKit
 import SwiftUI
 
-/// Traffic-light row with back/forward/reload, then the URL bar.
+/// Traffic-light row with the sidebar toggle and back/forward/reload (stop while loading), then the URL bar.
 struct SidebarHeader: View {
     let tabs: TabManager
     let address: AddressBarModel
@@ -78,11 +78,15 @@ struct SidebarHeader: View {
     /// at the same size it looks bigger than the arrows.
     private var reloadButton: some View {
         let loading = isLoading
+        // Nothing to reload on a tab with no page (a new tab, or no active tab). Stop
+        // stays enabled while loading even before the URL commits: the first load in a
+        // new tab sets `url` only when CEF reports the address, which a slow server delays.
         return navButton(loading ? "xmark" : "arrow.clockwise",
                          loading ? "Stop" : "Reload",
-                         enabled: tabs.activeTab != nil,
+                         enabled: loading || activeState?.url != nil,
                          pointSize: loading ? Self.navGlyphSize - 1 : Self.navGlyphSize) {
-            if loading { tabs.activeTab?.stop() } else { tabs.activeTab?.reload() }
+            // Read when clicked, not when built: a click does what the icon shows now.
+            if isLoading { tabs.activeTab?.stop() } else { tabs.activeTab?.reload() }
         }
         .contentTransition(.symbolEffect(.replace))
         .animation(Interaction.animation, value: loading)
