@@ -168,6 +168,22 @@ class HistoryPositionVisitor : public CefNavigationEntryVisitor {
     IMPLEMENT_REFCOUNTING(HistoryPositionVisitor);
 };
 
+/// Collects the URLs in a browser's history and the position of the current entry.
+class HistoryURLVisitor : public CefNavigationEntryVisitor {
+ public:
+    bool Visit(CefRefPtr<CefNavigationEntry> entry, bool current, int index, int total) override {
+        if (current) current_index = index;
+        urls.push_back(entry->GetURL());
+        return true;
+    }
+
+    std::vector<CefString> urls;
+    int current_index = -1;
+
+ private:
+    IMPLEMENT_REFCOUNTING(HistoryURLVisitor);
+};
+
 /// Client for a DevTools browser docked in its page's KSBrowserView.
 class DevToolsClient : public CefClient, public CefLifeSpanHandler {
  public:
@@ -751,6 +767,16 @@ class KSClient : public CefClient,
 
 - (void)goForward {
     if (_browser) _browser->GoForward();
+}
+
+- (NSString *)historyURLAtOffset:(NSInteger)offset {
+    if (!_browser) return nil;
+    CefRefPtr<HistoryURLVisitor> history = new HistoryURLVisitor();
+    _browser->GetHost()->GetNavigationEntries(history, false);
+    if (history->current_index < 0) return nil;
+    NSInteger target = history->current_index + offset;
+    if (target < 0 || target >= (NSInteger)history->urls.size()) return nil;
+    return ks::Str(history->urls[target]);
 }
 
 - (void)reloadIgnoringCache:(BOOL)ignoreCache {

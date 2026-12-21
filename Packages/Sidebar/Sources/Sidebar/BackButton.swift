@@ -4,8 +4,8 @@ import DesignSystem
 import EngineKit
 import SwiftUI
 
-/// The header's Back button: a click goes back one page; holding it lists the
-/// tab's previous pages. AppKit, so the menu can take over the held mouse.
+/// The header's Back button: a click goes back one page (⌘-click opens it in a background
+/// tab); holding it lists the tab's previous pages. AppKit, so the menu can take over the held mouse.
 /// Turn it off with `.disabled(_:)`: SwiftUI sets an NSControl's `isEnabled` from
 /// the environment after `updateNSView`, so a value set there would not last.
 /// The header sets how a disabled button looks (`SidebarHeader.navState`).
@@ -45,7 +45,7 @@ struct BackButton: NSViewRepresentable {
 
         init(tabs: TabManager) { self.tabs = tabs }
 
-        @objc func goBack() { tabs.activeTab?.goBack() }
+        @objc func goBack() { SidebarHeader.navigate(.back, in: tabs) }
 
         func showHistory(from button: ChromeButton) {
             guard let tab = tabs.activeTab else { return }
