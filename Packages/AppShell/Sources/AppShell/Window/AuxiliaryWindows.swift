@@ -51,12 +51,18 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate {
 /// the pane below. No sidebar, so no sidebar toggle in the title bar.
 @MainActor
 final class SettingsWindowController: NSWindowController {
-    /// Wide enough for every pane's toolbar tab (about a dozen) without an overflow menu.
+    /// Wide enough for a dozen fixed-width toolbar tabs (`SettingsTabButton.size`)
+    /// without an overflow menu.
     static let size = NSSize(width: 980, height: 520)
     let tabs = NSTabViewController()
+    private let panes: [SettingsPane]
+    private let selection: SettingsTabSelection
 
     init(registry: SettingsPaneRegistry) {
-        tabs.tabStyle = .toolbar
+        panes = registry.panes
+        selection = SettingsTabSelection(selectedID: registry.panes.first?.id ?? "")
+        // The window controller builds its own toolbar so every tab gets the same width.
+        tabs.tabStyle = .unspecified
         for pane in registry.panes {
             let content = NSHostingController(rootView: SettingsPaneView(pane: pane))
             content.sizingOptions = []
@@ -70,11 +76,19 @@ final class SettingsWindowController: NSWindowController {
         }
         let window = NSWindow(contentViewController: tabs)
         window.styleMask = [.titled, .closable, .miniaturizable]
-        window.toolbarStyle = .preference
         window.isReleasedWhenClosed = false
+        super.init(window: window)
+
+        let toolbar = NSToolbar(identifier: "KeystoneSettingsToolbar")
+        toolbar.delegate = self
+        toolbar.displayMode = .iconOnly  // the item view draws its own label
+        toolbar.allowsUserCustomization = false
+        toolbar.autosavesConfiguration = false
+        window.toolbar = toolbar
+        window.toolbarStyle = .preference  // centres the items
         window.setContentSize(Self.size)
         window.center()
-        super.init(window: window)
+        if !panes.isEmpty { select(index: 0) }
     }
 
     @available(*, unavailable)
@@ -82,8 +96,44 @@ final class SettingsWindowController: NSWindowController {
 
     /// Shows the pane with this id; an unknown id changes nothing.
     func select(pane id: String) {
-        guard let index = tabs.tabViewItems.firstIndex(where: { $0.identifier as? String == id }) else { return }
+        guard let index = panes.firstIndex(where: { $0.id == id }) else { return }
+        select(index: index)
+    }
+
+    private func select(index: Int) {
+        let pane = panes[index]
         tabs.selectedTabViewItemIndex = index
+        selection.selectedID = pane.id
+        tabs.title = pane.title  // the window title follows the content view controller
+        window?.title = pane.title
+    }
+}
+
+extension SettingsWindowController: NSToolbarDelegate {
+    func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        panes.map { NSToolbarItem.Identifier($0.id) }
+    }
+
+    func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+        toolbarDefaultItemIdentifiers(toolbar)
+    }
+
+    // No toolbarSelectableItemIdentifiers: the tab button draws its own selected state.
+
+    func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+                 willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
+        guard let pane = panes.first(where: { $0.id == identifier.rawValue }) else { return nil }
+        let item = NSToolbarItem(itemIdentifier: identifier)
+        item.label = pane.title  // overflow menu and accessibility only (icon-only mode)
+        item.paletteLabel = pane.title
+        item.toolTip = pane.title
+        let button = SettingsTabButton(pane: pane, selection: selection) { [weak self] in
+            self?.select(pane: pane.id)
+        }
+        let host = NSHostingView(rootView: button)
+        host.frame = NSRect(origin: .zero, size: SettingsTabButton.size)
+        item.view = host
+        return item
     }
 }
 
