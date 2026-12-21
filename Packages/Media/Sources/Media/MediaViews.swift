@@ -25,17 +25,21 @@ struct MediaCard: View {
                         Text(entry.artist).font(.system(size: 10)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+                // Shrinks to nothing before the controls give up any width.
+                .frame(minWidth: 0, maxWidth: .infinity, alignment: .leading)
                 .contentShape(Rectangle())
                 .onTapGesture { Task { await media.goTo(entry.id) } }
                 .help("Go to tab")
-                control(entry.isPlaying ? "pause.fill" : "play.fill", entry.isPlaying ? "Pause" : "Play") {
-                    Task { await media.togglePlay(entry.id) }
+                HStack(spacing: 2) {
+                    control(entry.isPlaying ? "pause.fill" : "play.fill", entry.isPlaying ? "Pause" : "Play") {
+                        Task { await media.togglePlay(entry.id) }
+                    }
+                    control(entry.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", entry.isMuted ? "Unmute" : "Mute") {
+                        media.toggleMute(entry.id)
+                    }
+                    control("arrow.up.forward.square", "Go to Tab") { Task { await media.goTo(entry.id) } }
                 }
-                control(entry.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", entry.isMuted ? "Unmute" : "Mute") {
-                    media.toggleMute(entry.id)
-                }
-                control("arrow.up.forward.square", "Go to Tab") { Task { await media.goTo(entry.id) } }
+                .fixedSize()
             }
             .padding(.horizontal, 8)
             .padding(.vertical, 6)

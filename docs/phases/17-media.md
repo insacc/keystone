@@ -30,6 +30,7 @@
   - It has the favicon, title and artist, play/pause, mute and go to tab (switching space if needed).
   - Close button (a round × at the card's top-right corner, shown while the pointer is over the card): stops the media, exits picture-in-picture and hides the card until the tab plays again. Right-click › Stop and Dismiss does the same.
   - A paused tab stays on the card until it closes or leaves the site.
+  - The card's controls stay fully visible down to the 200 pt minimum sidebar width; the title and artist truncate first.
 - macOS Now Playing (`MPNowPlayingInfoCenter`) gets the title, artist, artwork (fetched from the media session) and playing state.
 - Media keys and Control Center (`MPRemoteCommandCenter`) handle play, pause and toggle on the current entry. Next and previous wait on an EngineKit request.
 - Command "Play / Pause Media".
