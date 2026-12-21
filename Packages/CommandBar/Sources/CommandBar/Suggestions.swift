@@ -32,6 +32,17 @@ enum SuggestEndpoint {
     }
 }
 
+/// The configured search engine's display name, or nil for a custom engine.
+enum SearchEngineName {
+    private static let names = ["google": "Google", "duckduckgo": "DuckDuckGo", "bing": "Bing", "kagi": "Kagi"]
+
+    static func name(searchTemplate: String) -> String? {
+        guard let host = URL(string: searchTemplate.replacingOccurrences(of: "%s", with: "x"))?.host()?.lowercased()
+        else { return nil }
+        return host.split(separator: ".").lazy.compactMap { names[String($0)] }.first
+    }
+}
+
 /// Fetches suggestions, debounced, cancelling stale requests.
 @MainActor
 final class SuggestionFetcher {
