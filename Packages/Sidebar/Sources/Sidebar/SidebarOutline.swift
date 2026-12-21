@@ -237,8 +237,13 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     /// The split's tab whose tile was clicked. The tiles take no mouse events
     /// themselves, so the row can still be dragged.
     func clickedPane(inRow row: Int) -> SidebarItemID? {
-        guard let location = NSApp.currentEvent?.locationInWindow,
-              let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ItemCellView,
+        guard let location = NSApp.currentEvent?.locationInWindow else { return nil }
+        return pane(inRow: row, atWindowLocation: location)
+    }
+
+    /// The split's tab whose tile is under `location`, a point in window coordinates.
+    func pane(inRow row: Int, atWindowLocation location: NSPoint) -> SidebarItemID? {
+        guard let cell = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? ItemCellView,
               !cell.tiles.isHidden else { return nil }
         return cell.tiles.pane(at: cell.tiles.convert(location, from: nil))
     }
