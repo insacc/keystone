@@ -27,6 +27,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
   - Editable fields: spelling suggestions, cut/copy/paste/paste and match style/select all.
   - Plain page: back, forward, reload, copy page URL, print.
   - Every menu ends with Inspect Element.
+  - Open Link/Image in New Tab opens a background tab right below the right-clicked tab when it is a top-level Today tab of the active space; otherwise (pinned, favorite, folder, split, untracked) at the top of Today.
 - **Permission prompts** (camera, microphone, screen sharing, location, notifications, clipboard…)
   - A native panel at the page's top-left, next to the sidebar's address field, with Allow / Block and "Remember for this site".
   - Decisions are remembered per site *and profile* (setting `essentials.sitePermissions`) and fed back to the engine's `PermissionStore`.
