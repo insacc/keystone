@@ -292,7 +292,14 @@ private var pool: CandidatePool {
     for query in ["sw", "swi", "swif"] {
         fetcher.request(query) { delivered.append($0) }
     }
-    try await Task.sleep(for: .milliseconds(200))
+    // Wait for the debounced delivery instead of a fixed sleep: under a busy
+    // main actor or machine, 200 ms was not always enough.
+    let deadline = ContinuousClock.now + .seconds(5)
+    while delivered.isEmpty, ContinuousClock.now < deadline {
+        try await Task.sleep(for: .milliseconds(10))
+    }
+    // Leave room for a stale (uncancelled) request to show up if one ever regresses.
+    try await Task.sleep(for: .milliseconds(100))
     #expect(delivered == [["swif one"]])
     #expect(calls.count == 1)
 
