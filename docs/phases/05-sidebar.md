@@ -9,6 +9,7 @@ The sidebar, top to bottom:
 1. **Navigation row**: back, forward and reload on the right of the traffic lights.
    - One family of stemmed glyphs at one point size: `arrow.left`, `arrow.right` and `arrow.clockwise`, in secondary colour like the search glyph (the same colour at 35% opacity when disabled).
    - While the active tab loads, Reload becomes Stop (`xmark`, labelled "Stop") and calls `stop()`.
+   - Reload is disabled on an idle tab with no URL (an empty new tab). Stop stays enabled during the first load of a new tab, before CEF reports the address. The click reads the load state when it happens, so it always does what the icon shows.
    - Checked against a slow-loading page: the tooltip (`AXHelp`) and VoiceOver label (`AXDescription`) both read "Stop" until the response ends, then "Reload".
    - The row is 32 pt tall, which centres the buttons on the traffic lights. The gap between buttons is 6 pt, shrinking to 2 pt in a narrow sidebar. The URL bar is 36 pt tall (`SidebarOutline.rowHeight`), with 14 pt between it and the buttons' hit boxes above and Favorites below. These values were not measured from Arc.
    - Holding Back (`BackButton`) for 0.35 s lists up to 10 of the tab's previous pages, nearest first. Drag to one and release, or click it, to go straight there.
