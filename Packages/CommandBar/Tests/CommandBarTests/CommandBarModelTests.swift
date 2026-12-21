@@ -30,6 +30,8 @@ private struct Harness {
                                         at: Date().addingTimeInterval(-86400))
     await harness.model.prepare(.newTab)
     harness.model.query = "news.y"
+    #expect(harness.model.selectedResult?.kind == .search("news.y"))
+    harness.model.moveSelection(1)
     #expect(harness.model.selectedResult?.kind == .open(URL(string: "https://news.ycombinator.com/")!))
     await harness.model.activateSelection()
     #expect(harness.tabs.activeTab?.state.url?.absoluteString == "https://news.ycombinator.com/")
@@ -122,7 +124,8 @@ private struct Harness {
     await model.prepare(.newTab)
     model.query = "git"
     let short = URL(string: "http://www.github.com/")!
-    #expect(model.selectedResult?.kind == .open(URL(string: "https://github.com/insacc")!), "the longer URL ranks higher")
+    #expect(model.results.first { $0.id == "top" }?.kind == .open(URL(string: "https://github.com/insacc")!),
+            "the longer URL ranks higher")
     model.selection = try #require(model.results.firstIndex { $0.kind == .history(short) })
 
     #expect(!model.acceptWithRightArrow(selectedRange: NSRange(location: 1, length: 0), textLength: 3), "caret inside")
