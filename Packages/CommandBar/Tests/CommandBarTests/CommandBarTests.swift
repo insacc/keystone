@@ -128,9 +128,12 @@ private var pool: CandidatePool {
     return pool
 }
 
-@Test func aSiteVisitedYesterdayComesFirst() throws {
+@Test func aSiteVisitedYesterdayFollowsTheSearchRow() throws {
     let results = ResultBuilder.results(for: "news", pool: pool, now: now)
-    let top = try #require(results.first)
+    #expect(results.prefix(2).map(\.id) == ["search", "top"])
+    #expect(results.first?.kind == .search("news"))
+    #expect(results.first?.title == "Search \u{201C}news\u{201D} with Google")
+    let top = try #require(results.first { $0.id == "top" })
     #expect(top.group == .top)
     #expect(top.kind == .open(URL(string: "https://news.ycombinator.com/")!))
     #expect(top.completion == "https://news.ycombinator.com/")
@@ -150,7 +153,7 @@ private var pool: CandidatePool {
     let favorite = ResultBuilder.results(for: "git", pool: pool, now: now).first { $0.group == .pinned }
     #expect(favorite?.faviconURL == "https://github.com/favicon.svg")
     let news = ResultBuilder.results(for: "news", pool: pool, now: now)
-    #expect(news.first?.pageURL == "https://news.ycombinator.com/", "the autocompleted top row shows its site")
+    #expect(news.first { $0.id == "top" }?.pageURL == "https://news.ycombinator.com/", "the autocompleted row shows its site")
     #expect(news.filter { $0.group == .history }.allSatisfy { $0.pageURL != nil })
     #expect(ResultBuilder.results(for: "toggle", pool: pool, now: now).filter { $0.group == .commands }
         .allSatisfy { $0.pageURL == nil })
@@ -179,11 +182,25 @@ private var pool: CandidatePool {
 }
 
 @Test func topRowFallsBackToGoOrSearch() {
-    let domain = ResultBuilder.results(for: "kagi.com", pool: CandidatePool(), now: now).first
-    #expect(domain?.kind == .open(URL(string: "https://kagi.com")!))
-    let words = ResultBuilder.results(for: "best pizza", pool: CandidatePool(), now: now).first
-    #expect(words?.kind == .search("best pizza"))
-    #expect(words?.title == "Search for \u{201C}best pizza\u{201D}")
+    let domain = ResultBuilder.results(for: "kagi.com", pool: CandidatePool(), now: now)
+    #expect(domain.map(\.kind) == [.open(URL(string: "https://kagi.com")!), .search("kagi.com")])
+    let words = ResultBuilder.results(for: "best pizza", pool: CandidatePool(), now: now)
+    #expect(words.map(\.kind) == [.search("best pizza")])
+    #expect(words.first?.title == "Search \u{201C}best pizza\u{201D} with Google")
+}
+
+@Test func searchRowNamesTheConfiguredEngine() {
+    let titles = [
+        "https://www.google.com.tr/search?q=%s": "Search \u{201C}x\u{201D} with Google",
+        "https://duckduckgo.com/?q=%s": "Search \u{201C}x\u{201D} with DuckDuckGo",
+        "https://www.bing.com/search?q=%s": "Search \u{201C}x\u{201D} with Bing",
+        "https://kagi.com/search?q=%s": "Search \u{201C}x\u{201D} with Kagi",
+        "https://search.example/?q=%s": "Search for \u{201C}x\u{201D}",
+    ]
+    for (template, title) in titles {
+        let results = ResultBuilder.results(for: "x", pool: CandidatePool(), searchTemplate: template, now: now)
+        #expect(results.first?.title == title, "\(template)")
+    }
 }
 
 @Test func addressPrefixIgnoresSchemeWwwSlashAndCase() {
@@ -195,25 +212,26 @@ private var pool: CandidatePool {
     #expect(!Ranking.isAddressPrefix("  ", of: "https://github.com/"))
 }
 
-/// Only an address that starts with what was typed autocompletes the top row;
-/// title, mid-address and fuzzy matches search instead and stay in their groups.
-@Test func topRowSearchesUnlessTheAddressStartsWithTheQuery() {
+/// Only an address that starts with what was typed gets an address row;
+/// title, mid-address and fuzzy matches stay in their groups.
+@Test func onlyAnAddressStartingWithTheQueryGetsAnAddressRow() {
     for query in ["hacker", "ycombinator", "combinator"] {
         let results = ResultBuilder.results(for: query, pool: pool, now: now)
         #expect(results.first?.kind == .search(query), "\(query)")
-        #expect(results.first?.title == "Search for \u{201C}\(query)\u{201D}")
+        #expect(results.filter { $0.group == .top }.count == 1, "\(query)")
         #expect(results.contains { $0.group == .history && $0.pageURL == "https://news.ycombinator.com/" }, "\(query)")
     }
     for query in ["https://git", "www.git", "GIT", "github.com/"] {
-        let top = ResultBuilder.results(for: query, pool: pool, now: now).first
+        let top = ResultBuilder.results(for: query, pool: pool, now: now).first { $0.id == "top" }
         #expect(top?.kind == .open(URL(string: "https://github.com/")!), "\(query)")
     }
-    let news = ResultBuilder.results(for: "news", pool: pool, now: now).first
+    let news = ResultBuilder.results(for: "news", pool: pool, now: now).first { $0.id == "top" }
     #expect(news?.title == "news.ycombinator.com")
 
     var pizza = CandidatePool()
     pizza.history = [entry("https://food.example/menu", "Best pizza in town", daysAgo: 0.1, visits: 30)]
-    #expect(ResultBuilder.results(for: "pizza", pool: pizza, now: now).first?.kind == .search("pizza"))
+    #expect(ResultBuilder.results(for: "pizza", pool: pizza, now: now).filter { $0.group == .top }.map(\.kind)
+        == [.search("pizza")])
 }
 
 /// A typed address on a known host opens exactly what was typed, never a deeper page under it.
