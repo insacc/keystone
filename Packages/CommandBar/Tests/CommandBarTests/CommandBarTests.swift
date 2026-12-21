@@ -291,8 +291,19 @@ private var pool: CandidatePool {
     #expect(SuggestEndpoint.parse(Data("garbage".utf8)).isEmpty)
 }
 
+/// Waits for asynchronous work; false after five seconds, so a loaded machine
+/// slows the test down instead of failing it.
 @MainActor
-@Test func suggestionsAreDebouncedAndOnlyTheLastIsDelivered() async throws {
+private func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<250 {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    return condition()
+}
+
+@MainActor
+@Test func suggestionsAreDebouncedAndOnlyTheLastIsDelivered() async {
     final class Counter: @unchecked Sendable {
         private let lock = NSLock()
         private var value = 0
@@ -312,12 +323,9 @@ private var pool: CandidatePool {
     }
     // Wait for the debounced delivery instead of a fixed sleep: under a busy
     // main actor or machine, 200 ms was not always enough.
-    let deadline = ContinuousClock.now + .seconds(5)
-    while delivered.isEmpty, ContinuousClock.now < deadline {
-        try await Task.sleep(for: .milliseconds(10))
-    }
+    #expect(await eventually { !delivered.isEmpty }, "the last request delivers")
     // Leave room for a stale (uncancelled) request to show up if one ever regresses.
-    try await Task.sleep(for: .milliseconds(100))
+    try? await Task.sleep(for: .milliseconds(100))
     #expect(delivered == [["swif one"]])
     #expect(calls.count == 1)
 
