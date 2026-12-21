@@ -47,7 +47,7 @@ struct SidebarHeader: View {
                 navState(BackButton(tabs: tabs), enabled: activeState?.canGoBack == true)
                 buttonGap
                 navButton("arrow.right", "Forward", enabled: activeState?.canGoForward == true) {
-                    tabs.activeTab?.goForward()
+                    Self.navigate(.forward, in: tabs)
                 }
                 buttonGap
                 reloadButton
@@ -106,6 +106,20 @@ struct SidebarHeader: View {
                            action: @escaping () -> Void) -> some View {
         navState(ChromeIconButton(symbol, label: label, pointSize: pointSize, action: action)
             .foregroundStyle(.secondary), enabled: enabled)
+    }
+
+    /// Moves through the active tab's history; with ⌘ held, opens that page in another tab instead.
+    /// The modifiers are read before the task starts: ⌘ may be released by the time it runs.
+    static func navigate(_ direction: HistoryDirection, in tabs: TabManager) {
+        guard let tab = tabs.activeTab else { return }
+        if NSEvent.modifierFlags.contains(.command) {
+            Task { await tabs.openHistoryPage(direction, of: tab) }
+            return
+        }
+        switch direction {
+        case .back: tab.goBack()
+        case .forward: tab.goForward()
+        }
     }
 
     /// Dims and disables a nav button the same way whether it is SwiftUI or AppKit (`BackButton`).

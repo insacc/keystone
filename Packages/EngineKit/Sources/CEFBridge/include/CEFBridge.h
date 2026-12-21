@@ -223,6 +223,8 @@ NS_SWIFT_UI_ACTOR
 - (void)loadURL:(NSString *)url;
 - (void)goBack;
 - (void)goForward;
+/// URL of the history entry `offset` steps from the current one (-1 = previous), or nil.
+- (nullable NSString *)historyURLAtOffset:(NSInteger)offset;
 - (void)reloadIgnoringCache:(BOOL)ignoreCache;
 - (void)stopLoad;
 - (void)findText:(NSString *)text forward:(BOOL)forward matchCase:(BOOL)matchCase findNext:(BOOL)findNext;
