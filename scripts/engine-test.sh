@@ -15,7 +15,11 @@ xcodebuild -project Keystone.xcodeproj -scheme EngineKitDemo -configuration Debu
   -destination 'platform=macOS,arch=arm64' -derivedDataPath "$DERIVED" -quiet build
 
 mkdir -p "$(dirname "$LOG")"
-"$APP/Contents/MacOS/EngineKitDemo" --integration-test >"$LOG" 2>&1 &
+# --test-type: Chromium (chrome/browser/shutdown_watchdog_mac.cc) otherwise kills the
+# browser process with exit 2 when teardown takes over 10 s, which happens on a
+# loaded machine. Chromium skips that watchdog for test runs; real hangs are still
+# caught by TIMEOUT below.
+"$APP/Contents/MacOS/EngineKitDemo" --integration-test --test-type >"$LOG" 2>&1 &
 pid=$!
 # macOS has no `timeout`; poll instead.
 for ((i = 0; i < TIMEOUT; i++)); do

@@ -42,7 +42,7 @@ enum Ranking {
 
     /// True when `query`, typed as an address, is the start of `url`'s typed form
     /// (case-insensitive; scheme, "www." and a trailing "/" are ignored on both sides).
-    /// This is the only match that may autocomplete the command bar's top row.
+    /// This is the only match that may autocomplete the command bar's address row.
     static func isAddressPrefix(_ query: String, of url: String) -> Bool {
         let typed = typedForm(of: query.trimmingCharacters(in: .whitespacesAndNewlines)).lowercased()
         guard !typed.isEmpty, !typed.contains(where: \.isWhitespace) else { return false }

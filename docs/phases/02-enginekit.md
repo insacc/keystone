@@ -61,6 +61,9 @@ helper converts one into the other:
 - `App/Sources/main.swift` starts CEF and runs its message loop.
 - `scripts/embed-cef.sh` (moved from the spike, generic over `PRODUCT_NAME`),
   `scripts/engine-test.sh`, `make demo`, `make engine-test`.
+  `scripts/engine-test.sh` launches the demo with `--test-type`: without it, Chromium's Mac
+  teardown watchdog (`chrome/browser/shutdown_watchdog_mac.cc`) terminates the process with
+  exit 2 when `CefShutdown()` takes over 10 s, which happens when the machine is busy.
 - `check.sh`: runs the integration test; fails if any module other than
   EngineKit imports `EngineKitCEF`/`CEFBridge`.
 

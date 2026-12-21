@@ -4,6 +4,8 @@ import EngineKitCEF
 // EngineKitDemo: one window, one real tab, every engine event logged to stdout.
 //   EngineKitDemo [url]                 interactive
 //   EngineKitDemo --integration-test    runs IntegrationTest against fixture.html, exits 0/1
+//     (scripts/engine-test.sh also passes --test-type, which turns off Chromium's 10 s Mac
+//      teardown watchdog; without it a slow teardown on a busy machine exits 2)
 let arguments = CommandLine.arguments
 let integration = arguments.contains("--integration-test")
 
