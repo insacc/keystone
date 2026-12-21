@@ -223,7 +223,8 @@ final class RootSplitViewController: NSSplitViewController {
         sidebarItem.minimumThickness = MainWindowController.sidebarWidthRange.lowerBound
         sidebarItem.maximumThickness = MainWindowController.sidebarWidthRange.upperBound
         sidebarItem.holdingPriority = NSLayoutConstraint.Priority(260)
-        sidebarItem.canCollapse = true
+        // Only ⌘S collapses the sidebar (setSidebarCollapsed); a divider drag stops at the minimum width.
+        sidebarItem.canCollapse = false
         sidebarItem.collapseBehavior = .preferResizingSiblingsWithFixedSplitView
         addSplitViewItem(sidebarItem)
 
@@ -282,16 +283,26 @@ final class RootSplitViewController: NSSplitViewController {
 
     func setSidebarCollapsed(_ collapsed: Bool, animated: Bool) {
         if !sidebarItem.isCollapsed { expandedWidth = sidebarContainer.frame.width }
+        // Collapsible only while hidden or hiding, so a drag past the minimum cannot collapse it.
+        if collapsed { sidebarItem.canCollapse = true }
         if animated {
-            NSAnimationContext.runAnimationGroup { context in
+            NSAnimationContext.runAnimationGroup({ context in
                 context.duration = 0.15
                 context.timingFunction = CAMediaTimingFunction(controlPoints: 0.3, 1.1, 0.4, 1)  // light spring
                 context.allowsImplicitAnimation = true
                 sidebarItem.animator().isCollapsed = collapsed
-            }
+            }, completionHandler: {
+                Task { @MainActor [weak self] in self?.lockSidebarIfExpanded() }
+            })
         } else {
             sidebarItem.isCollapsed = collapsed
+            lockSidebarIfExpanded()
         }
+    }
+
+    /// Once the sidebar is shown again, a drag may no longer collapse it.
+    private func lockSidebarIfExpanded() {
+        if !sidebarItem.isCollapsed { sidebarItem.canCollapse = false }
     }
 
     /// Takes the sidebar content out of the window (for the hover panel).
