@@ -7,10 +7,22 @@ import Foundation
 import SwiftUI
 import Testing
 
-/// Lets state streams, observation and SwiftUI deliver.
+/// Gives state streams, observation and SwiftUI a chance to deliver. Use it only
+/// before checking that something did *not* change; otherwise use `eventually`.
 @MainActor
 private func settle() async {
     try? await Task.sleep(for: .milliseconds(150))
+}
+
+/// Waits for asynchronous work; false after five seconds, so a loaded machine
+/// slows the test down instead of failing it.
+@MainActor
+private func eventually(_ condition: () -> Bool) async -> Bool {
+    for _ in 0..<250 {
+        if condition() { return true }
+        try? await Task.sleep(for: .milliseconds(20))
+    }
+    return condition()
 }
 
 @MainActor
@@ -37,18 +49,19 @@ private func urlField(in view: NSView) -> URLField? {
     let host = NSHostingView(rootView: SidebarHeader(tabs: tabs, address: AddressBarModel()))
     window.contentView = host
     host.layoutSubtreeIfNeeded()
-    await settle()
+    #expect(await eventually { urlField(in: host)?.stringValue == "a.example" })
     let field = try #require(urlField(in: host))
     #expect(field.stringValue == "a.example")
 
     page.load(siteB)
-    await settle()
+    #expect(await eventually { field.stringValue == "b.example" })
     #expect(field.stringValue == "b.example")
 
     // Text being typed stays; the new address shows once editing ends.
     field.beginEditing(newTab: false)
     field.stringValue = "typed"
     page.load(siteC)
+    #expect(await eventually { field.currentURL == siteC }, "the navigation reached the field")
     await settle()
     #expect(field.stringValue == "typed")
     field.controlTextDidEndEditing(Notification(name: NSControl.textDidEndEditingNotification))
