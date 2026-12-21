@@ -18,7 +18,10 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
   - It is a blurred card with rounded corners and a shadow.
   - Esc or a click outside closes it. The empty part of the panel lets clicks through.
 - Results appear as you type, in fixed groups:
-  1. Top row: "Go to" a tab/favorite/history address that starts with exactly what was typed (autocomplete; a page at exactly the typed address wins over deeper pages), else "Go to" the typed URL or domain, else "Search for …" with the configured engine. Title-only, mid-address and fuzzy matches never take the top row; they stay in their groups below.
+  1. Up to two top rows; the first is selected, so Enter runs it.
+     - Search row: "Search “…” with Google", naming the configured engine ("Search for “…”" for a custom one). Always present, and first for ordinary text.
+     - Address row: a tab/favorite/history address that starts with exactly what was typed (autocomplete; a page at exactly the typed address wins over deeper pages), else "Go to" the typed URL or domain, else no row. It comes first only when the text is itself an address (`kagi.com`, `localhost:3000`, a full URL) or was completed with Tab or →.
+     - Title-only, mid-address and fuzzy matches never become the address row; they stay in their groups below.
   2. Switch to Tab: tabs in every space. Rows show only the title, with no URL or space name.
   3. Pinned and Favorites (pinned tabs that are not loaded, and favorites).
   4. History, skipping URLs already shown as tabs.
@@ -35,7 +38,7 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
 - Keys:
   - ↑ and ↓ move the selection (it wraps around).
   - Enter opens; ⌘Enter opens a URL in a background tab.
-  - Tab completes the field to the highlighted result's address. When the top row is a typed address, it completes to the best matching known page, if there is one. → does the same when the caret is at the end of the text, or when all the text is selected and a row other than the first is highlighted.
+  - Tab completes the field to the highlighted result's address. On the search row it completes to the address row's page, if there is one. When the top row is a typed address, it completes to the best matching known page, if there is one. → does the same when the caret is at the end of the text, or when all the text is selected and a row other than the first is highlighted.
   - Esc closes.
 
 **Commands registered**
@@ -53,7 +56,7 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
 ## How to test
 
 ```sh
-cd Packages/CommandBar && swift test   # 28 tests
+cd Packages/CommandBar && swift test   # 34 tests
 scripts/check.sh
 ```
 
@@ -61,7 +64,9 @@ Covered by the tests:
 - Ranking order.
 - Typed URL forms.
 - Address beats title; recency and visits break ties.
-- A site visited yesterday is first, and Enter opens it in a new tab.
+- The search row is first for ordinary text; a site visited yesterday is second, and ↓ then Enter opens it in a new tab.
+- A typed address is first, with the search row second.
+- The search row names the configured engine.
 - An open tab offers Switch to Tab, including across spaces.
 - ⌘L loads in place; ⌘Enter opens in the background.
 - Arrow keys wrap; Tab autocompletes.
@@ -73,7 +78,8 @@ Covered by the tests:
 - Suggest endpoints and parsing, and the debounce delivering only the last query.
 
 Manual:
-- ⌘T, type part of a site visited yesterday: it is the top row, and Enter opens it.
+- ⌘T, type the start of the address of a site visited yesterday (`news`): "Search “news” with Google" is selected and Enter searches. The site is the second row; ↓ then Enter opens it.
+- ⌘L then Enter reloads the page instead of searching.
 - Type an open tab's title: "Switch to Tab".
 - Type "toggle": Toggle Sidebar runs.
 - ⌘Y opens History.
