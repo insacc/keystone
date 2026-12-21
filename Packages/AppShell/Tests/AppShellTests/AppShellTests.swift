@@ -39,7 +39,7 @@ private struct SampleFeature: KeystoneFeature {
     registry.register(SettingsPane(id: "links", title: "Links", icon: "link", order: 10) { Text("Links") })
     let controller = SettingsWindowController(registry: registry)
     let window = try #require(controller.window)
-    #expect(controller.tabs.tabStyle == .toolbar)
+    #expect(controller.tabs.tabStyle == .unspecified)
     #expect(controller.tabs.tabViewItems.map(\.label) == ["General", "Links"])
     #expect(window.toolbarStyle == .preference)
     #expect(window.title == "General")
