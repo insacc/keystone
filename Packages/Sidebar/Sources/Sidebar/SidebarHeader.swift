@@ -17,6 +17,8 @@ struct SidebarHeader: View {
     static let windowButtonsWidth: CGFloat = 68
     /// Point size of the toggle and navigation glyphs: one size so they share a baseline and weight.
     static let navGlyphSize: CGFloat = 13
+    /// A nav button that can't act is the same glyph in the same colour, only fainter.
+    private static let disabledOpacity = 0.35
     /// Centres the buttons on the window's own buttons, 16 pt below the window's top.
     static let buttonRowHeight: CGFloat = 32
     /// Gap before each button: the full 6 pt when there is room, 2 pt in the narrowest sidebar.
@@ -42,7 +44,7 @@ struct SidebarHeader: View {
                 buttonGap
                 navButton("sidebar.left", "Toggle Sidebar", enabled: true, action: onToggleSidebar)
                 buttonGap
-                BackButton(tabs: tabs).disabled(activeState?.canGoBack != true)
+                navState(BackButton(tabs: tabs), enabled: activeState?.canGoBack == true)
                 buttonGap
                 navButton("arrow.right", "Forward", enabled: activeState?.canGoForward == true) {
                     tabs.activeTab?.goForward()
@@ -94,12 +96,18 @@ struct SidebarHeader: View {
     /// is not, so reading that would leave the header on the state it first saw.
     private var activeState: TabState? { tabs.activeItemID.flatMap { tabs.tabStates[$0] } }
 
-    /// Secondary like the search glyph and the sidebar's `ChromeButton`s; one step fainter when disabled.
+    /// Secondary like the search glyph and the sidebar's `ChromeButton`s, Back among them.
     private func navButton(_ symbol: String, _ label: String, enabled: Bool,
                            pointSize: CGFloat = SidebarHeader.navGlyphSize,
                            action: @escaping () -> Void) -> some View {
-        ChromeIconButton(symbol, label: label, pointSize: pointSize, action: action)
-            .foregroundStyle(enabled ? .secondary : .quaternary)
+        navState(ChromeIconButton(symbol, label: label, pointSize: pointSize, action: action)
+            .foregroundStyle(.secondary), enabled: enabled)
+    }
+
+    /// Dims and disables a nav button the same way whether it is SwiftUI or AppKit (`BackButton`).
+    private func navState(_ button: some View, enabled: Bool) -> some View {
+        button
+            .opacity(enabled ? 1 : Self.disabledOpacity)
             .disabled(!enabled)
     }
 }
