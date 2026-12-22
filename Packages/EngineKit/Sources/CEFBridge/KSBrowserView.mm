@@ -19,13 +19,6 @@ class KSClient;
 - (void)ks_browserClosed;
 - (void)ks_registerDownloadCallback:(CefRefPtr<CefDownloadItemCallback>)callback forID:(uint32_t)identifier;
 - (void)ks_devToolsResult:(int)messageID success:(BOOL)success data:(NSData *)data;
-- (void)ks_devToolsCreated:(CefRefPtr<CefBrowser>)browser;
-- (void)ks_devToolsClosed;
-- (void)ks_setDevToolsWidth:(CGFloat)width;
-- (NSView *)ks_devToolsHost;
-- (void)ks_ensureDevToolsPane;
-- (void)ks_layoutSubviewsForDevTools;
-- (void)ks_closeDevTools;
 @end
 
 #pragma mark - Info objects
@@ -39,12 +32,6 @@ class KSClient;
 @class KSBrowserView;
 
 namespace {
-
-constexpr CGFloat kDevToolsMinWidth = 320;
-constexpr CGFloat kPageMinWidth = 320;
-constexpr CGFloat kDividerWidth = 5;  // hit area; draws a 1pt line in the middle
-constexpr CGFloat kDevToolsHeaderHeight = 28;
-constexpr CGFloat kDevToolsDefaultFraction = 0.4;
 
 KSDisposition MapDisposition(cef_window_open_disposition_t disposition) {
     switch (disposition) {
@@ -184,33 +171,23 @@ class HistoryURLVisitor : public CefNavigationEntryVisitor {
     IMPLEMENT_REFCOUNTING(HistoryURLVisitor);
 };
 
-/// Client for a DevTools browser docked in its page's KSBrowserView.
+/// Client for a DevTools browser in its own CEF-owned window. It only keeps the
+/// browser in the registry so quitting waits for it to close.
 class DevToolsClient : public CefClient, public CefLifeSpanHandler {
  public:
-    explicit DevToolsClient(KSBrowserView *owner) : owner_(owner) {}
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
 
     void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
         CEF_REQUIRE_UI_THREAD();
         ks::RegisterBrowser(browser);
-        [owner_ ks_devToolsCreated:browser];
-    }
-
-    // Docked in our view: detach CEF's view instead of letting CEF close the host window.
-    bool DoClose(CefRefPtr<CefBrowser> browser) override {
-        NSView *engineView = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
-        [engineView removeFromSuperview];
-        return true;
     }
 
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
         CEF_REQUIRE_UI_THREAD();
         ks::UnregisterBrowser(browser);
-        [owner_ ks_devToolsClosed];
     }
 
  private:
-    __weak KSBrowserView *owner_;
     IMPLEMENT_REFCOUNTING(DevToolsClient);
 };
 
@@ -590,56 +567,6 @@ class KSClient : public CefClient,
     IMPLEMENT_REFCOUNTING(KSClient);
 };
 
-#pragma mark - KSDevToolsDivider
-
-/// The draggable strip between the page and the docked DevTools pane.
-@interface KSDevToolsDivider : NSView
-@property (nonatomic, weak) KSBrowserView *owner;
-@end
-
-@implementation KSDevToolsDivider
-
-- (void)drawRect:(NSRect)dirtyRect {
-    [NSColor.windowBackgroundColor setFill];
-    NSRectFill(self.bounds);
-    [NSColor.separatorColor setFill];
-    NSRectFill(NSMakeRect(floor(NSMidX(self.bounds) - 0.5), 0, 1, NSHeight(self.bounds)));
-}
-
-- (void)resetCursorRects {
-    [self addCursorRect:self.bounds cursor:NSCursor.resizeLeftRightCursor];
-}
-
-- (BOOL)mouseDownCanMoveWindow {
-    return NO;
-}
-
-- (void)mouseDown:(NSEvent *)event {
-    // Handled here so the drag sequence stays with the divider.
-}
-
-- (void)mouseDragged:(NSEvent *)event {
-    KSBrowserView *owner = self.owner;
-    if (!owner) return;
-    NSPoint point = [owner convertPoint:event.locationInWindow fromView:nil];
-    [owner ks_setDevToolsWidth:NSWidth(owner.bounds) - point.x - kDividerWidth / 2];
-}
-
-@end
-
-/// The DevTools pane's header: draws a 1pt bottom border.
-@interface KSDevToolsHeader : NSView
-@end
-
-@implementation KSDevToolsHeader
-
-- (void)drawRect:(NSRect)dirtyRect {
-    [NSColor.separatorColor setFill];
-    NSRectFill(NSMakeRect(0, 0, NSWidth(self.bounds), 1));
-}
-
-@end
-
 #pragma mark - KSBrowserView
 
 @implementation KSBrowserView {
@@ -654,11 +581,6 @@ class KSClient : public CefClient,
     BOOL _closedForGood;
     BOOL _creating;          // CreateBrowser called, OnAfterCreated not yet
     BOOL _closeWhenCreated;  // unload/close requested while creating
-    NSView *_devToolsPane;   // container: header + host, nil until first open
-    NSView *_devToolsHost;   // CEF's DevTools view is SetAsChild'd here
-    KSDevToolsDivider *_devToolsDivider;
-    CGFloat _devToolsWidth;  // 0 = not chosen yet, use the default fraction
-    BOOL _devToolsOpen;      // set when ShowDevTools is called, cleared in ks_devToolsClosed
 }
 
 - (instancetype)initWithProfile:(KSProfile *)profile url:(NSString *)url hidden:(BOOL)hidden
@@ -720,17 +642,12 @@ class KSClient : public CefClient,
     NSView *engineView = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
     engineView.frame = self.bounds;
     engineView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    [self ks_layoutSubviewsForDevTools];
     if (_startHidden) browser->GetHost()->WasHidden(true);
     [self.delegate browserViewDidCreateBrowser:self];
 }
 
 - (void)ks_browserClosed {
     _browser = nullptr;
-    // The page browser can close before its DevTools browser reports closing.
-    _devToolsOpen = NO;
-    _devToolsPane.hidden = YES;
-    _devToolsDivider.hidden = YES;
     for (NSNumber *key in _devToolsCompletions.allKeys) {
         _devToolsCompletions[key](NO, [@"{\"message\":\"browser closed\"}" dataUsingEncoding:NSUTF8StringEncoding]);
     }
@@ -748,10 +665,6 @@ class KSClient : public CefClient,
 }
 
 - (NSSize)pageSize {
-    if (_browser && _devToolsOpen) {
-        NSView *engineView = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(_browser->GetHost()->GetWindowHandle());
-        if (engineView) return engineView.frame.size;
-    }
     return self.bounds.size;
 }
 
@@ -817,119 +730,13 @@ class KSClient : public CefClient,
 
 - (void)showDevTools {
     if (!_browser) return;
-    if (_devToolsOpen) {  // already docked (or being created): CEF focuses it, ignores windowInfo
-        _browser->GetHost()->ShowDevTools(CefWindowInfo(), nullptr, CefBrowserSettings(), CefPoint());
-        return;
-    }
-    [self ks_ensureDevToolsPane];
-    _devToolsOpen = YES;
-    [self ks_layoutSubviewsForDevTools];
-    NSRect hostBounds = _devToolsHost.bounds;
+    // CEF 158 cannot put DevTools in a client view: ShowDevTools with a parent view
+    // hits a fatal CHECK ("Alloy/Chrome style is not supported for this browser"),
+    // whatever the runtime style. With no parent, CEF opens DevTools in its own
+    // window; if one is already open, CEF focuses it and ignores the arguments.
     CefWindowInfo info;
-    info.SetAsChild(CAST_NSVIEW_TO_CEF_WINDOW_HANDLE(_devToolsHost),
-                    CefRect(0, 0, (int)NSWidth(hostBounds), (int)NSHeight(hostBounds)));
-    info.runtime_style = CEF_RUNTIME_STYLE_ALLOY;
     CefBrowserSettings settings;
-    _browser->GetHost()->ShowDevTools(info, new DevToolsClient(self), settings, CefPoint());
-}
-
-#pragma mark Docked DevTools
-
-- (NSView *)ks_devToolsHost {
-    return _devToolsHost;
-}
-
-- (void)ks_ensureDevToolsPane {
-    if (_devToolsPane) return;
-
-    _devToolsPane = [[NSView alloc] initWithFrame:NSMakeRect(0, 0, 400, NSHeight(self.bounds))];
-    _devToolsPane.wantsLayer = YES;
-    _devToolsPane.layer.backgroundColor = NSColor.windowBackgroundColor.CGColor;
-    _devToolsPane.autoresizesSubviews = YES;
-    NSRect paneBounds = _devToolsPane.bounds;
-
-    NSView *header = [[KSDevToolsHeader alloc]
-        initWithFrame:NSMakeRect(0, NSHeight(paneBounds) - kDevToolsHeaderHeight, NSWidth(paneBounds),
-                                 kDevToolsHeaderHeight)];
-    header.autoresizingMask = NSViewWidthSizable | NSViewMinYMargin;
-    NSImage *closeImage = [NSImage imageWithSystemSymbolName:@"xmark"
-                                    accessibilityDescription:@"Close Developer Tools"];
-    NSButton *closeButton = [NSButton buttonWithImage:closeImage target:self action:@selector(ks_closeDevTools)];
-    closeButton.bordered = NO;
-    closeButton.toolTip = @"Close Developer Tools";
-    CGFloat buttonSide = kDevToolsHeaderHeight - 6;
-    closeButton.frame = NSMakeRect(NSWidth(paneBounds) - buttonSide - 4, (kDevToolsHeaderHeight - buttonSide) / 2,
-                                   buttonSide, buttonSide);
-    closeButton.autoresizingMask = NSViewMinXMargin;
-    [header addSubview:closeButton];
-    [_devToolsPane addSubview:header];
-
-    _devToolsHost = [[NSView alloc]
-        initWithFrame:NSMakeRect(0, 0, NSWidth(paneBounds), NSHeight(paneBounds) - kDevToolsHeaderHeight)];
-    _devToolsHost.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    _devToolsHost.autoresizesSubviews = YES;
-    [_devToolsPane addSubview:_devToolsHost];
-
-    _devToolsDivider = [[KSDevToolsDivider alloc] initWithFrame:NSMakeRect(0, 0, kDividerWidth, NSHeight(self.bounds))];
-    _devToolsDivider.owner = self;
-
-    _devToolsPane.hidden = YES;
-    _devToolsDivider.hidden = YES;
-    [self addSubview:_devToolsDivider];
-    [self addSubview:_devToolsPane];
-}
-
-- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
-    [self ks_layoutSubviewsForDevTools];
-}
-
-- (void)ks_layoutSubviewsForDevTools {
-    NSRect bounds = self.bounds;
-    CGFloat width = NSWidth(bounds);
-    CGFloat height = NSHeight(bounds);
-    NSView *engineView = _browser ? CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(_browser->GetHost()->GetWindowHandle()) : nil;
-
-    if (!_devToolsOpen) {
-        _devToolsPane.hidden = YES;
-        _devToolsDivider.hidden = YES;
-        engineView.frame = bounds;
-        return;
-    }
-
-    CGFloat paneWidth = _devToolsWidth == 0 ? round(width * kDevToolsDefaultFraction) : _devToolsWidth;
-    if (width < kDevToolsMinWidth + kPageMinWidth + kDividerWidth) {
-        paneWidth = floor((width - kDividerWidth) / 2);
-    } else {
-        paneWidth = MIN(MAX(paneWidth, kDevToolsMinWidth), width - kPageMinWidth - kDividerWidth);
-    }
-    paneWidth = MAX(paneWidth, 0);
-
-    engineView.frame = NSMakeRect(0, 0, MAX(width - paneWidth - kDividerWidth, 0), height);
-    _devToolsDivider.frame = NSMakeRect(width - paneWidth - kDividerWidth, 0, kDividerWidth, height);
-    _devToolsPane.frame = NSMakeRect(width - paneWidth, 0, paneWidth, height);
-    _devToolsDivider.hidden = NO;
-    _devToolsPane.hidden = NO;
-    [_devToolsDivider.window invalidateCursorRectsForView:_devToolsDivider];
-}
-
-- (void)ks_setDevToolsWidth:(CGFloat)width {
-    _devToolsWidth = width;
-    [self ks_layoutSubviewsForDevTools];
-}
-
-- (void)ks_devToolsCreated:(CefRefPtr<CefBrowser>)browser {
-    NSView *engineView = CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(browser->GetHost()->GetWindowHandle());
-    engineView.frame = _devToolsHost.bounds;
-    engineView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-}
-
-- (void)ks_closeDevTools {
-    if (_browser) _browser->GetHost()->CloseDevTools();
-}
-
-- (void)ks_devToolsClosed {
-    _devToolsOpen = NO;
-    [self ks_layoutSubviewsForDevTools];
+    _browser->GetHost()->ShowDevTools(info, new DevToolsClient(), settings, CefPoint());
 }
 
 - (void)printPage {
