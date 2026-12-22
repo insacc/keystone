@@ -5,15 +5,22 @@ import Foundation
 
 /// "Open external links in": the user's default for links from other apps.
 enum ExternalLinkTarget: Codable, Equatable, Sendable, Hashable {
-    case littleArc
+    case quickWindow
     case currentSpace
     case space(SpaceID)
+
+    /// Saved settings name the Quick Window by its old name, Little Arc.
+    private enum CodingKeys: String, CodingKey {
+        case quickWindow = "littleArc"
+        case currentSpace
+        case space
+    }
 
     static let settingKey = "links.externalTarget"
 
     var destination: ExternalLinkDestination {
         switch self {
-        case .littleArc: .littleArc
+        case .quickWindow: .quickWindow
         case .currentSpace: .currentSpace
         case .space(let id): .space(id)
         }

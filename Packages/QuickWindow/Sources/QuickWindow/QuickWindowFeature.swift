@@ -6,18 +6,18 @@ import EngineKit
 import Observation
 import SwiftUI
 
-/// Keystone Mini (formerly Little Arc; a small window for links from other
-/// apps), Peek (cross-site links from pinned tabs and Favorites, and any
-/// ⇧-clicked link, as an overlay card) and the "open external links in" setting.
+/// Quick Window (a small window for links from other apps), Peek (cross-site
+/// links from pinned tabs and Favorites, and any ⇧-clicked link, as an overlay
+/// card) and the "open external links in" setting.
 @MainActor
-public struct LittleArcFeature: KeystoneFeature {
-    public static let id = "little-arc"
+public struct QuickWindowFeature: KeystoneFeature {
+    public static let id = "quick-window"
 
     public init() {}
 
     public func register(in registry: FeatureRegistry) {
         guard let shell = registry.shell else { return }
-        let components = LittleArcComponents(tabs: shell.tabManager, overlays: registry.overlays)
+        let components = QuickWindowComponents(tabs: shell.tabManager, overlays: registry.overlays)
         components.bringBrowserForward = { [weak shell] in
             guard let window = shell?.windowController?.window else { return }
             if window.isMiniaturized { window.deminiaturize(nil) }
@@ -30,16 +30,16 @@ public struct LittleArcFeature: KeystoneFeature {
 
 /// Everything the feature owns for one shell; kept alive by the closures it installs.
 @MainActor
-final class LittleArcComponents {
-    static let peekOverlayID = "little-arc.peek"
+final class QuickWindowComponents {
+    static let peekOverlayID = "quick-window.peek"
 
     let tabs: TabManager
     weak var overlays: OverlayHost?
-    private(set) var windows: [LittleArcWindowController] = []
+    private(set) var windows: [QuickWindowController] = []
     private(set) var peek: PeekView?
     private var escMonitor: Any?
     /// Cached settings (the router and the navigation hook are synchronous).
-    var target: ExternalLinkTarget = .littleArc
+    var target: ExternalLinkTarget = .quickWindow
     var peekEnabled = true
     /// The latest settings save; it finishes after every earlier one.
     private(set) var settingsSave: Task<Void, Never>?
@@ -54,8 +54,8 @@ final class LittleArcComponents {
 
     func install(in registry: FeatureRegistry) {
         registry.keepAlive(self)
-        registry.externalLinks.register("little-arc", order: 1000) { [weak self] _ in self?.target.destination }
-        registry.externalLinks.presentLittleArc = { [weak self] link in self?.open(link.url) }
+        registry.externalLinks.register("quick-window", order: 1000) { [weak self] _ in self?.target.destination }
+        registry.externalLinks.presentQuickWindow = { [weak self] link in self?.open(link.url) }
         tabs.eventHooks.shouldNavigate = { [weak self] tab, request in self?.decide(tab, request) }
         tabs.eventHooks.peek = { [weak self] url, opener, disposition in
             // ⌘⇧-click also arrives as .foreground; it means "new tab", not Peek.
@@ -66,11 +66,11 @@ final class LittleArcComponents {
             do {
                 for try await favorites in store.observeFavorites() { self?.setFavorites(favorites) }
             } catch {
-                NSLog("LittleArc: favorites stream ended: \(error)")
+                NSLog("QuickWindow: favorites stream ended: \(error)")
             }
         }
-        registry.commands.register(Command(id: "littleArc.new", title: "New Keystone Mini Window",
-                                           keywords: ["keystone mini", "mini", "quick"],
+        registry.commands.register(Command(id: "quickWindow.new", title: "New Quick Window",
+                                           keywords: ["quick window", "quick", "mini"],
                                            shortcut: KeyboardShortcut("n", modifiers: [.command, .option]),
                                            menu: .file, menuGroup: 0) { [weak self] in
             self?.open(nil)
@@ -83,7 +83,7 @@ final class LittleArcComponents {
 
     func loadSettings() async {
         let store = tabs.store
-        target = (try? await store.setting(ExternalLinkTarget.settingKey, as: ExternalLinkTarget.self)) ?? .littleArc
+        target = (try? await store.setting(ExternalLinkTarget.settingKey, as: ExternalLinkTarget.self)) ?? .quickWindow
         peekEnabled = (try? await store.setting(PeekSettings.enabledKey, as: Bool.self)) ?? true
         await refreshFavorites()
     }
@@ -115,13 +115,13 @@ final class LittleArcComponents {
         favoriteHosts = Set(favorites.compactMap { PeekPolicy.host($0.url) })
     }
 
-    // MARK: Keystone Mini
+    // MARK: Quick Window
 
-    /// A Keystone Mini window for `url`, or an empty one with its address field focused.
+    /// A Quick Window for `url`, or an empty one with its address field focused.
     @discardableResult
-    func open(_ url: URL?) -> LittleArcWindowController? {
+    func open(_ url: URL?) -> QuickWindowController? {
         guard let tab = tabs.makeDetachedTab(url: url) else { return nil }
-        let controller = LittleArcWindowController(tab: tab, tabs: tabs, focusAddress: url == nil)
+        let controller = QuickWindowController(tab: tab, tabs: tabs, focusAddress: url == nil)
         controller.onClose = { [weak self] closed in self?.windows.removeAll { $0 === closed } }
         controller.onMovedToSpace = { [weak self] in self?.bringBrowserForward?() }
         windows.append(controller)
@@ -225,14 +225,14 @@ final class LittleArcComponents {
 
 /// Settings → Links.
 struct LinkSettingsView: View {
-    weak var components: LittleArcComponents?
-    @State private var target: ExternalLinkTarget = .littleArc
+    weak var components: QuickWindowComponents?
+    @State private var target: ExternalLinkTarget = .quickWindow
     @State private var peek = true
 
     var body: some View {
         Form {
             Picker("Open links from other apps in", selection: $target) {
-                Text("Keystone Mini").tag(ExternalLinkTarget.littleArc)
+                Text("A Quick Window").tag(ExternalLinkTarget.quickWindow)
                 Text("The current space").tag(ExternalLinkTarget.currentSpace)
                 ForEach(components?.tabs.spaces ?? [], id: \.id) { space in
                     Text(space.name).tag(ExternalLinkTarget.space(space.id))
@@ -245,7 +245,7 @@ struct LinkSettingsView: View {
         }
         .formStyle(.grouped)
         .onAppear {
-            target = components?.target ?? .littleArc
+            target = components?.target ?? .quickWindow
             peek = components?.peekEnabled ?? true
         }
         .onChange(of: target) { components?.setTarget(target) }

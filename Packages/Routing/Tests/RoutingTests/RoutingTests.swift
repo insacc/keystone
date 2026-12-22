@@ -17,6 +17,15 @@ private func waitFor(_ condition: () -> Bool) async {
     #expect(registry.installedFeatureIDs == [RoutingFeature.id])
 }
 
+@Test func quickWindowRulesKeepTheirStoredName() throws {
+    // Rules saved before the rename say "littleArc"; they must still load as Quick Window rules.
+    let rule = RouteRule(match: .domain, pattern: "figma.com", space: SpaceID(), openIn: .quickWindow)
+    let json = try #require(String(data: try JSONEncoder().encode(rule), encoding: .utf8))
+    #expect(json.contains(#""openIn":"littleArc""#))
+    let decoded = try JSONDecoder().decode(RouteRule.self, from: Data(json.utf8))
+    #expect(decoded.openIn == .quickWindow)
+}
+
 @Test func rulesMatchByDomainSubstringAndRegex() {
     let space = SpaceID()
     let figma = RouteRule(match: .domain, pattern: "figma.com", space: space)
@@ -72,24 +81,24 @@ private func waitFor(_ condition: () -> Bool) async {
     await waitFor { tabs.spaces.count == 2 }
 
     let router = ExternalLinkRouter()
-    router.register("little-arc", order: 1000) { _ in .currentSpace }  // Phase 11's setting
+    router.register("quick-window", order: 1000) { _ in .currentSpace }  // Phase 11's setting
     let controller = RoutingController(tabs: tabs)
     controller.install(router: router)
-    #expect(router.ruleIDs == ["air-traffic-control", "little-arc"])
+    #expect(router.ruleIDs == ["air-traffic-control", "quick-window"])
 
     let figma = try #require(await controller.add(RouteRule(match: .domain, pattern: "figma.com", space: work.id)))
-    await controller.add(RouteRule(match: .urlContains, pattern: "figma", space: home.id, openIn: .littleArc))
+    await controller.add(RouteRule(match: .urlContains, pattern: "figma", space: home.id, openIn: .quickWindow))
     await waitFor { controller.rules.count == 2 }
     let slackLink = ExternalLink(url: URL(string: "https://www.figma.com/file/xyz")!, sourceBundleID: "com.tinyspeck.slackmacgap")
     #expect(router.destination(for: slackLink) == .space(work.id))
     #expect(router.destination(for: ExternalLink(url: URL(string: "https://example.com")!)) == .currentSpace,
             "no match falls back to the Links setting")
 
-    // Reorder: the "contains" rule first now sends figma links to Little Arc.
+    // Reorder: the "contains" rule first now sends figma links to a Quick Window.
     await controller.move(from: [1], to: 0)
     await waitFor { controller.rules.first?.id != figma }
-    router.presentLittleArc = { _ in }
-    #expect(router.destination(for: slackLink) == .littleArc)
+    router.presentQuickWindow = { _ in }
+    #expect(router.destination(for: slackLink) == .quickWindow)
 
     // Disable it: back to Work.
     var first = try #require(controller.rules.first)

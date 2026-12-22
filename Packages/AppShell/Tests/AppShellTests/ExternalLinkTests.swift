@@ -15,19 +15,19 @@ private func waitFor(_ condition: () -> Bool) async {
     let link = ExternalLink(url: URL(string: "https://zoom.us/j/1")!, sourceBundleID: "com.tinyspeck.slackmacgap")
     #expect(router.destination(for: link) == .currentSpace)
 
-    router.register("little-arc", order: 1000) { _ in .littleArc }
-    #expect(router.destination(for: link) == .currentSpace, "no Little Arc presenter installed")
+    router.register("quick-window", order: 1000) { _ in .quickWindow }
+    #expect(router.destination(for: link) == .currentSpace, "no Quick Window presenter installed")
     var presented: [URL] = []
-    router.presentLittleArc = { presented.append($0.url) }
-    #expect(router.destination(for: link) == .littleArc)
+    router.presentQuickWindow = { presented.append($0.url) }
+    #expect(router.destination(for: link) == .quickWindow)
 
     let work = SpaceID()
     router.register("air-traffic", order: 10) { $0.url.host() == "zoom.us" ? .space(work) : nil }
-    #expect(router.ruleIDs == ["air-traffic", "little-arc"])
+    #expect(router.ruleIDs == ["air-traffic", "quick-window"])
     #expect(router.destination(for: link) == .space(work))
-    #expect(router.destination(for: ExternalLink(url: URL(string: "https://a.example")!)) == .littleArc)
+    #expect(router.destination(for: ExternalLink(url: URL(string: "https://a.example")!)) == .quickWindow)
     router.unregister("air-traffic")
-    #expect(router.destination(for: link) == .littleArc)
+    #expect(router.destination(for: link) == .quickWindow)
     #expect(presented.isEmpty)
 }
 

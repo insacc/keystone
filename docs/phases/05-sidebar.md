@@ -92,7 +92,7 @@ Hiding: ⌘S (`sidebar.toggle`, in AppShell) collapses the sidebar and the page 
 - Swiping sideways over it does not switch spaces.
 - Arc's Media, Easels and Boosts have no equivalent here; Notes stands in for Easels. History keeps its own window (⌘Y).
 
-Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Little Arc in Phase 11) and `sidebar.clearToday`.
+Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Quick Window in Phase 11) and `sidebar.clearToday`.
 
 ## How to test
 

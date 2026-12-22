@@ -15,8 +15,8 @@ public struct ExternalLink: Sendable, Equatable {
 
 /// Where an external link opens.
 public enum ExternalLinkDestination: Sendable, Equatable {
-    /// A small floating Little Arc window.
-    case littleArc
+    /// A small Quick Window.
+    case quickWindow
     /// A new tab in the space on screen.
     case currentSpace
     /// A new tab in a given space (switching to it).
@@ -26,7 +26,7 @@ public enum ExternalLinkDestination: Sendable, Equatable {
 /// Decides where links from other apps open.
 ///
 /// Rules are asked in `order` (lowest first); the first non-nil answer wins.
-/// Little Arc registers the user's default ("open external links in…") at a
+/// Quick Window registers the user's default ("open external links in…") at a
 /// high order; Air Traffic Control registers its rules below it. With no
 /// answer the link opens in the current space.
 @MainActor
@@ -40,8 +40,8 @@ public final class ExternalLinkRouter {
     }
 
     private var rules: [Entry] = []
-    /// Shows a link in Little Arc; installed by the Little Arc feature.
-    public var presentLittleArc: (@MainActor (ExternalLink) -> Void)?
+    /// Shows a link in a Quick Window; installed by the Quick Window feature.
+    public var presentQuickWindow: (@MainActor (ExternalLink) -> Void)?
 
     public init() {}
 
@@ -60,8 +60,8 @@ public final class ExternalLinkRouter {
     public func destination(for link: ExternalLink) -> ExternalLinkDestination {
         for entry in rules {
             if let destination = entry.rule(link) {
-                // Little Arc needs its presenter; without it, fall back to a tab.
-                if destination == .littleArc, presentLittleArc == nil { continue }
+                // Quick Window needs its presenter; without it, fall back to a tab.
+                if destination == .quickWindow, presentQuickWindow == nil { continue }
                 return destination
             }
         }

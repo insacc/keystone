@@ -13,18 +13,19 @@ sort key is the order). Each rule has:
     the editor refuses it.
 - a pattern;
 - a target space;
-- where to open: a tab, or Little Arc;
+- where to open: a tab, or a Quick Window;
 - an enabled flag.
 
 `RuleMatcher.firstMatch` returns the first enabled rule, in order, whose
 space still exists.
 
 **Routing hook.** `RoutingController` registers rule "air-traffic-control"
-at order 10 in Phase 11's `registry.externalLinks`, ahead of Little Arc's
+at order 10 in Phase 11's `registry.externalLinks`, ahead of Quick Window's
 setting at order 1000.
 - A link from another app that matches a rule opens in that rule's space:
   Keystone switches to the space and opens a new Today tab there.
-- A rule set to Little Arc opens the link in Little Arc.
+- A rule set to Quick Window opens the link in a Quick Window. (Saved rules
+  store this choice as `littleArc`, its earlier name.)
 - No match falls through to Settings → Links.
 
 **In-app routing** (Settings, off by default): "Also route links clicked
@@ -66,8 +67,8 @@ Manual (acceptance):
 
 ## What is left
 
-- A rule set to Little Arc opens it in Little Arc without its space (⌘O in
-  Little Arc moves the page to the current space). Choosing the space for
-  Little Arc would need `ExternalLinkDestination.littleArc` to carry one.
+- A rule set to Quick Window opens it in a Quick Window without its space (⌘O
+  in a Quick Window moves the page to the current space). Choosing the space
+  would need `ExternalLinkDestination.quickWindow` to carry one.
 - The app-to-space acceptance check needs real Slack and default-browser
   setup, which has not been done here.

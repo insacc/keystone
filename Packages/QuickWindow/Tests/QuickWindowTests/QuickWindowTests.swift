@@ -3,7 +3,7 @@ import AppShell
 import BrowserCore
 import EngineKit
 import Foundation
-@testable import LittleArc
+@testable import QuickWindow
 import Testing
 
 @MainActor
@@ -16,12 +16,12 @@ private struct Harness {
     let store: BrowserStore
     let tabs: TabManager
     let registry = FeatureRegistry()
-    let components: LittleArcComponents
+    let components: QuickWindowComponents
 
     init() async throws {
         store = try BrowserStore.inMemory()
-        tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-little"))
-        components = LittleArcComponents(tabs: tabs, overlays: nil)
+        tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-quick"))
+        components = QuickWindowComponents(tabs: tabs, overlays: nil)
         components.install(in: registry)
         await tabs.start()
         await components.loadSettings()
@@ -57,35 +57,43 @@ private struct Harness {
 @Test func externalLinksFollowTheSetting() async throws {
     let harness = try await Harness()
     let link = ExternalLink(url: URL(string: "https://slack-link.example/")!)
-    #expect(harness.registry.externalLinks.destination(for: link) == .littleArc, "Little Arc by default")
+    #expect(harness.registry.externalLinks.destination(for: link) == .quickWindow, "Quick Window by default")
     harness.components.setTarget(.currentSpace)
     #expect(harness.registry.externalLinks.destination(for: link) == .currentSpace)
     harness.components.setTarget(.space(harness.space))
     #expect(harness.registry.externalLinks.destination(for: link) == .space(harness.space))
     // An Air Traffic Control rule (lower order) wins over the default.
-    harness.registry.externalLinks.register("air-traffic", order: 10) { _ in .littleArc }
-    #expect(harness.registry.externalLinks.destination(for: link) == .littleArc)
+    harness.registry.externalLinks.register("air-traffic", order: 10) { _ in .quickWindow }
+    #expect(harness.registry.externalLinks.destination(for: link) == .quickWindow)
 
     // The setting persists, and the last of several quick changes wins.
     await harness.components.settingsSave?.value
     let saved = try await harness.store.setting(ExternalLinkTarget.settingKey, as: ExternalLinkTarget.self)
     #expect(saved == .space(harness.space))
-    #expect(harness.registry.commands.command("littleArc.new")?.shortcut
+    #expect(harness.registry.commands.command("quickWindow.new")?.shortcut
             == KeyboardShortcut("n", modifiers: [.command, .option]))
     #expect(harness.registry.shortcuts.conflicts.isEmpty)
     harness.tabs.stop()
 }
 
-/// Acceptance (model level): a link from another app opens Little Arc and
-/// moves into the space; closing a Little Arc archives its page.
+@Test func theLinkSettingKeepsItsStoredName() throws {
+    // Settings saved before the rename say "littleArc"; they must still load as Quick Window.
+    let saved = Data(#"{"littleArc":{}}"#.utf8)
+    #expect(try JSONDecoder().decode(ExternalLinkTarget.self, from: saved) == .quickWindow)
+    let encoded = try #require(String(data: try JSONEncoder().encode(ExternalLinkTarget.quickWindow), encoding: .utf8))
+    #expect(encoded == #"{"littleArc":{}}"#)
+}
+
+/// Acceptance (model level): a link from another app opens a Quick Window and
+/// moves into the space; closing a Quick Window archives its page.
 @MainActor
-@Test func littleArcMovesIntoTheSpaceOrArchivesOnClose() async throws {
+@Test func quickWindowMovesIntoTheSpaceOrArchivesOnClose() async throws {
     let harness = try await Harness()
     let controller = try #require(harness.components.open(URL(string: "https://slack-link.example/thread")!))
     #expect(harness.components.windows.count == 1)
-    #expect(controller.window?.frame.size == LittleArcWindowController.size)
+    #expect(controller.window?.frame.size == QuickWindowController.size)
     #expect(controller.window?.level == .normal, "other apps can come in front")
-    #expect(harness.tabs.contents.flattened.isEmpty, "Little Arc pages are not in the sidebar")
+    #expect(harness.tabs.contents.flattened.isEmpty, "Quick Window pages are not in the sidebar")
 
     controller.moveToSpace(nil)
     await waitFor { harness.tabs.contents.flattened.count == 1 }
@@ -104,7 +112,7 @@ private struct Harness {
     #expect(entry.url.contains("mail-link.example"))
     #expect(harness.tabs.contents.flattened.count == 1, "the archived page does not stay in the sidebar")
 
-    // ⌥⌘N: an empty Little Arc.
+    // ⌥⌘N: an empty Quick Window.
     let empty = try #require(harness.components.open(nil))
     #expect(empty.tab.state.url == nil)
     empty.window?.close()
@@ -115,10 +123,10 @@ private struct Harness {
 /// fake one reports nil. Both count as empty. The window is never shown.
 @MainActor
 @Test(arguments: [nil, "about:blank"])
-func anEmptyLittleArcIgnoresOpenInSpace(address: String?) async throws {
+func anEmptyQuickWindowIgnoresOpenInSpace(address: String?) async throws {
     let harness = try await Harness()
     let tab = try #require(harness.tabs.makeDetachedTab(url: address.flatMap { URL(string: $0) }))
-    let controller = LittleArcWindowController(tab: tab, tabs: harness.tabs, focusAddress: false)
+    let controller = QuickWindowController(tab: tab, tabs: harness.tabs, focusAddress: false)
     var isClosed = false
     controller.onClose = { _ in isClosed = true }
     let window = try #require(controller.window)
@@ -147,7 +155,7 @@ func anEmptyLittleArcIgnoresOpenInSpace(address: String?) async throws {
 }
 
 @MainActor
-private func openInButton(of controller: LittleArcWindowController) -> NSComboButton? {
+private func openInButton(of controller: QuickWindowController) -> NSComboButton? {
     func find(in view: NSView) -> NSComboButton? {
         (view as? NSComboButton) ?? view.subviews.lazy.compactMap(find).first
     }
@@ -162,7 +170,7 @@ private func openInButton(of controller: LittleArcWindowController) -> NSComboBu
     #expect(button.style == .split)
 
     #expect(button.sendAction(button.action, to: button.target))
-    #expect(harness.components.windows.isEmpty, "one click closes the Little Arc")
+    #expect(harness.components.windows.isEmpty, "one click closes the Quick Window")
     await waitFor { harness.tabs.activeTab === controller.tab }
     #expect(harness.tabs.activeTab === controller.tab)
 
@@ -212,7 +220,7 @@ private func openInButton(of controller: LittleArcWindowController) -> NSComboBu
 
 @MainActor
 @Test(arguments: [NSEvent.ModifierFlags.command, [.command, .capsLock]])
-func commandWClosesOnlyItsLittleArc(modifiers: NSEvent.ModifierFlags) async throws {
+func commandWClosesOnlyItsQuickWindow(modifiers: NSEvent.ModifierFlags) async throws {
     let harness = try await Harness()
     let tabID = try #require(await harness.tabs.openTab(URL(string: "https://main.example/")!))
     await waitFor { harness.tabs.contents.flattened.map(\.id) == [tabID] }

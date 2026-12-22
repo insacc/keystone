@@ -5,9 +5,9 @@ import Essentials
 import Extras
 import Foundation
 import Importers
-import LittleArc
 import Media
 import Protection
+import QuickWindow
 import Routing
 import Sidebar
 import Spaces
@@ -27,7 +27,7 @@ func installFeatures(into registry: FeatureRegistry, dataDirectory: URL) {
     registry.install(ArchiveFeature())
     registry.install(EssentialsFeature())
     registry.install(SplitViewFeature())
-    registry.install(LittleArcFeature())
+    registry.install(QuickWindowFeature())
     registry.install(ThemingFeature())
     registry.install(ProtectionFeature(dataDirectory: dataDirectory))
     registry.install(ImportersFeature())

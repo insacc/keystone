@@ -4,12 +4,12 @@ import EngineKit
 import Foundation
 import Observation
 
-/// Air Traffic Control: rules that send links to a space (or Little Arc).
+/// Air Traffic Control: rules that send links to a space (or a Quick Window).
 @MainActor
 @Observable
 final class RoutingController {
     static let inAppKey = "routing.inApp"
-    /// Asked before Little Arc's default (order 1000).
+    /// Asked before Quick Window's default (order 1000).
     static let routerOrder = 10
 
     let tabs: TabManager
@@ -56,7 +56,7 @@ final class RoutingController {
     /// Links from other apps: the first matching rule decides; nil falls through.
     func destination(for url: URL) -> ExternalLinkDestination? {
         guard let rule = match(url) else { return nil }
-        return rule.openIn == .littleArc ? .littleArc : .space(rule.space)
+        return rule.openIn == .quickWindow ? .quickWindow : .space(rule.space)
     }
 
     /// Links clicked inside the browser (when enabled): a rule for another space takes them there.
@@ -64,7 +64,7 @@ final class RoutingController {
         guard routesInApp, let rule = match(url) else { return false }
         let openerSpace = tabs.sidebarItemID(for: opener).flatMap(tabs.item)?.spaceID ?? tabs.activeSpaceID
         guard rule.space != openerSpace else { return false }
-        if rule.openIn == .littleArc, let present = router?.presentLittleArc {
+        if rule.openIn == .quickWindow, let present = router?.presentQuickWindow {
             present(ExternalLink(url: url))
             return true
         }

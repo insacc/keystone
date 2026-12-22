@@ -100,7 +100,7 @@ struct UITour {
             // The form in builds with a KEYSTONE_FEEDBACK_PROJECT, else a GitHub tab.
             Step(name: "feedback", settle: 3, enter: { $0.registry.commands.perform("feedback.bug") },
                  leave: Self.closeOtherWindows),
-            Step(name: "little-arc", settle: 5, enter: { $0.registry.commands.perform("littleArc.new") },
+            Step(name: "quick-window", settle: 5, enter: { $0.registry.commands.perform("quickWindow.new") },
                  leave: Self.closeOtherWindows),
             Step(name: "light-mode", settle: 3, enter: { _ in NSApp.appearance = NSAppearance(named: .aqua) },
                  leave: { _ in NSApp.appearance = nil }),

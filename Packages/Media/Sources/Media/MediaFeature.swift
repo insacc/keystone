@@ -137,7 +137,7 @@ final class MediaComponents {
     /// Shows the tab whose picture-in-picture window asked to go back to it.
     func returnToTab(_ tab: any EngineTab, shell: Shell?) async {
         guard let id = tabs.sidebarItemID(for: tab) else {
-            bringForward(tab.view.window) // Little Arc, Peek or a popup
+            bringForward(tab.view.window) // Quick Window, Peek or a popup
             return
         }
         pip.didLeave(id)

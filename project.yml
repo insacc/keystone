@@ -40,7 +40,7 @@ packages:
   Archive: { path: Packages/Archive }
   Essentials: { path: Packages/Essentials }
   SplitView: { path: Packages/SplitView }
-  LittleArc: { path: Packages/LittleArc }
+  QuickWindow: { path: Packages/QuickWindow }
   Theming: { path: Packages/Theming }
   Protection: { path: Packages/Protection }
   Importers: { path: Packages/Importers }
@@ -103,7 +103,7 @@ targets:
       - package: Archive
       - package: Essentials
       - package: SplitView
-      - package: LittleArc
+      - package: QuickWindow
       - package: Theming
       - package: Protection
       - package: Importers

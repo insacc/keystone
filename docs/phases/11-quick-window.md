@@ -1,4 +1,7 @@
-# Phase 11: Little Arc, Peek, default browser
+# Phase 11: Quick Window, Peek, default browser
+
+Quick Window was called Little Arc while it was built (later "Keystone Mini").
+Saved settings and Air Traffic Control rules still store it as `littleArc`.
 
 ## What was built
 
@@ -17,11 +20,11 @@
 **Routing hook for Phase 16.** `registry.externalLinks`
 (`ExternalLinkRouter`) asks its rules in order. The lowest order goes
 first, and the first rule that answers wins. Without an answer the link
-opens in the current space. Little Arc registers the user's default at
-order 1000 and installs `presentLittleArc`. Air Traffic Control can add its
+opens in the current space. Quick Window registers the user's default at
+order 1000 and installs `presentQuickWindow`. Air Traffic Control can add its
 rules with a lower order.
 
-**Little Arc.**
+**Quick Window.**
 - A 900×650 window, centred, with each further window cascading. It is an
   ordinary window: it opens in front, and other apps can cover it.
 - A slim bar shows:
@@ -34,13 +37,13 @@ rules with a lower order.
   elsewhere, moves the live page into the current space as the top Today
   tab. The page is not reloaded.
 - Closing the window records the page in the archive (reason `closed`).
-- ⌘W, also handled by the window itself, closes the Little Arc window and
+- ⌘W, also handled by the window itself, closes the Quick Window and
   leaves the main window's tabs alone.
-- ⌥⌘N opens an empty Little Arc with its address field focused.
+- ⌥⌘N opens an empty Quick Window with its address field focused.
   - Until a page is loaded, "Open in <Space>" and ⌘O do nothing and the
     window stays open.
   - New Folder moved to ⌥⇧⌘N (Phase 5 commit).
-  - The address field stands in for the command bar inside Little Arc,
+  - The address field stands in for the command bar inside a Quick Window,
     because the command bar belongs to the main window and lives in
     another feature module.
 
@@ -78,7 +81,7 @@ rules with a lower order.
 - Settings → Links → "Peek links from pinned tabs and Favorites" turns it
   off, ⇧-click included (it then opens a new tab).
 
-**Settings → Links.** "Open links from other apps in": Little Arc, the
+**Settings → Links.** "Open links from other apps in": a Quick Window, the
 current space, or a named space.
 
 AppShell support (Phase 3 commit, on main):
@@ -86,13 +89,13 @@ AppShell support (Phase 3 commit, on main):
 - `Shell.openExternal`;
 - `TabManager.makeDetachedTab` / `adopt` / `sidebarItemID(for:)`;
 - `TabEventHooks.shouldNavigate`;
-- `TabEventHooks.peek` (added later, see `docs/requests/11-little-arc.md`);
+- `TabEventHooks.peek` (added later, see `docs/requests/11-quick-window.md`);
 - the default-browser row.
 
 ## How to test
 
 ```sh
-cd Packages/LittleArc && swift test      # policy, routing, Little Arc, Peek
+cd Packages/QuickWindow && swift test    # policy, routing, Quick Window, Peek
 cd Packages/AppShell && swift test       # router order, detached tabs, adopt
 scripts/check.sh
 ```
@@ -102,14 +105,14 @@ Manual (acceptance):
 1. Run the built app once from `/Applications` or the build folder, open
    Settings → General and click "Make Keystone my default browser". Confirm
    macOS's prompt.
-2. Click a link in Slack or Mail: a Little Arc window opens. Click the
+2. Click a link in Slack or Mail: a Quick Window opens. Click the
    "Open in <Space>" label or press ⌘O: the page appears at the top of Today
    in the current space, and is visible and fills the page area in the main
    window. Repeat with another space from the chevron's menu.
-   Close another Little Arc: its page is in the archive.
+   Close another Quick Window: its page is in the archive.
 3. Pin a Gmail tab and click a link in an email to another site: a Peek
    card opens over Gmail. Press Esc, or click "Open as Tab".
-4. ⌥⌘N: an empty Little Arc; type an address and press Return.
+4. ⌥⌘N: an empty Quick Window; type an address and press Return.
 
 Manual (Peek), with a scratch profile:
 
@@ -143,4 +146,4 @@ KEYSTONE_DATA_DIR=/tmp/keystone-peek build/DerivedData/Build/Products/Debug/Keys
   sandbox has no network and cannot change the default browser.
 - Peek uses a short public-suffix list, not the full Public Suffix List.
 - Links opened from other apps while Keystone is closed wait for the
-  window, so the main window also appears behind the Little Arc.
+  window, so the main window also appears behind the Quick Window.

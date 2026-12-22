@@ -2,7 +2,7 @@ import BrowserCore
 import EngineKit
 import Foundation
 
-/// Pages outside the sidebar: Little Arc windows and Peek cards.
+/// Pages outside the sidebar: Quick Windows and Peek cards.
 extension TabManager {
     /// The sidebar item a live tab shows; nil for detached tabs and popups.
     public func sidebarItemID(for tab: any EngineTab) -> SidebarItemID? { itemID(for: tab) }

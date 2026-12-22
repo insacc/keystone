@@ -79,8 +79,8 @@ public final class Shell {
         }
         for link in links {
             switch registry.externalLinks.destination(for: link) {
-            case .littleArc:
-                registry.externalLinks.presentLittleArc?(link)
+            case .quickWindow:
+                registry.externalLinks.presentQuickWindow?(link)
             case .currentSpace:
                 Task { await tabManager.openTab(link.url) }
                 bringWindowForward()

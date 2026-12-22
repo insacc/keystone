@@ -29,7 +29,7 @@ import Testing
     harness.tabs.stop()
 }
 
-/// A Little Arc page that finished loading sends no further changes after it moves to the sidebar.
+/// A Quick Window page that finished loading sends no further changes after it moves to the sidebar.
 @MainActor
 @Test func adoptedTabsKeepTheirIconAndTitle() async throws {
     let harness = try TabManagerHarness()

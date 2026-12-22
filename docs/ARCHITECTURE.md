@@ -63,7 +63,7 @@ Each module is a local Swift package under `Packages/`, with its own tests.
 | App (target) | entry point, composition root | everything |
 
 Feature modules: Sidebar, CommandBar, Spaces, Archive, Essentials, SplitView,
-LittleArc, Theming, Protection, Importers, Routing, Media, Extras.
+QuickWindow, Theming, Protection, Importers, Routing, Media, Extras.
 
 The rules:
 
@@ -121,7 +121,7 @@ So **every piece of UI that floats over web content is a native child window
 or panel**, never a subview layered on the page:
 
 - the command bar
-- Peek and Little Arc previews
+- Peek previews
 - the find bar
 - menus, popovers, hover cards, toasts, permission prompts
 

@@ -48,7 +48,7 @@ public final class FeatureRegistry {
     /// tabs; nil (or a nil result) shows the active tab alone. Read inside
     /// observation tracking, so observable state it uses refreshes the page.
     public var pageContent: (@MainActor (SidebarItemID) -> NSView?)?
-    /// Where links from other apps open (Little Arc, Air Traffic Control).
+    /// Where links from other apps open (Quick Window, Air Traffic Control).
     public let externalLinks = ExternalLinkRouter()
     /// The theme picker inside the space sheet (Theming).
     public var spaceThemeEditor: SpaceThemeEditor?

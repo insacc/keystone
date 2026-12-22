@@ -85,7 +85,7 @@ struct RoutingSettingsView: View {
 
     private func destinationText(_ rule: RouteRule) -> String {
         let name = spaces.first { $0.id == rule.space }?.name ?? "a deleted space"
-        return rule.openIn == .littleArc ? "Keystone Mini" : "→ \(name)"
+        return rule.openIn == .quickWindow ? "→ Quick Window" : "→ \(name)"
     }
 
     private var tester: some View {
@@ -120,12 +120,12 @@ struct RuleEditor: View {
             TextField(placeholder, text: $rule.pattern)
             Picker("Open in", selection: $rule.openIn) {
                 Text("A tab in a space").tag(RouteRule.OpenIn.tab)
-                Text("Keystone Mini").tag(RouteRule.OpenIn.littleArc)
+                Text("A Quick Window").tag(RouteRule.OpenIn.quickWindow)
             }
             Picker("Space", selection: $rule.space) {
                 ForEach(spaces, id: \.id) { Text($0.name).tag($0.id) }
             }
-            .disabled(rule.openIn == .littleArc)
+            .disabled(rule.openIn == .quickWindow)
             Toggle("Enabled", isOn: $rule.enabled)
             if !rule.isValid, !rule.pattern.isEmpty {
                 Text("That regular expression is not valid.").font(.caption).foregroundStyle(.red)

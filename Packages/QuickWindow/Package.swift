@@ -3,10 +3,10 @@ import PackageDescription
 
 // Feature module. May depend on BrowserCore, EngineKit, AppShell, DesignSystem; never on another feature.
 let package = Package(
-    name: "LittleArc",
+    name: "QuickWindow",
     platforms: [.macOS(.v14)],
     products: [
-        .library(name: "LittleArc", targets: ["LittleArc"]),
+        .library(name: "QuickWindow", targets: ["QuickWindow"]),
     ],
     dependencies: [
         .package(path: "../BrowserCore"),
@@ -16,7 +16,7 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "LittleArc",
+            name: "QuickWindow",
             dependencies: [
                 .product(name: "BrowserCore", package: "BrowserCore"),
                 .product(name: "EngineKit", package: "EngineKit"),
@@ -24,6 +24,6 @@ let package = Package(
                 .product(name: "DesignSystem", package: "DesignSystem"),
             ]
         ),
-        .testTarget(name: "LittleArcTests", dependencies: ["LittleArc"]),
+        .testTarget(name: "QuickWindowTests", dependencies: ["QuickWindow"]),
     ]
 )

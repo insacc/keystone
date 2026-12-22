@@ -4,7 +4,7 @@ import Observation
 import SwiftUI
 
 /// Air Traffic Control: rules that send links from other apps (and, if
-/// enabled, links clicked in another space) to a chosen space or Little Arc.
+/// enabled, links clicked in another space) to a chosen space or a Quick Window.
 @MainActor
 public struct RoutingFeature: KeystoneFeature {
     public static let id = "routing"

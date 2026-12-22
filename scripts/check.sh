@@ -14,7 +14,7 @@ set -euo pipefail
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$ROOT"
 
-FEATURES=(Sidebar CommandBar Spaces Archive Essentials SplitView LittleArc Theming Protection Importers Routing Media Extras)
+FEATURES=(Sidebar CommandBar Spaces Archive Essentials SplitView QuickWindow Theming Protection Importers Routing Media Extras)
 FOUNDATION=(EngineKit BrowserCore AppShell DesignSystem)
 
 stage() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }

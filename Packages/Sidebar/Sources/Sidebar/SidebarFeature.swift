@@ -11,7 +11,7 @@ public struct SidebarFeature: KeystoneFeature {
     public func register(in registry: FeatureRegistry) {
         registry.sidebarContent.setContent { shell in SidebarContainerView(shell: shell) }
         registry.commands.register(Command(id: "sidebar.newFolder", title: "New Folder", keywords: ["group"],
-                                           // ⌥⌘N is New Little Arc Window (Phase 11).
+                                           // ⌥⌘N is New Quick Window (Phase 11).
                                            shortcut: KeyboardShortcut("n", modifiers: [.command, .option, .shift]),
                                            menu: .file) { [weak registry] in
             guard let tabs = registry?.shell?.tabManager, let space = tabs.activeSpaceID else { return }

@@ -23,7 +23,8 @@ struct RouteRule: Codable, Equatable, Sendable, Identifiable {
 
     enum OpenIn: String, Codable, Sendable, CaseIterable {
         case tab
-        case littleArc
+        /// Saved rules name the Quick Window by its old name, Little Arc.
+        case quickWindow = "littleArc"
     }
 
     var id = RoutingRuleID()

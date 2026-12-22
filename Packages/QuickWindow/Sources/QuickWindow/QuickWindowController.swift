@@ -4,36 +4,36 @@ import BrowserCore
 import EngineKit
 import Observation
 
-/// Keystone Mini, a small window for one link from another app: a slim bar (domain, copy URL,
+/// Quick Window, a small window for one link from another app: a slim bar (domain, copy URL,
 /// "Open in <Space>") over the page. It is an ordinary window, not a floating
 /// one, so other apps can come in front of it. ⌘O moves the page into the
 /// current space; closing the window archives it.
 @MainActor
-final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
+final class QuickWindowController: NSWindowController, NSWindowDelegate {
     static let size = NSSize(width: 900, height: 650)
 
     let tab: any EngineTab
     private let tabs: TabManager
-    private let bar: LittleArcBar
+    private let bar: QuickWindowBar
     private var stateTask: Task<Void, Never>?
     /// Set once the page has moved into a space, so closing does not archive it.
     private var adopted = false
-    var onClose: ((LittleArcWindowController) -> Void)?
+    var onClose: ((QuickWindowController) -> Void)?
     /// Called after the page has moved into a space, to raise the main window.
     var onMovedToSpace: (() -> Void)?
 
     init(tab: any EngineTab, tabs: TabManager, focusAddress: Bool) {
         self.tab = tab
         self.tabs = tabs
-        bar = LittleArcBar()
-        let window = LittleArcWindow(contentRect: NSRect(origin: .zero, size: Self.size),
-                                     styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
-                                     backing: .buffered, defer: false)
+        bar = QuickWindowBar()
+        let window = QuickWindowPanel(contentRect: NSRect(origin: .zero, size: Self.size),
+                                      styleMask: [.titled, .closable, .resizable, .miniaturizable, .fullSizeContentView],
+                                      backing: .buffered, defer: false)
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.isReleasedWhenClosed = false
         window.minSize = NSSize(width: 420, height: 320)
-        window.setAccessibilityIdentifier("little-arc")
+        window.setAccessibilityIdentifier("quick-window")
         super.init(window: window)
         window.delegate = self
         window.onMoveToSpace = { [weak self] in self?.moveToSpace(nil) }
@@ -66,7 +66,7 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
             bar.topAnchor.constraint(equalTo: content.topAnchor),
             bar.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             bar.trailingAnchor.constraint(equalTo: content.trailingAnchor),
-            bar.heightAnchor.constraint(equalToConstant: LittleArcBar.height),
+            bar.heightAnchor.constraint(equalToConstant: QuickWindowBar.height),
             tab.view.topAnchor.constraint(equalTo: bar.bottomAnchor),
             tab.view.leadingAnchor.constraint(equalTo: content.leadingAnchor),
             tab.view.trailingAnchor.constraint(equalTo: content.trailingAnchor),
@@ -86,7 +86,7 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
 
     private func update(_ state: TabState) {
         bar.show(url: state.url, title: state.title)
-        window?.title = state.title.isEmpty ? (state.url?.host() ?? "Keystone Mini") : state.title
+        window?.title = state.title.isEmpty ? (state.url?.host() ?? "Quick Window") : state.title
     }
 
     private func load(_ input: String) {
@@ -150,7 +150,7 @@ final class LittleArcWindowController: NSWindowController, NSWindowDelegate {
 /// Handles ⌘O and ⌘W itself, before the main menu's Open File and Close Tab
 /// (which would close the main window's active tab).
 @MainActor
-final class LittleArcWindow: NSWindow {
+final class QuickWindowPanel: NSWindow {
     var onMoveToSpace: (() -> Void)?
 
     override func performKeyEquivalent(with event: NSEvent) -> Bool {
@@ -174,7 +174,7 @@ final class LittleArcWindow: NSWindow {
 
 /// The bar: domain (editable as an address field), copy, "Open in <Space>".
 @MainActor
-final class LittleArcBar: NSView, NSTextFieldDelegate {
+final class QuickWindowBar: NSView, NSTextFieldDelegate {
     static let height: CGFloat = 38
     static let leadingInset: CGFloat = 80      // clear of the traffic lights
     static let trailingInset: CGFloat = 10
@@ -368,6 +368,6 @@ final class LittleArcBar: NSView, NSTextFieldDelegate {
     }
 }
 
-extension LittleArcBar: NSMenuDelegate {
+extension QuickWindowBar: NSMenuDelegate {
     func menuNeedsUpdate(_ menu: NSMenu) { rebuildMenu() }
 }
