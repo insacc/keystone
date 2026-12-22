@@ -11,7 +11,10 @@ Feature module for the command bar (⌘T / ⌘L) and the History window (⌘Y).
 - **Results as you type**, in fixed groups:
   1. Up to two top rows: a search row naming the configured engine, and an
      address row (autocomplete to a known address, or "Go to" the typed URL).
-     The address row comes first only when the text is itself an address.
+     The address row comes first when the text is itself an address, or
+     when it starts the address of a site visited often enough to autofill
+     (`SiteAutofill`, Firefox's rule: a Favorite, a pinned tab, or a site
+     visited at least as much as the median site). Otherwise search is first.
   2. Switch to Tab (tabs in every space).
   3. Pinned and Favorites.
   4. History, skipping URLs already shown as tabs.
@@ -48,6 +51,7 @@ Feature module for the command bar (⌘T / ⌘L) and the History window (⌘Y).
   view and centred or anchored layout.
 - `ResultBuilder`, `CandidatePool`, `CommandBarResult`: build the grouped list.
 - `Ranking`: pure matching and scoring.
+- `SiteAutofill`: which site, if any, takes the top row for a half-typed address.
 - `SuggestEndpoint`, `SuggestionFetcher`, `SearchEngineName`: suggestions.
 - `HistoryModel`, `HistoryWindowController`: the History window.
 
