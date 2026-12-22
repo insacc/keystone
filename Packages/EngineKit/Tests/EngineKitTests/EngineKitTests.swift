@@ -72,6 +72,20 @@ private final class RecordingDelegate: EngineTabDelegate {
 }
 
 @MainActor
+@Test func historyURLReportsTheNeighbouringPagesWithoutMoving() throws {
+    let (_, profile) = try makeEngine()
+    let tab = profile.makeFakeTab(url: URL(string: "https://a.example/"))
+    #expect(tab.historyURL(.back) == nil)
+    #expect(tab.historyURL(.forward) == nil)
+    tab.load(URL(string: "https://b.example/")!)
+    tab.load(URL(string: "https://c.example/")!)
+    tab.goBack()
+    #expect(tab.historyURL(.back)?.host() == "a.example")
+    #expect(tab.historyURL(.forward)?.host() == "c.example")
+    #expect(tab.state.url?.host() == "b.example")
+}
+
+@MainActor
 @Test func backHistoryListsNearestFirstAndJumpsStraightToAnEntry() async throws {
     let (_, profile) = try makeEngine()
     let tab = profile.makeFakeTab(url: URL(string: "https://a.example/"))

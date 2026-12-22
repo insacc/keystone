@@ -4,7 +4,7 @@ import DesignSystem
 import EngineKit
 import SwiftUI
 
-/// Traffic-light row with back/forward/reload, then the URL bar.
+/// Traffic-light row with the sidebar toggle and back/forward/reload (stop while loading), then the URL bar.
 struct SidebarHeader: View {
     let tabs: TabManager
     let address: AddressBarModel
@@ -47,7 +47,7 @@ struct SidebarHeader: View {
                 navState(BackButton(tabs: tabs), enabled: activeState?.canGoBack == true)
                 buttonGap
                 navButton("arrow.right", "Forward", enabled: activeState?.canGoForward == true) {
-                    tabs.activeTab?.goForward()
+                    Self.navigate(.forward, in: tabs)
                 }
                 buttonGap
                 reloadButton
@@ -78,11 +78,15 @@ struct SidebarHeader: View {
     /// at the same size it looks bigger than the arrows.
     private var reloadButton: some View {
         let loading = isLoading
+        // Nothing to reload on a tab with no page (a new tab, or no active tab). Stop
+        // stays enabled while loading even before the URL commits: the first load in a
+        // new tab sets `url` only when CEF reports the address, which a slow server delays.
         return navButton(loading ? "xmark" : "arrow.clockwise",
                          loading ? "Stop" : "Reload",
-                         enabled: tabs.activeTab != nil,
+                         enabled: loading || activeState?.url != nil,
                          pointSize: loading ? Self.navGlyphSize - 1 : Self.navGlyphSize) {
-            if loading { tabs.activeTab?.stop() } else { tabs.activeTab?.reload() }
+            // Read when clicked, not when built: a click does what the icon shows now.
+            if isLoading { tabs.activeTab?.stop() } else { tabs.activeTab?.reload() }
         }
         .contentTransition(.symbolEffect(.replace))
         .animation(Interaction.animation, value: loading)
@@ -102,6 +106,20 @@ struct SidebarHeader: View {
                            action: @escaping () -> Void) -> some View {
         navState(ChromeIconButton(symbol, label: label, pointSize: pointSize, action: action)
             .foregroundStyle(.secondary), enabled: enabled)
+    }
+
+    /// Moves through the active tab's history; with ⌘ held, opens that page in another tab instead.
+    /// The modifiers are read before the task starts: ⌘ may be released by the time it runs.
+    static func navigate(_ direction: HistoryDirection, in tabs: TabManager) {
+        guard let tab = tabs.activeTab else { return }
+        if NSEvent.modifierFlags.contains(.command) {
+            Task { await tabs.openHistoryPage(direction, of: tab) }
+            return
+        }
+        switch direction {
+        case .back: tab.goBack()
+        case .forward: tab.goForward()
+        }
     }
 
     /// Dims and disables a nav button the same way whether it is SwiftUI or AppKit (`BackButton`).

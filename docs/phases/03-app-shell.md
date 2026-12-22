@@ -5,6 +5,7 @@
 **Window** (`MainWindowController`, `RootSplitViewController`, `PageContainerView`)
 - The title bar is hidden over a full-size content view. The traffic lights sit on the sidebar.
 - The sidebar is resizable from 200 to 400 pt. Dragging the divider saves the width.
+- A divider drag stops at the minimum width; only ⌘S (`setSidebarHidden`) collapses the sidebar.
 - The active tab's view floats in the content area: 8 pt inset, 10 pt rounded corners, soft shadow.
 - A crashed tab shows a native "This page crashed" notice with a Reload button.
 - The window frame and sidebar width are saved through `BrowserStore.windowState` and restored on launch.
@@ -70,6 +71,7 @@
 | ⌘W | close tab |
 | ⌘L | focus the address field |
 | ⌘R | reload |
+| ⇧⌘R | reload without cache |
 | ⌘[ | back |
 | ⌘] | forward |
 | ⌥⌘I | DevTools |

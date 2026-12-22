@@ -9,9 +9,11 @@ The sidebar, top to bottom:
 1. **Navigation row**: back, forward and reload on the right of the traffic lights.
    - One family of stemmed glyphs at one point size: `arrow.left`, `arrow.right` and `arrow.clockwise`, in secondary colour like the search glyph (the same colour at 35% opacity when disabled).
    - While the active tab loads, Reload becomes Stop (`xmark`, labelled "Stop") and calls `stop()`.
+   - Reload is disabled on an idle tab with no URL (an empty new tab). Stop stays enabled during the first load of a new tab, before CEF reports the address. The click reads the load state when it happens, so it always does what the icon shows.
    - Checked against a slow-loading page: the tooltip (`AXHelp`) and VoiceOver label (`AXDescription`) both read "Stop" until the response ends, then "Reload".
    - The row is 32 pt tall, which centres the buttons on the traffic lights. The gap between buttons is 6 pt, shrinking to 2 pt in a narrow sidebar. The URL bar is 36 pt tall (`SidebarOutline.rowHeight`), with 14 pt between it and the buttons' hit boxes above and Favorites below. These values were not measured from Arc.
    - Holding Back (`BackButton`) for 0.35 s lists up to 10 of the tab's previous pages, nearest first. Drag to one and release, or click it, to go straight there.
+   - ⌘-clicking Back or Forward opens the previous or next page in a background tab right below the current one (the top of Today when the current tab is pinned, a favorite or in a folder); the current tab stays on its page. Only the URL is loaded: no history, scroll position or form data is copied. Uses `TabManager.openHistoryPage(_:of:)` and `EngineTab.historyURL(_:)` (see `docs/requests/05-sidebar.md`). ⌘[ and ⌘] and the context menus are unchanged.
 2. **URL bar** (`URLField`):
    - Shows the domain only, centred.
    - Clicking it runs `address.focus`: the command bar opens with the full URL and lists history and web matches.
@@ -127,6 +129,7 @@ Manual checks:
 - Rename with a double-click, then quit and relaunch: everything is kept.
 - Play sound in a tab (a `<video>`, a detached `new Audio(url).play()`, or an `OscillatorNode` on `ctx.destination`): the row's speaker appears within about a second and hides after pausing or `ctx.suspend()`. Click it, right-click › Mute, or use ⌃⌘M: every indicator (row, favorite badge, media card, menu) shows the same state.
 - Visit four pages in one tab and hold Back: the three earlier pages are listed. Keep holding, drag to the last one and release; Forward then leads through the others. Repeat with Escape (nothing changes), with a quick click (one page back), in the sidebar revealed at the window's edge, and in a pinned tab with a page on another site (it loads in the tab, not in a Peek).
+- Visit pages A, B and C in one Today tab and ⌘-click Back: B opens in a background tab directly below, and the tab stays selected on C with Back and Forward enabled as before. Go back to B and ⌘-click Forward: C opens the same way. A plain click and ⌘[ / ⌘] still navigate in place, and ⌘-clicking a disabled button does nothing.
 - ⌘S hides the sidebar; moving the pointer to the left edge reveals it, and it hides again when the pointer leaves.
 - Row animations (launch with `KEYSTONE_DATA_DIR` set to a scratch directory, open 6 Today tabs):
   - Close a middle tab with its ✕: the row fades out over about 0.2 s and the rows below slide up, with no jump. The row now under the pointer shows its hover state and ✕ without moving the mouse.

@@ -132,15 +132,20 @@ extension TabManager {
         if eventHooks.newTab?(url, opener, disposition) == true { return }
         // Peek shows clicked links over the opener.
         if userGesture, eventHooks.peek?(url, opener, disposition) == true { return }
-        var openerItem: SidebarItem?
-        if let openerID = itemID(for: opener) { openerItem = await resolveItem(openerID) }
-        let placement: Placement<SidebarItemID>
-        if let openerItem, openerItem.section == .today, openerItem.parentID == nil {
-            placement = .after(openerItem.id)
-        } else {
-            placement = .top
-        }
-        await openTab(url, placement: placement, activate: disposition != .background)
+        await openTab(url, placement: await placement(below: opener), activate: disposition != .background)
+    }
+
+    /// Opens the previous or next page of a tab's history in a background tab; the tab itself stays put.
+    public func openHistoryPage(_ direction: HistoryDirection, of tab: any EngineTab) async {
+        guard let url = tab.historyURL(direction) else { return }
+        await openTab(url, placement: await placement(below: tab), activate: false)
+    }
+
+    /// Right below the opener when it is a top-level Today tab, else the top of Today.
+    private func placement(below opener: any EngineTab) async -> Placement<SidebarItemID> {
+        guard let openerID = itemID(for: opener), let item = await resolveItem(openerID),
+              item.section == .today, item.parentID == nil else { return .top }
+        return .after(item.id)
     }
 
     func tabClosedByEngine(_ tab: any EngineTab) {
