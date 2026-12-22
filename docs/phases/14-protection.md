@@ -58,7 +58,7 @@
 
 ```sh
 (cd Packages/Protection/AdblockFFI && cargo test --release)
-cd Packages/Protection && swift test      # 23 tests
+cd Packages/Protection && swift test
 scripts/check.sh
 ```
 

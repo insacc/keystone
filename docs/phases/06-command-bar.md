@@ -44,8 +44,11 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
 
 **Commands registered**
 - New Tab ⌘T, Open Location ⌘L.
-- Reopen Closed Tab ⇧⌘T: the newest archive entry with reason `closed` in the active space.
-- Copy URL ⇧⌘C.
+- Reopen Closed Tab ⇧⌘T: the newest archive entry from any space whose reason is not `auto` (so cleared
+  tabs count too), restored into its own space.
+- `commandbar.location.sidebar`: the bar drops down from the sidebar's URL field.
+- Results from other features come through `commandBarProviders` (Notes uses it).
+- Copy URL ⇧⌘C belongs to Essentials (`tab.copyURL`), not this module.
 - Open History ⌘Y.
 - Toggle Sidebar (⌘S, AppShell), Clear Today Tabs (Sidebar) and Settings (⌘,, AppShell) already existed and show up in the bar.
 

@@ -72,8 +72,8 @@ helper converts one into the other:
 ```sh
 make demo                          # window + one tab (Wikipedia), every event on stdout
 make demo URL=https://example.org  # any start page
-make engine-test                   # 20 real-Chromium checks against Demo/Resources/fixture.html
-swift test --package-path Packages/EngineKit   # 17 contract tests on FakeEngine
+make engine-test                   # real-Chromium checks against Demo/Resources/fixture.html
+swift test --package-path Packages/EngineKit   # contract tests on FakeEngine, AAC transcoder tests
 scripts/check.sh
 ```
 

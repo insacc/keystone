@@ -16,11 +16,11 @@ The sidebar, top to bottom:
    - ⌘-clicking Back or Forward opens the previous or next page in a background tab right below the current one (the top of Today when the current tab is pinned, a favorite or in a folder); the current tab stays on its page. Only the URL is loaded: no history, scroll position or form data is copied. Uses `TabManager.openHistoryPage(_:of:)` and `EngineTab.historyURL(_:)` (see `docs/requests/05-sidebar.md`). ⌘[ and ⌘] and the context menus are unchanged.
 2. **URL bar** (`URLField`):
    - Shows the domain only, centred.
-   - Clicking it runs `address.focus`: the command bar opens with the full URL and lists history and web matches.
+   - Clicking it runs `commandbar.location.sidebar` (falling back to `address.focus`): the command bar opens anchored to the field, with the full URL, and lists history and web matches.
    - Without the command bar, clicking, ⌘T and ⌘L edit the URL in the field itself (through `AddressBarModel`): the full URL is selected, Enter navigates (URL, domain or search, as in Phase 3) and Escape cancels.
    - The search icon at its left opens the command bar for the current tab, like ⌘L (`address.focus`).
 3. **Favorites** (`FavoritesGrid`):
-   - Square tiles, 4 per row, shared across spaces (BrowserCore `favorites`).
+   - Cards of a fixed height, up to 4 per row (a short row stretches to the full width), shared across spaces (BrowserCore `favorites`).
    - Clicking one opens its own page, outside the tab list: no row is added to Pinned or Today, and an open tab on the same site is left alone. Spaces that share a profile share the page.
    - The one on screen is highlighted, and a dot means its page is loaded.
    - ⌘W ends the page; the next click opens the saved URL. A page that closes itself (`window.close()`) also clears its tile's highlight and dot.
@@ -49,7 +49,7 @@ The sidebar, top to bottom:
 7. **Bottom bar**:
    - Library button: runs `library.show` when a module registers it, which opens the Library (below).
    - Bottom-bar sections from `SidebarSectionRegistry`. This is where the Phase 7 space switcher goes.
-   - "+" menu: New Tab, New Folder, New Space (`space.new` if registered, otherwise creates a space directly).
+   - "+" menu: New Tab, New Folder, New Note (when `note.new` is registered), New Space (`space.new` if registered, otherwise creates a space directly).
 
 Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
 - **Drag and drop**:
@@ -97,7 +97,7 @@ Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Quick Window in Phase
 ## How to test
 
 ```sh
-cd Packages/Sidebar && swift test   # 73 tests
+cd Packages/Sidebar && swift test
 scripts/check.sh
 ```
 

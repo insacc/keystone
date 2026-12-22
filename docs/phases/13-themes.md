@@ -9,8 +9,9 @@
 - Intensity (0 to 1).
 - Appearance: auto, light or dark.
 - Film grain (0 to 1).
-- A space without a theme gets a subtle one made from its Spaces colour
-  (the `spaces.colors` setting).
+- A space without a theme gets a two-tone gradient made from its Spaces
+  colour (the `spaces.colors` setting). A space with no colour either gets
+  one of 8 defaults, picked by its position in the space list.
 
 **Palette derivation** (`ThemeDerivation.palette`): a pure function from a
 theme to the DesignSystem `ThemePalette`:

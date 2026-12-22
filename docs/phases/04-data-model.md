@@ -68,7 +68,7 @@ observe { db in … }   // any read as an AsyncThrowingStream
 ## How to test
 
 ```sh
-swift test --package-path Packages/BrowserCore      # 29 tests, in-memory and on-disk
+swift test --package-path Packages/BrowserCore      # in-memory and on-disk
 swift test --package-path Packages/BrowserCore --enable-code-coverage   # ~96% line coverage
 scripts/check.sh
 ```

@@ -22,7 +22,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 14 Ad blocking, extensions, site controls (adblock-rust + EasyList/EasyPrivacy, shield, site controls; Web Store extensions through `--load-extension`, without toolbar buttons or popups) | `14-protection` | Protection |
 | [~] | 15 Import from Arc, Zen and Chrome (built; Zen and Chrome checked on real data, Arc only on its public format) | `15-importers` | Importers |
 | [x] | 16 Air Traffic Control (domain/contains/regex rules → space or Quick Window, ordered, tester, in-app opt-in, "Always open … in …") | `16-air-traffic-control` | Routing |
-| [x] | 17 PiP, media, developer mode (auto PiP, sidebar media card + Now Playing/media keys, dev toolbar on local sites; next/prev awaits request) | `17-media` | Media, Extras |
+| [x] | 17 PiP, media, developer mode (auto PiP, sidebar media card + Now Playing/media keys, dev toolbar on local sites; next/prev awaits request) | `17-media` | Media |
 | [~] | 18 Notes and sync (18A Notes done: rich-text notes in the sidebar, searchable, pinnable; 18B Sync dropped for now) | `18-notes-sync` | Extras |
 
 Phases 1-4 are foundations: they own EngineKit, AppShell and BrowserCore and may

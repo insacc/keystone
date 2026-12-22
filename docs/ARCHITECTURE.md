@@ -1,6 +1,6 @@
 # Keystone architecture
 
-Keystone is built the way Arc is built: a native Swift app owns every pixel of
+Keystone is a native Swift app that owns every pixel of
 browser UI, and Chromium renders only web pages, through the Chromium Embedded
 Framework (CEF), behind a bridge module.
 
@@ -57,7 +57,7 @@ Each module is a local Swift package under `Packages/`, with its own tests.
 |---|---|---|
 | EngineKit | engine protocols + FakeEngine; `EngineKitCEF`: CEF bridge | nothing in Keystone (CEF only) |
 | BrowserCore | data and state | nothing in Keystone (GRDB) |
-| DesignSystem | colours, type, metrics, shared components | nothing in Keystone |
+| DesignSystem | colours, metrics, shared controls and components, the favicon cache | nothing in Keystone |
 | AppShell | window, TabManager, registries | BrowserCore, EngineKit, DesignSystem |
 | Feature modules | one product area each | BrowserCore, EngineKit (public protocols), AppShell (registries), DesignSystem |
 | App (target) | entry point, composition root | everything |

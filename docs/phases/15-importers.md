@@ -60,7 +60,7 @@ Supporting commits:
 
 ## How it was checked
 
-- `cd Packages/Importers && swift test`: 11 tests, all on made-up profiles. They cover:
+- `cd Packages/Importers && swift test`: tests on made-up profiles (plus an opt-in `readsRealProfiles`). They cover:
   - the Arc layout (nested folders, split view, easel skipped, renamed
     tabs, Favorites, emoji, colour);
   - the Zen layout (Essentials, nested folders, empty folder, glance skipped,

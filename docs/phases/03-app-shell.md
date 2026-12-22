@@ -14,7 +14,8 @@
 
 **TabManager** (`@MainActor @Observable`)
 - Maps BrowserCore sidebar items to engine tabs.
-  - Engine tabs are created only when an item is activated.
+  - Engine tabs are created when an item is activated, or when a page opens
+    a background tab.
   - Switching tabs shows and hides views. Nothing reloads.
 - Inactive, silent tabs are unloaded after `idleUnloadMinutes` (default 30). They restore on activation.
   - The setting key is `appshell.idleUnloadMinutes`. It is also in Settings → General.
@@ -47,7 +48,7 @@
   - groups with separators;
   - `trailingGroup` places a command after the standard trailing items;
   - `conflicts` reports duplicate shortcuts.
-- `SettingsPaneRegistry`: a SwiftUI Settings window with a sidebar of panes. General is built in.
+- `SettingsPaneRegistry`: a Settings window with one toolbar tab per pane (SwiftUI content). General is built in.
 - `SidebarSectionRegistry`: top, bottom and bottom-bar contributions.
 - `SidebarContentRegistry`: the Sidebar feature supplies the whole sidebar view. Without it, the window uses the built-in list.
 - Sidebar hiding (added with Phase 5):
@@ -87,7 +88,7 @@
 ## How to test
 
 ```sh
-cd Packages/AppShell && swift test      # 34 tests: registries, address parsing, TabManager on FakeEngine, window layout
+cd Packages/AppShell && swift test      # registries, address parsing, TabManager on FakeEngine, window layout
 scripts/check.sh
 
 # Real engine, scratch profile:

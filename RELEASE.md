@@ -1,5 +1,9 @@
 # Releasing Keystone
 
+For maintainers: publishing needs this project's signing identity, notarization
+key and Sparkle key. Contributors never need it; forks see "Shipping your own
+build" in [CONTRIBUTING.md](CONTRIBUTING.md).
+
 Follow this for every deployment. `make release` (scripts/release.sh) builds,
 notarizes and publishes to [insacc/keystone-releases](https://github.com/insacc/keystone-releases);
 installed copies pick the update up through Sparkle.

@@ -139,7 +139,7 @@ public struct ChromeHover: ViewModifier {
     }
 }
 
-/// Arc's tile surface (Favorites): a translucent white card that is always there,
+/// The tile surface (Favorites): a translucent white card that is always there,
 /// lighter on hover and brightest when active, like the sidebar's active row.
 public enum TileSurface {
     /// The card's white opacity for a state, in light or dark mode.

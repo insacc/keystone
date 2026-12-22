@@ -41,7 +41,7 @@ AppShell support (Phase 3 commit ea4dded):
 ## How to test
 
 ```sh
-cd Packages/Spaces && swift test     # 6 tests
+cd Packages/Spaces && swift test
 cd Packages/AppShell && swift test   # includes movingATabToAnotherProfileReloadsItThere
 scripts/check.sh
 ```

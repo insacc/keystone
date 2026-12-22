@@ -28,3 +28,6 @@ xcuserdata/
 
 # Copies of real browser profiles for checking importers (Phase 15): never commit
 fixtures/private/
+
+# Local QA output (screenshots, check logs)
+qa_screenshots/

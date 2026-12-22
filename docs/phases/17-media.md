@@ -49,7 +49,7 @@
 ## How to test
 
 ```sh
-cd Packages/Media && swift test   # 11 tests
+cd Packages/Media && swift test
 scripts/check.sh
 ```
 

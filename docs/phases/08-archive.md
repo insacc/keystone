@@ -31,7 +31,7 @@
 ## How to test
 
 ```sh
-cd Packages/Archive && swift test   # 9 tests
+cd Packages/Archive && swift test
 scripts/check.sh
 ```
 

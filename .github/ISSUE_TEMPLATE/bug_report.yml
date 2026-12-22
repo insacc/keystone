@@ -1,0 +1,45 @@
+name: Bug report
+description: Something in Keystone does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Security problems go through SECURITY.md, not here.
+  - type: input
+    id: version
+    attributes:
+      label: Keystone version
+      description: Keystone → About Keystone, e.g. 0.0.2 (202612212329).
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      placeholder: macOS 26.1
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open …
+        2. Click …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected, and what happened instead
+    validations:
+      required: true
+  - type: textarea
+    id: crash
+    attributes:
+      label: Crash report or logs
+      description: >
+        If Keystone crashed, paste the report from Console.app → Crash Reports (look for "Keystone").
+        Check it for personal information first.
+      render: text

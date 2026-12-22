@@ -22,7 +22,7 @@ struct UITour {
         ProcessInfo.processInfo.environment["KEYSTONE_UI_TOUR"].map { URL(fileURLWithPath: $0) }
     }
 
-    /// Made-up data, Arc-like: Favorites, pinned tabs with a folder, and Today tabs in two spaces.
+    /// Made-up data: Favorites, pinned tabs with a folder, and Today tabs in two spaces.
     static func seed(_ store: BrowserStore) async throws {
         func link(_ url: String, _ title: String) -> ImportedLink { ImportedLink(url: url, title: title) }
         let home = ImportedSpace(

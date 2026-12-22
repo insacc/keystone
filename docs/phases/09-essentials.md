@@ -58,7 +58,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
 ## How to test
 
 ```sh
-cd Packages/Essentials && swift test   # 15 tests
+cd Packages/Essentials && swift test
 scripts/check.sh
 ```
 
