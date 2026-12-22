@@ -20,10 +20,11 @@ private func icons(in folder: URL) -> [URL] {
     files(in: folder).filter { $0.lastPathComponent.count == 64 }
 }
 
-/// Waits for background work; false after five seconds.
+/// Waits for background work; false after `seconds` (at least: polls are 20 ms apart).
+/// Real network round trips get a longer limit, as a loaded machine can take seconds per try.
 @MainActor
-private func eventually(_ condition: () -> Bool) async -> Bool {
-    for _ in 0..<250 {
+private func eventually(seconds: Int = 5, _ condition: () -> Bool) async -> Bool {
+    for _ in 0..<(seconds * 50) {
         if condition() { return true }
         try? await Task.sleep(for: .milliseconds(20))
     }
@@ -96,37 +97,141 @@ private func eventually(_ condition: () -> Bool) async -> Bool {
     #expect(FaviconCache.fallbackURL(forPage: "https://host.example/x") == "https://host.example/favicon.ico")
 }
 
-/// A local port that refuses connections until `serve` is called.
+/// A free local port that refuses connections until an `IconServer` listens on it.
+///
+/// It is below the ephemeral range (49152 and up), which the kernel hands to every outgoing
+/// connection on the machine, the cache's own included. An ephemeral port is free again once
+/// this check closes it, so under load another socket could take it before the server
+/// listens there.
 private func closedPort() throws -> UInt16 {
+    for _ in 0..<100 {
+        let port = UInt16.random(in: 20000..<40000)
+        if isFree(port) { return port }
+    }
+    throw POSIXError(.EADDRINUSE)
+}
+
+private func isFree(_ port: UInt16) -> Bool {
     let descriptor = socket(AF_INET, SOCK_STREAM, 0)
     defer { close(descriptor) }
     var address = sockaddr_in()
     address.sin_family = sa_family_t(AF_INET)
     address.sin_addr.s_addr = inet_addr("127.0.0.1")
-    var length = socklen_t(MemoryLayout<sockaddr_in>.size)
-    let status = withUnsafeMutablePointer(to: &address) { pointer in
+    address.sin_port = port.bigEndian
+    return withUnsafePointer(to: &address) { pointer in
         pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) { generic in
-            bind(descriptor, generic, length) == 0 ? getsockname(descriptor, generic, &length) : -1
+            bind(descriptor, generic, socklen_t(MemoryLayout<sockaddr_in>.size)) == 0
         }
     }
-    try #require(status == 0)
-    return UInt16(bigEndian: address.sin_port)
 }
 
-/// Answers every request on `port` with `body` until cancelled.
-private func serve(_ body: Data, on port: UInt16) throws -> NWListener {
-    let parameters = NWParameters.tcp
-    parameters.allowLocalEndpointReuse = true
-    let listener = try NWListener(using: parameters, on: #require(NWEndpoint.Port(rawValue: port)))
-    let head = "HTTP/1.1 200 OK\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
-    listener.newConnectionHandler = { connection in
-        connection.start(queue: .global())
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
-            connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+/// Network tests wait this long: a real round trip on a loaded machine can take seconds,
+/// and a hung request would still fail, since its timeout (30 s) is longer.
+private let networkSeconds = 20
+
+/// Answers every request on `port` with `body`. `stop()` returns once the listener and all
+/// its connections are cancelled, so no network work is still running when the test
+/// process exits after its last test.
+private final class IconServer: @unchecked Sendable {
+    private let queue = DispatchQueue(label: "FaviconCacheTests.IconServer")
+    private let listener: NWListener
+    // Touched on `queue` only.
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var listenerCancelled = false
+    private var stopped: CheckedContinuation<Void, Never>?
+    private var startResult: Result<Void, any Error>?
+    private var started: CheckedContinuation<Void, any Error>?
+
+    /// Starts serving and returns once the listener accepts connections. Throws if it cannot
+    /// listen on `port`, for example because another socket took the port after `closedPort()`.
+    static func start(serving body: Data, on port: UInt16) async throws -> IconServer {
+        let server = try IconServer(serving: body, on: port)
+        do {
+            try await server.waitUntilListening()
+        } catch {
+            await server.stop()
+            throw error
+        }
+        return server
+    }
+
+    private init(serving body: Data, on port: UInt16) throws {
+        let parameters = NWParameters.tcp
+        parameters.allowLocalEndpointReuse = true
+        listener = try NWListener(using: parameters, on: #require(NWEndpoint.Port(rawValue: port)))
+        let head = "HTTP/1.1 200 OK\r\nContent-Length: \(body.count)\r\nConnection: close\r\n\r\n"
+        listener.newConnectionHandler = { [self] connection in
+            let key = ObjectIdentifier(connection)
+            connections[key] = connection
+            connection.stateUpdateHandler = { [self] state in
+                switch state {
+                case .failed: connection.cancel()
+                case .cancelled:
+                    connections[key] = nil
+                    finishIfStopped()
+                default: break
+                }
+            }
+            connection.start(queue: queue)
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+                connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
+            }
+        }
+        listener.stateUpdateHandler = { [self] state in
+            switch state {
+            case .ready: finishStarting(.success(()))
+            // A loopback listener that waits or fails cannot bind the port: say so instead of
+            // letting the test time out.
+            case .waiting(let error), .failed(let error): finishStarting(.failure(error))
+            case .cancelled:
+                finishStarting(.failure(CancellationError()))
+                listenerCancelled = true
+                finishIfStopped()
+            default: break
+            }
+        }
+        listener.start(queue: queue)
+    }
+
+    private func waitUntilListening() async throws {
+        try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
+            queue.async { [self] in
+                if let startResult {
+                    continuation.resume(with: startResult)
+                } else {
+                    started = continuation
+                }
+            }
         }
     }
-    listener.start(queue: .global())
-    return listener
+
+    /// On `queue`: records the first outcome of starting and resumes `waitUntilListening()`.
+    private func finishStarting(_ result: Result<Void, any Error>) {
+        guard startResult == nil else { return }
+        startResult = result
+        started?.resume(with: result)
+        started = nil
+    }
+
+    /// Cancels the listener and every open connection, and waits until all of them are cancelled.
+    func stop() async {
+        await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
+            queue.async { [self] in
+                stopped = continuation
+                listener.newConnectionHandler = nil
+                for connection in connections.values { connection.cancel() }
+                listener.cancel()
+                finishIfStopped()
+            }
+        }
+    }
+
+    /// On `queue`: resumes `stop()` once nothing is left running.
+    private func finishIfStopped() {
+        guard listenerCancelled, connections.isEmpty, let continuation = stopped else { return }
+        stopped = nil
+        continuation.resume()
+    }
 }
 
 @MainActor
@@ -137,9 +242,9 @@ private func serve(_ body: Data, on port: UInt16) throws -> NWListener {
     let cache = FaviconCache(retryDelays: [1, 1, 1])
     #expect(cache.image(for: url) == nil)
     try await Task.sleep(for: .milliseconds(300))  // the first try is refused
-    let server = try serve(icon, on: port)
-    defer { server.cancel() }
-    #expect(await eventually { cache.image(for: url) != nil })
+    let server = try await IconServer.start(serving: icon, on: port)
+    #expect(await eventually(seconds: networkSeconds) { cache.image(for: url) != nil })
+    await server.stop()
 }
 
 @MainActor
@@ -149,11 +254,11 @@ private func serve(_ body: Data, on port: UInt16) throws -> NWListener {
     let url = "http://localhost:\(port)/b.png"
     let cache = FaviconCache(retryDelays: [0.05])
     #expect(cache.image(for: url) == nil)
-    #expect(await eventually { cache.unreachable.contains(url) }, "gives up instead of hanging")
-    let server = try serve(icon, on: port)
-    defer { server.cancel() }
-    #expect(await eventually {
+    #expect(await eventually(seconds: networkSeconds) { cache.unreachable.contains(url) }, "gives up instead of hanging")
+    let server = try await IconServer.start(serving: icon, on: port)
+    #expect(await eventually(seconds: networkSeconds) {
         cache.networkChanged()
         return cache.image(for: url) != nil
     })
+    await server.stop()
 }
