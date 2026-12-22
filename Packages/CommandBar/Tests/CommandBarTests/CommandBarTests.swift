@@ -128,17 +128,73 @@ private var pool: CandidatePool {
     return pool
 }
 
-@Test func aSiteVisitedYesterdayFollowsTheSearchRow() throws {
+/// Firefox's (and Zen's) origin autofill: a half-typed host of a site visited at least as much
+/// as the median site goes first, ahead of search, and is not listed again under History.
+@Test func aFrequentSiteLeadsTheSearchRow() throws {
     let results = ResultBuilder.results(for: "news", pool: pool, now: now)
-    #expect(results.prefix(2).map(\.id) == ["search", "top"])
-    #expect(results.first?.kind == .search("news"))
-    #expect(results.first?.title == "Search \u{201C}news\u{201D} with Google")
-    let top = try #require(results.first { $0.id == "top" })
-    #expect(top.group == .top)
+    #expect(results.prefix(2).map(\.id) == ["top", "search"])
+    let top = try #require(results.first)
     #expect(top.kind == .open(URL(string: "https://news.ycombinator.com/")!))
+    #expect(top.title == "news.ycombinator.com")
+    #expect(top.subtitle == "Hacker News")
     #expect(top.completion == "https://news.ycombinator.com/")
-    let history = results.filter { $0.group == .history }
-    #expect(history.first?.subtitle == "news.ycombinator.com")
+    #expect(results[1].title == "Search \u{201C}news\u{201D} with Google")
+    #expect(!results.contains { $0.kind == .history(URL(string: "https://news.ycombinator.com/")!) })
+}
+
+/// A site visited less than the median site leaves search first; its address row follows.
+@Test func aRareSiteFollowsTheSearchRow() {
+    var rare = CandidatePool()
+    rare.history = [
+        entry("https://news.ycombinator.com/", "Hacker News", daysAgo: 200),
+        entry("https://github.com/", "GitHub", daysAgo: 0.5, visits: 30),
+        entry("https://mail.example.com/", "Mail", daysAgo: 1, visits: 20),
+        entry("https://docs.example.com/", "Docs", daysAgo: 2, visits: 10),
+    ]
+    let results = ResultBuilder.results(for: "news", pool: rare, now: now)
+    #expect(results.prefix(2).map(\.id) == ["search", "top"])
+    #expect(results[1].kind == .open(URL(string: "https://news.ycombinator.com/")!))
+    #expect(ResultBuilder.results(for: "gi", pool: rare, now: now).first?.kind
+        == .open(URL(string: "https://github.com/")!))
+}
+
+/// Favorites and pinned tabs stand in for Firefox's bookmarks: they autofill without visits.
+@Test func favoritesAndPinnedTabsAutofillWithoutVisits() {
+    var marked = CandidatePool()
+    marked.history = (0..<6).map { entry("https://site\($0).test/", "Site \($0)", daysAgo: 0.5, visits: 50) }
+    marked.favorites = [Favorite(url: "https://kagi.com/", title: "Kagi", sortKey: "a")]
+    marked.tabs = [
+        .init(id: SidebarItemID("p"), title: "Linear", url: "https://linear.app/team/inbox", spaceName: "Work",
+              isPinned: true, isOpen: false, lastActive: nil),
+    ]
+    #expect(ResultBuilder.results(for: "kag", pool: marked, now: now).first?.kind == .open(URL(string: "https://kagi.com/")!))
+    #expect(ResultBuilder.results(for: "lin", pool: marked, now: now).first?.kind == .open(URL(string: "https://linear.app/")!),
+            "the site's root, not the pinned page")
+}
+
+/// Only a single host-like token autofills: words, paths and hosts typed in full do not.
+@Test func onlyAHalfTypedHostAutofills() {
+    for query in ["news y", "news ", "news/", "news?q", "hacker"] {
+        #expect(SiteAutofill.site(for: query, pool: pool, now: now) == nil, "\(query)")
+    }
+    #expect(SiteAutofill.site(for: "news.ycombinator.com", pool: pool, now: now) == nil, "the typed-address row's")
+    #expect(ResultBuilder.results(for: "news ", pool: pool, now: now).first?.kind == .search("news"),
+            "a trailing space keeps search first")
+    for query in ["news", " news", "NEWS.Y", "https://news", "www.news"] {
+        #expect(SiteAutofill.site(for: query, pool: pool, now: now)?.host == "news.ycombinator.com", "\(query)")
+    }
+}
+
+@Test func autofillThresholdIsTheMedianSite() {
+    #expect(SiteAutofill.visitWeight(daysAgo: 1) == 100)
+    #expect(SiteAutofill.visitWeight(daysAgo: 10) == 70)
+    #expect(SiteAutofill.visitWeight(daysAgo: 200) == 10)
+    var pool = CandidatePool()
+    pool.history = [10, 20, 30, 40].map { entry("https://s\($0).test/", "S", daysAgo: 1, visits: $0) }
+    #expect(SiteAutofill.Index(pool: pool, now: now).threshold == 2000)
+    pool.history.removeLast()
+    #expect(SiteAutofill.Index(pool: pool, now: now).threshold == 2000)
+    #expect(SiteAutofill.Index(pool: CandidatePool(), now: now).threshold == .infinity)
 }
 
 /// Page results carry their page (and favicon when known) so rows show the site's
@@ -256,7 +312,7 @@ private var pool: CandidatePool {
     let onlyDeep = ResultBuilder.results(for: "github.com", pool: deep, now: now).first
     #expect(onlyDeep?.kind == .open(URL(string: "https://github.com")!))
     #expect(ResultBuilder.results(for: "https://git", pool: deep, now: now).first?.kind
-        == .open(URL(string: "https://github.com/apple/swift")!), "a half-typed host still autocompletes")
+        == .open(URL(string: "https://github.com/")!), "a half-typed host autofills the site's root")
 }
 
 @Test func historyAlreadyShownAsATabIsNotRepeated() {

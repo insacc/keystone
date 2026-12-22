@@ -51,6 +51,7 @@ final class CommandBarModel {
         self.mode = mode
         fetcher.searchTemplate = tabs.searchTemplate
         pool = await Self.loadPool(tabs: tabs, commands: commands)
+        pool.sites = SiteAutofill.Index(pool: pool, now: now())
         for provider in providers?.providers ?? [] {
             pool.provided.append(.init(id: provider.id, title: provider.title, limit: provider.limit,
                                        items: await provider.load()))

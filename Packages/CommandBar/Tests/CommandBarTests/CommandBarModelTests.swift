@@ -30,9 +30,8 @@ private struct Harness {
                                         at: Date().addingTimeInterval(-86400))
     await harness.model.prepare(.newTab)
     harness.model.query = "news.y"
-    #expect(harness.model.selectedResult?.kind == .search("news.y"))
-    harness.model.moveSelection(1)
-    #expect(harness.model.selectedResult?.kind == .open(URL(string: "https://news.ycombinator.com/")!))
+    #expect(harness.model.selectedResult?.kind == .open(URL(string: "https://news.ycombinator.com/")!),
+            "a site in history autofills ahead of search")
     await harness.model.activateSelection()
     #expect(harness.tabs.activeTab?.state.url?.absoluteString == "https://news.ycombinator.com/")
     let today = try await harness.store.contents(of: #require(harness.tabs.activeSpaceID)).today
@@ -107,7 +106,7 @@ private struct Harness {
     #expect(harness.model.selection == harness.model.results.count - 1, "wraps around")
     harness.model.selection = 0
     harness.model.autocomplete()
-    #expect(harness.model.query == "github.com/insacc")
+    #expect(harness.model.query == "github.com", "the site's root, not the page under it")
     harness.tabs.stop()
 }
 
@@ -124,9 +123,12 @@ private struct Harness {
     await model.prepare(.newTab)
     model.query = "git"
     let short = URL(string: "http://www.github.com/")!
-    #expect(model.results.first { $0.id == "top" }?.kind == .open(URL(string: "https://github.com/insacc")!),
-            "the longer URL ranks higher")
-    model.selection = try #require(model.results.firstIndex { $0.kind == .history(short) })
+    #expect(model.results.first?.kind == .open(short), "the site's root, with the scheme and host it was visited at")
+    model.selection = try #require(model.results.firstIndex { $0.kind == .history(URL(string: "https://github.com/insacc")!) })
+    #expect(model.autocomplete())
+    #expect(model.query == "github.com/insacc", "Tab still completes any highlighted page")
+    model.query = "git"
+    model.selection = 0
 
     #expect(!model.acceptWithRightArrow(selectedRange: NSRange(location: 1, length: 0), textLength: 3), "caret inside")
     #expect(!model.acceptWithRightArrow(selectedRange: NSRange(location: 1, length: 2), textLength: 3), "part selected")
@@ -143,7 +145,7 @@ private struct Harness {
     model.query = "github.com/"
     #expect(model.selectedResult?.kind != .open(short), "editing resumes normal ranking")
     model.query = "git"
-    model.selection = try #require(model.results.firstIndex { $0.kind == .history(short) })
+    model.selection = 0
     #expect(model.autocomplete())
     await model.activateSelection()
     #expect(harness.tabs.activeTab?.state.url == short)

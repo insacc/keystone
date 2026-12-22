@@ -20,7 +20,8 @@ TabManager already records it (Phase 3). Every finished top-level http(s) load i
 - Results appear as you type, in fixed groups:
   1. Up to two top rows; the first is selected, so Enter runs it.
      - Search row: "Search “…” with Google", naming the configured engine ("Search for “…”" for a custom one). Always present, and first for ordinary text.
-     - Address row: a tab/favorite/history address that starts with exactly what was typed (autocomplete; a page at exactly the typed address wins over deeper pages), else "Go to" the typed URL or domain, else no row. It comes first only when the text is itself an address (`kagi.com`, `localhost:3000`, a full URL) or was completed with Tab or →.
+     - Address row: a tab/favorite/history address that starts with exactly what was typed (autocomplete; a page at exactly the typed address wins over deeper pages), else "Go to" the typed URL or domain, else no row. It comes first when the text is itself an address (`kagi.com`, `localhost:3000`, a full URL), was completed with Tab or →, or autofills a site (below).
+     - Site autofill, as in Firefox and so Zen (`SiteAutofill`): when the text is one token with no `/`, `?` or `#`, and starts a known site's host (scheme and `www.` ignored, the host not typed in full), the site whose visits score highest takes the address row, first, and Enter opens the site's root (`git` opens `github.com`, not a page under it). A site qualifies when it is a Favorite or a pinned tab (Keystone's bookmarks), or its score is at least the median site's. Scores use Firefox's frecency weights by visit age: 100 under 4 days, 70 under 14, 50 under 31, 30 under 90, 10 after. Rarer sites leave search first. History does not list the autofilled page again.
      - Title-only, mid-address and fuzzy matches never become the address row; they stay in their groups below.
   2. Switch to Tab: tabs in every space. Rows show only the title, with no URL or space name.
   3. Pinned and Favorites (pinned tabs that are not loaded, and favorites).
@@ -64,7 +65,9 @@ Covered by the tests:
 - Ranking order.
 - Typed URL forms.
 - Address beats title; recency and visits break ties.
-- The search row is first for ordinary text; a site visited yesterday is second, and ↓ then Enter opens it in a new tab.
+- The search row is first for ordinary text and for the start of a rarely visited site, which is second.
+- The start of a frequently visited site, a Favorite or a pinned tab autofills the site's root first; Enter opens it in a new tab.
+- Only a single host-like token autofills; the threshold is the median site's score.
 - A typed address is first, with the search row second.
 - The search row names the configured engine.
 - An open tab offers Switch to Tab, including across spaces.
@@ -78,13 +81,16 @@ Covered by the tests:
 - Suggest endpoints and parsing, and the debounce delivering only the last query.
 
 Manual:
-- ⌘T, type the start of the address of a site visited yesterday (`news`): "Search “news” with Google" is selected and Enter searches. The site is the second row; ↓ then Enter opens it.
+- ⌘T, type the start of a site you visit often (`git`): the site's root is the first row and Enter opens it; "Search “git” with Google" is second (↓ then Enter searches). Add a space (`git `) and search is first again.
+- Type the start of a site visited once long ago: search stays first, the site second.
 - ⌘L then Enter reloads the page instead of searching.
 - Type an open tab's title: "Switch to Tab".
 - Type "toggle": Toggle Sidebar runs.
 - ⌘Y opens History.
 
 ## Left for later
+
+- Firefox also fills the completed host into the field itself, selected after the caret; Keystone shows it as the top row only. It also learns from picks (adaptive history: what was chosen after typing the same text), which needs a stored input history.
 
 - History uses the 3,000 most recent entries in memory for ranking. Older pages appear only in the History window's full-text search.
 - Suggestions support Google, DuckDuckGo and Bing. A custom engine needs its own suggest URL setting.

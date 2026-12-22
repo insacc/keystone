@@ -102,6 +102,8 @@ struct CandidatePool {
     var commands: [CommandInfo] = []
     /// Feature-provided results, in provider order.
     var provided: [Provided] = []
+    /// Per-site visit scores for autofill, built once when the bar opens (else on each query).
+    var sites: SiteAutofill.Index?
 
     func providedItem(_ key: String) -> CommandBarItem? {
         for provider in provided {
@@ -123,7 +125,10 @@ enum ResultBuilder {
         var rows: [CommandBarResult] = []
         rows += tabRows(trimmed, pool, now: now)
         rows += favoriteRows(trimmed, pool)
-        let shownURLs = Set(rows.compactMap(\.completion).map(Ranking.typedForm))
+        // Untrimmed: a trailing space turns autofill off.
+        let site = accepted == nil ? SiteAutofill.site(for: query, pool: pool, now: now) : nil
+        // The autofilled site is the top row: History does not list it again.
+        let shownURLs = Set((rows.compactMap(\.completion) + [site?.url].compactMap { $0 }).map(Ranking.typedForm))
         rows += historyRows(trimmed, pool, excluding: shownURLs, now: now)
         rows += commandRows(trimmed, pool)
         rows += suggestions.filter { $0.lowercased() != trimmed.lowercased() }.enumerated().map { index, text in
@@ -141,12 +146,24 @@ enum ResultBuilder {
         }
         // Every candidate, not just the capped groups: a known page beyond a group's cap still counts.
         let acceptedAddress = accepted.flatMap { acceptedRow($0, candidates: grouped + rows) }
-        let address = acceptedAddress ?? addressRow(trimmed, candidates: rows, searchTemplate: searchTemplate)
+        let autofilled = acceptedAddress == nil ? site.flatMap(siteRow) : nil
+        let address = acceptedAddress ?? autofilled
+            ?? addressRow(trimmed, candidates: rows, searchTemplate: searchTemplate)
         let search = searchRow(trimmed, completion: address?.completion, searchTemplate: searchTemplate)
-        // Search comes first unless the text is itself an address (typed, or accepted with Tab or →).
-        let isAddress = acceptedAddress != nil || typedURL(trimmed, searchTemplate: searchTemplate) != nil
+        // Search comes first unless the text is an address: typed, accepted with Tab or →, or the
+        // start of a site visited often enough to autofill (as in Firefox and Zen).
+        let isAddress = acceptedAddress != nil || autofilled != nil
+            || typedURL(trimmed, searchTemplate: searchTemplate) != nil
         let top = isAddress ? [address, search] : [search, address]
         return top.compactMap { $0 } + grouped
+    }
+
+    /// The top row for a site autofilled from a half-typed host: opens the site's root.
+    private static func siteRow(_ site: SiteAutofill.Site) -> CommandBarResult? {
+        guard let url = URL(string: site.url) else { return nil }
+        return CommandBarResult(id: "top", kind: .open(url), group: .top, title: Ranking.typedForm(of: site.url),
+                                subtitle: site.title, icon: "arrow.right.circle", score: .infinity,
+                                completion: site.url, pageURL: site.url, faviconURL: site.faviconURL)
     }
 
     /// The address row after Tab or →: exactly the accepted URL, whatever else ranks higher.
