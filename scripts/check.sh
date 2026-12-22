@@ -20,6 +20,24 @@ FOUNDATION=(EngineKit BrowserCore AppShell DesignSystem)
 stage() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 fail() { printf '\033[31merror:\033[0m %s\n' "$*" >&2; exit 1; }
 
+# A test process that crashes or exits non-zero after its last test fails `swift test`
+# even when every test printed as passed. Name its crash report, if there is one.
+explain_failure() {
+  local pkg="$1" started="$2" report found=0
+  for _ in 1 2 3 4 5; do  # ReportCrash writes its report a moment after the crash
+    for report in "$HOME"/Library/Logs/DiagnosticReports/swiftpm-testing-helper-*.ips; do
+      [[ -f "$report" ]] || continue
+      [[ "$(stat -f %m "$report")" -ge "$started" ]] || continue
+      grep -qE "[\"/]${pkg}Tests\"" "$report" || continue
+      echo "  $pkg: the test process crashed; crash report: $report"
+      found=1
+    done
+    [[ $found -eq 1 ]] && return 0
+    sleep 1
+  done
+  echo "  $pkg: no crash report. If every test passed, the test process exited non-zero or was killed after the run (SIGKILL and SIGTERM leave no report)."
+}
+
 # 1. CEF ----------------------------------------------------------------------
 stage "CEF distribution"
 [[ -f Vendor/cef/current/build/libcef_dll_wrapper/libcef_dll_wrapper.a ]] \
@@ -94,9 +112,11 @@ stage "Package tests"
 failed=()
 for pkg in "${FOUNDATION[@]}" "${FEATURES[@]}"; do
   printf -- '--- %s\n' "$pkg"
+  started="$(date +%s)"
   # Tests use Swift Testing; skipping the XCTest runner drops its "Executed 0 tests" noise.
   if ! swift test --package-path "Packages/$pkg" --quiet --disable-xctest; then
     failed+=("$pkg")
+    explain_failure "$pkg" "$started"
   fi
 done
 [[ ${#failed[@]} -eq 0 ]] || fail "tests failed in: ${failed[*]}"
