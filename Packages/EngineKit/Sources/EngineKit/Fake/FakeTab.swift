@@ -94,6 +94,13 @@ public final class FakeTab: EngineTab {
         navigate(to: next)
     }
 
+    public func historyURL(_ direction: HistoryDirection) -> URL? {
+        switch direction {
+        case .back: backStack.last
+        case .forward: forwardStack.last
+        }
+    }
+
     /// An entry's `id` is its index in `backStack`.
     public func backHistory() async -> [NavigationEntry] {
         backStack.enumerated().reversed().map { index, url in
