@@ -12,7 +12,7 @@ final class PictureInPictureTitleMask: NSResponder {
     private static let topRowHeight: CGFloat = 34       // kTopControlsHeight
     private static let buttonsWidth: CGFloat = 80       // kOriginRightMargin
     private static let edgeFade: CGFloat = 16           // soft bottom and inner edges
-    private static let fadeDuration: TimeInterval = 0.25
+    static let fadeDuration: TimeInterval = 0.25
     private static let autoHideDelay: Duration = .milliseconds(2500)
 
     private weak var pipWindow: NSWindow?
@@ -21,7 +21,7 @@ final class PictureInPictureTitleMask: NSResponder {
     private var hideTask: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
     private var clickMonitor: Any?
-    private var isMaskVisible = false
+    private(set) var isMaskVisible = false
     /// Fades the band out towards its inner edge (the right one, or the left one in RTL).
     private let horizontalMask = CAGradientLayer()
     /// Fades the band out below the top row.
@@ -195,6 +195,11 @@ final class PictureInPictureTitleMask: NSResponder {
     }
 
     override func mouseExited(with event: NSEvent) {
+        // Moving onto the video title is not leaving the window; keep the band behind it.
+        if pointerIsOverSiblingPanel() {
+            controlsShown()
+            return
+        }
         hideTask?.cancel()
         hideTask = nil
         setMaskVisible(false)
@@ -206,9 +211,21 @@ final class PictureInPictureTitleMask: NSResponder {
         hideTask?.cancel()
         hideTask = Task { [weak self] in
             try? await Task.sleep(for: Self.autoHideDelay)
-            guard !Task.isCancelled else { return }
-            self?.setMaskVisible(false)
+            guard let self, !Task.isCancelled else { return }
+            // The pointer resting on the title sends no events; keep the band up while it is there.
+            if self.pointerIsOverSiblingPanel() {
+                self.controlsShown()
+            } else {
+                self.setMaskVisible(false)
+            }
         }
+    }
+
+    /// True when the pointer is over another panel attached to the floating window (the video title).
+    private func pointerIsOverSiblingPanel() -> Bool {
+        guard let pipWindow else { return false }
+        let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
+        return pipWindow.childWindows?.contains { $0 !== panel && $0.windowNumber == number } ?? false
     }
 
     private func setMaskVisible(_ visible: Bool) {
