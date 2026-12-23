@@ -166,19 +166,38 @@ struct GeneralSettingsView: View {
 
     var body: some View {
         Form {
-            Picker("Search engine", selection: $searchTemplate) {
-                ForEach(Self.engines, id: \.1) { Text($0.0).tag($0.1) }
-                if !Self.engines.contains(where: { $0.1 == searchTemplate }) {
-                    Text("Custom").tag(searchTemplate)
+            Section {
+                Picker("Search engine", selection: $searchTemplate) {
+                    ForEach(Self.engines, id: \.1) { Text($0.0).tag($0.1) }
+                    if !Self.engines.contains(where: { $0.1 == searchTemplate }) {
+                        Text("Custom").tag(searchTemplate)
+                    }
+                }
+                Picker("On launch", selection: $startup) {
+                    Text("Reopen the last tab").tag(StartupBehaviour.restore)
+                    Text("Start with a new tab").tag(StartupBehaviour.newTab)
                 }
             }
-            Picker("On launch", selection: $startup) {
-                Text("Reopen the last tab").tag(StartupBehaviour.restore)
-                Text("Start with a new tab").tag(StartupBehaviour.newTab)
+            Section {
+                Picker("Unload inactive tabs after", selection: $idleMinutes) {
+                    ForEach(IdleUnloadInterval.allCases) { Text($0.title).tag($0.rawValue) }
+                    if IdleUnloadInterval(rawValue: idleMinutes) == nil {
+                        Text(IdleUnloadInterval.customTitle(minutes: idleMinutes)).tag(idleMinutes)
+                    }
+                }
+            } footer: {
+                Text("""
+                Tabs you haven't used for this long, and that aren't playing sound, are unloaded to save memory. \
+                They reload when you open them.
+                """)
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            Stepper("Unload inactive tabs after \(idleMinutes) min", value: $idleMinutes, in: 5...240, step: 5)
-            DefaultBrowserRow()
+            Section {
+                DefaultBrowserRow()
+            }
         }
+        .formStyle(.grouped)
         .onAppear {
             searchTemplate = tabs.searchTemplate
             idleMinutes = tabs.idleUnloadMinutes
