@@ -127,10 +127,11 @@ final class SidebarActions {
 
     // MARK: Favorites
 
+    /// Moves a tab into Favorites: its row leaves the sidebar and its page becomes the favorite's.
     @discardableResult
-    func addFavorite(_ item: SidebarItem) async -> Favorite? {
-        guard let url = item.currentURL ?? item.pinnedURL else { return nil }
-        return try? await store.addFavorite(url: url, title: item.displayTitle, faviconURL: item.faviconURL)
+    func moveToFavorites(_ item: SidebarItem, before: FavoriteID? = nil) async -> Favorite? {
+        let placement: Placement<FavoriteID> = before.map { .before($0) } ?? .bottom
+        return await tabs.moveToFavorites(item.id, placement: placement)
     }
 
     @discardableResult
