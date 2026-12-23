@@ -24,6 +24,8 @@ final class PictureInPictureTitle {
     let tabs: TabManager
     let center: MediaCenter
     let pip: AutoPictureInPicture
+    /// The band behind the title; the title shows only while the band does.
+    let titleMask: PictureInPictureTitleMask
     var onOpen: (SidebarItemID) -> Void = { _ in }
 
     let model = PictureInPictureTitleModel()
@@ -35,11 +37,13 @@ final class PictureInPictureTitle {
     private var timer: Timer?
     private var observers: [any NSObjectProtocol] = []
     private var identifying: Task<Void, Never>?
+    private var isShown = false
 
-    init(tabs: TabManager, center: MediaCenter, pip: AutoPictureInPicture) {
+    init(tabs: TabManager, center: MediaCenter, pip: AutoPictureInPicture, titleMask: PictureInPictureTitleMask) {
         self.tabs = tabs
         self.center = center
         self.pip = pip
+        self.titleMask = titleMask
     }
 
     func start() {
@@ -85,6 +89,7 @@ final class PictureInPictureTitle {
         panel.level = .floating
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
+        panel.alphaValue = 0
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = NSHostingView(rootView: PictureInPictureTitleView(model: model))
         panelStorage = panel
@@ -116,7 +121,9 @@ final class PictureInPictureTitle {
         if let panelStorage {
             window?.removeChildWindow(panelStorage)
             panelStorage.orderOut(nil)
+            panelStorage.alphaValue = 0
         }
+        isShown = false
         window = nil
         itemID = nil
         faviconData = nil
@@ -242,6 +249,8 @@ final class PictureInPictureTitle {
         let inside = window.frame.contains(mouse)
         let frame = inside ? (originLabelFrame(in: window) ?? (overPanel ? panel.frame : nil)) : nil
         guard let frame, let current = currentTitle() else {
+            isShown = false
+            panel.alphaValue = 0
             panel.orderOut(nil)
             return
         }
@@ -256,11 +265,31 @@ final class PictureInPictureTitle {
             panel.setFrame(frame, display: true)
         }
         panel.orderFront(nil)
+        // Follow the band, so the title never sits over bare video.
+        setShown(titleMask.isMaskVisible)
+    }
+
+    /// Fades the panel in or out with the same timing as PictureInPictureTitleMask's band.
+    private func setShown(_ shown: Bool) {
+        guard shown != isShown, let panel = panelStorage else { return }
+        isShown = shown
+        let alpha: CGFloat = shown ? 1 : 0
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.alphaValue = alpha
+            return
+        }
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = PictureInPictureTitleMask.fadeDuration
+            context.timingFunction = CAMediaTimingFunction(name: .linear)
+            panel.animator().alphaValue = alpha
+        }
     }
 
     private func openTab() {
         guard let id = itemID else { return }
         onOpen(id)
+        isShown = false
+        panelStorage?.alphaValue = 0
         panelStorage?.orderOut(nil)
     }
 }

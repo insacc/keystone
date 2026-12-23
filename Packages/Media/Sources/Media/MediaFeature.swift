@@ -27,7 +27,7 @@ final class MediaComponents {
     let pip: AutoPictureInPicture
     let pipCorners = PictureInPictureCorners()
     let pipShape = PictureInPictureShape()
-    let pipTitleMask = PictureInPictureTitleMask()
+    let pipTitleMask: PictureInPictureTitleMask
     let pipTitle: PictureInPictureTitle
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
@@ -37,7 +37,9 @@ final class MediaComponents {
         self.tabs = tabs
         center = MediaCenter(tabs: tabs)
         pip = AutoPictureInPicture(tabs: tabs)
-        pipTitle = PictureInPictureTitle(tabs: tabs, center: center, pip: pip)
+        let titleMask = PictureInPictureTitleMask()
+        pipTitleMask = titleMask
+        pipTitle = PictureInPictureTitle(tabs: tabs, center: center, pip: pip, titleMask: titleMask)
         devToolbar = DevToolbarModel(tabs: tabs, overlays: overlays)
         nowPlaying = NowPlayingBridge(media: center, publisher: publisher)
         center.onChange = { [weak nowPlaying] in nowPlaying?.update() }

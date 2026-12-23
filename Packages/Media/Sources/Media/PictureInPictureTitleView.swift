@@ -1,5 +1,4 @@
 import AppKit
-import DesignSystem
 import SwiftUI
 
 @MainActor
@@ -23,15 +22,14 @@ struct PictureInPictureTitleView: View {
                 Text(model.title)
                     .font(.system(size: 12, weight: .medium))
                     .foregroundStyle(.white)
+                    .shadow(color: .black.opacity(0.6), radius: 2)
                     .lineLimit(1)
                     .truncationMode(.tail)
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            // Opaque, so Chromium's own favicon and site name underneath never show through,
-            // even after PictureInPictureTitleMask has faded out.
-            .background(RoundedRectangle.continuous(CornerRadius.control).fill(Color.black))
-            .contentShape(RoundedRectangle.continuous(CornerRadius.control))
+            // No background: the title sits on PictureInPictureTitleMask's band and fades with it.
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Back to tab")
