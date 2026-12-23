@@ -206,7 +206,7 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: item.section == .pinned ? "Unpin" : "Pin") {
             Task { await actions.togglePinned(item) }
         })
-        menu.addItem(ClosureMenuItem(title: "Add to Favorites") { Task { await actions.addFavorite(item) } })
+        menu.addItem(ClosureMenuItem(title: "Add to Favorites") { Task { await actions.moveToFavorites(item) } })
         menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
         menu.addItem(ClosureMenuItem(title: "Duplicate") { Task { await actions.duplicate(item) } })
         menu.addItem(ClosureMenuItem(title: "Copy URL", enabled: url != nil) {

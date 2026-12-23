@@ -94,14 +94,16 @@ private struct Harness {
 @MainActor
 @Test func favoritesRenamesDuplicatesAndCopies() async throws {
     let harness = try await Harness()
-    let id = await harness.open("github.com")
-    let item = try await harness.item(id)
-    let favorite = try #require(await harness.actions.addFavorite(item))
+    let moved = await harness.open("github.com")
+    let id = await harness.open("docs.test")
+    let favorite = try #require(await harness.actions.moveToFavorites(try await harness.item(moved)))
     #expect(favorite.url == "https://github.com/")
+    #expect(try await harness.contents().today.map(\.item.id) == [id], "the moved tab leaves the sidebar")
     let dropped = try #require(await harness.actions.addFavorite(url: URL(string: "https://news.ycombinator.com/")!,
                                                                 before: favorite.id))
     #expect(try await harness.store.favorites().map(\.id) == [dropped.id, favorite.id])
 
+    let item = try await harness.item(id)
     await harness.actions.rename(item.id, to: "  Code  ")
     #expect(try await harness.item(id).displayTitle == "Code")
     await harness.actions.rename(item.id, to: "")
@@ -218,14 +220,14 @@ private struct Harness {
         tab = await harness.open("blog.test")
         await harness.actions.move(try await harness.item(tab),
                                    to: DropDestination(section: .pinned, parent: folder, placement: .bottom))
-        _ = await harness.actions.addFavorite(try await harness.item(tab))
+        _ = await harness.actions.moveToFavorites(try await harness.item(tab))
         await harness.tabs.saveNow()
         harness.tabs.stop()
     }
     let harness = try await Harness(store: BrowserStore.open(at: url))
     let pinned = try await harness.contents().pinned
     #expect(pinned.first?.item.displayTitle == "Reading")
-    #expect(pinned.first?.children.map(\.item.id) == [try #require(tab)])
+    #expect(pinned.first?.children.isEmpty == true, "the tab moved to Favorites")
     #expect(try await harness.store.favorites().map(\.url) == ["https://blog.test/"])
     #expect(folder != nil)
     harness.tabs.stop()
