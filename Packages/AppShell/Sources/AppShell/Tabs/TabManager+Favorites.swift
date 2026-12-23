@@ -1,4 +1,5 @@
 import BrowserCore
+import EngineKit
 import Foundation
 
 /// Favorites own their pages: each has one session per profile, outside the sidebar's tabs.
@@ -18,6 +19,49 @@ extension TabManager {
               let item = registerFavoriteSession(favorite, in: space) else { return nil }
         await activate(item.id)
         return item.id
+    }
+
+    /// Turns a sidebar tab into a new favorite. The tab leaves the sidebar and its page, as it is,
+    /// becomes the favorite's own page (it reloads only when the space's profile differs).
+    @discardableResult
+    public func moveToFavorites(_ id: SidebarItemID, placement: Placement<FavoriteID> = .bottom) async -> Favorite? {
+        guard !isFavoriteSession(id), let item = await resolveItem(id), item.kind == .tab else { return nil }
+        if let parent = item.parentID, itemsByID[parent]?.kind == .split { return nil }  // panes move with their split
+        let page = tabStates[id]
+        // The live page comes first: the item's saved URL is written in batches and can lag behind.
+        guard let url = page?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL else { return nil }
+        let favicon = page?.faviconURL?.absoluteString ?? item.faviconURL
+        guard let favorite = try? await store.addFavorite(url: url, title: item.displayTitle,
+                                                          faviconURL: favicon, placement: placement),
+              let session = registerFavoriteSession(favorite, in: item.spaceID) else { return nil }
+        let wasActive = activeItemID == id
+        closedItems.insert(id)  // stale contents must not bring the row back, nor mark it active
+        if let tab = liveTabs.removeValue(forKey: id) {
+            itemByTab[ObjectIdentifier(tab)] = nil
+            tasks.removeValue(forKey: "tab-\(id)")?.cancel()
+            tabStates[id] = nil
+            recordedVisit[session.id] = recordedVisit.removeValue(forKey: id)
+            if tab.profile === engineProfile(for: item.spaceID) {
+                track(tab, as: session)
+            } else {
+                if activeTab === tab { activeTab = nil }
+                tab.close()
+            }
+        }
+        lastActivated[session.id] = lastActivated.removeValue(forKey: id)
+        for (space, selected) in windowState.activeItemBySpace where selected == id {
+            windowState.activeItemBySpace[space] = session.id
+        }
+        if wasActive { await activate(session.id) }
+        await store.flush()
+        do {
+            try await store.deleteItem(id)
+        } catch {
+            NSLog("TabManager: cannot remove \(id) after moving it to Favorites: \(error)")
+        }
+        itemsByID[id] = nil
+        persistWindowState()
+        return favorite
     }
 
     private func registerFavoriteSession(_ favorite: Favorite, in space: SpaceID) -> SidebarItem? {

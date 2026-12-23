@@ -59,7 +59,7 @@ Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
     - Today → Pinned pins the tab and records its `pinned_url`;
     - Pinned → Today unpins it and clears `pinned_url`;
     - into and out of nested folders;
-    - onto Favorites.
+    - onto Favorites, which moves the tab: its row leaves the sidebar and its live page becomes the favorite's.
   - Links dropped from outside open as a tab at the drop point.
   - Not allowed: folders in Today, and a folder dropped into itself (this is checked in the UI and by BrowserCore).
   - `DropResolver` maps the outline's proposed drop to a BrowserCore section, parent and placement. It is unit-tested.
@@ -73,7 +73,7 @@ Pinned and Today together are one `NSOutlineView` (`SidebarOutline`):
   - Pinned tabs that have navigated away show a "back to pinned URL" button on hover.
   - Rows that appear or disappear animate (`SidebarOutline+Animation.swift`): a closed tab's row fades out over 0.2 s while the rows below slide up, and a new tab slides in. `SidebarRows.rowChanges(from:to:)` diffs the rows shown before and after each update. It falls back to a full reload when an entry moved to another parent, kept rows were reordered, a shown folder was expanded or collapsed, more than 12 rows changed, or the space switched. After the slide, the row now under the pointer shows its hover state and ✕ without the mouse moving. With Reduce Motion on, rows only fade. When tabs change inside a folder the outline shows natively collapsed, that folder is reloaded so its cached children are fresh. If the folder sits inside another natively collapsed folder and has no row, the nearest ancestor that has a row is reloaded instead (`SidebarRows.foldersToReload`).
 - **Clicks**: a click activates a tab or toggles a folder. Double-clicking a pinned tab or a folder renames it in place.
-- **Context menu**: Pin/Unpin, Add to Favorites, Rename, Duplicate, Copy URL, Mute/Unmute (disabled without a live engine tab), Reset to Pinned URL, Move to Space (submenu of the other spaces), Close. Split rows get Mute/Unmute for all their panes. Folders get New Folder Inside, Rename, Delete Folder.
+- **Context menu**: Pin/Unpin, Add to Favorites, Rename, Duplicate, Copy URL, Mute/Unmute (disabled without a live engine tab), Reset to Pinned URL, Move to Space (submenu of the other spaces), Close. Add to Favorites moves the tab into Favorites (the row is deleted, not archived, and the page keeps its scroll, form input and history). Split rows get Mute/Unmute for all their panes. Folders get New Folder Inside, Rename, Delete Folder.
 - ⌘W on a pinned tab unloads it but keeps the item (TabManager behaviour from Phase 3).
 
 Hiding: ⌘S (`sidebar.toggle`, in AppShell) collapses the sidebar and the page fills the window. Pointing at the window's left edge slides the same sidebar in over the page in an overlay panel, which closes when the pointer leaves. The AppShell side was committed on the Phase 3 branch ("sidebar content hook and sidebar hiding").

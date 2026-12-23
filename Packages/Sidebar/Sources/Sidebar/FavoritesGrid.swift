@@ -12,7 +12,10 @@ import UniformTypeIdentifiers
 @Observable
 final class FavoritesModel {
     private(set) var favorites: [Favorite] = []
+    /// The sidebar row being dragged, so a drop on the grid moves that tab instead of copying its URL.
+    @ObservationIgnored private(set) var draggedItemID: SidebarItemID?
     @ObservationIgnored private var task: Task<Void, Never>?
+    @ObservationIgnored private var dragObservers: [any NSObjectProtocol] = []
 
     func start(_ store: BrowserStore) {
         task?.cancel()
@@ -21,9 +24,30 @@ final class FavoritesModel {
                 for try await favorites in store.observeFavorites() { self?.favorites = favorites }
             } catch {}
         }
+        watchDrags()
     }
 
-    func stop() { task?.cancel() }
+    func stop() {
+        task?.cancel()
+        removeDragObservers()
+    }
+
+    private func watchDrags() {
+        removeDragObservers()
+        let center = NotificationCenter.default
+        dragObservers.append(center.addObserver(forName: SidebarDrag.began, object: nil, queue: .main) { [weak self] note in
+            let id = note.object as? String
+            MainActor.assumeIsolated { self?.draggedItemID = id.map(SidebarItemID.init) }
+        })
+        dragObservers.append(center.addObserver(forName: SidebarDrag.ended, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.draggedItemID = nil }
+        })
+    }
+
+    private func removeDragObservers() {
+        for observer in dragObservers { NotificationCenter.default.removeObserver(observer) }
+        dragObservers.removeAll()
+    }
 }
 
 /// Arc-style cards of a fixed height, up to 4 per row; a short row stretches to the sidebar's width.
@@ -130,7 +154,13 @@ struct FavoritesGrid: View {
         return icons
     }
 
+    /// A sidebar tab dropped here moves into Favorites; any other link becomes a new favorite.
     private func accept(_ providers: [NSItemProvider], before: FavoriteID?) -> Bool {
+        // AppKit delivers the drop before the drag session ends, so the dragged row is still known.
+        if let dragged = model.draggedItemID, let item = tabs.item(dragged), item.kind == .tab {
+            Task { @MainActor in await actions.moveToFavorites(item, before: before) }
+            return true
+        }
         guard let provider = providers.first(where: { $0.canLoadObject(ofClass: URL.self) }) else { return false }
         _ = provider.loadObject(ofClass: URL.self) { url, _ in
             guard let url else { return }
