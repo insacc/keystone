@@ -33,7 +33,9 @@ Pinned and Today are one `NSOutlineView` with:
 - rename in place, a speaker button to mute audible tabs, and a "back to pinned
   URL" button on pinned tabs that wandered off;
 - a context menu: Pin/Unpin, Add to Favorites, Rename, Duplicate, Copy URL,
-  Mute/Unmute, Reset to Pinned URL, Move to Space, Close. Folders get New Folder
+  Mute/Unmute, Reset to Pinned URL, Move to Space, Close. Add to Favorites (like
+  dropping a tab onto Favorites) moves the tab: its row leaves the sidebar and its
+  page, as it is, becomes the favorite's. Folders get New Folder
   Inside, Rename and Delete Folder. Other features add entries through
   `registry.sidebarItemMenu`.
 
