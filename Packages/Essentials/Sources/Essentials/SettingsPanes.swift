@@ -9,20 +9,23 @@ struct DownloadsSettingsView: View {
 
     var body: some View {
         Form {
-            LabeledContent("Save downloads to") {
-                HStack {
-                    Image(nsImage: NSWorkspace.shared.icon(forFile: (folder ?? model.folder).path))
-                        .resizable()
-                        .frame(width: 16, height: 16)
-                    Text((folder ?? model.folder).lastPathComponent)
-                    Button("Change…") { choose() }
+            Section {
+                LabeledContent("Save downloads to") {
+                    HStack {
+                        Image(nsImage: NSWorkspace.shared.icon(forFile: (folder ?? model.folder).path))
+                            .resizable()
+                            .frame(width: 16, height: 16)
+                        Text((folder ?? model.folder).lastPathComponent)
+                        Button("Change…") { choose() }
+                    }
                 }
+            } footer: {
+                Text("Downloaded files are marked as coming from the internet, so macOS checks them when first opened.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
             }
-            Text("Downloaded files are marked as coming from the internet, so macOS checks them when first opened.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
         }
-        .padding(20)
+        .formStyle(.grouped)
     }
 
     private func choose() {
@@ -77,12 +80,12 @@ struct SitePermissionsView: View {
     let controller: PermissionsController
 
     var body: some View {
-        VStack(alignment: .leading) {
-            if controller.remembered.isEmpty {
-                Text("No site has asked for a permission yet.").foregroundStyle(.secondary)
-                Spacer()
-            } else {
-                List(controller.remembered) { entry in
+        Form {
+            Section {
+                if controller.remembered.isEmpty {
+                    Text("No site has asked for a permission yet.").foregroundStyle(.secondary)
+                }
+                ForEach(controller.remembered) { entry in
                     HStack {
                         Image(systemName: PermissionsController.icon(for: entry.kind))
                             .frame(width: 18)
@@ -98,7 +101,7 @@ struct SitePermissionsView: View {
                 }
             }
         }
-        .padding(20)
+        .formStyle(.grouped)
         .task { await controller.load() }
     }
 }
