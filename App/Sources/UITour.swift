@@ -85,6 +85,9 @@ struct UITour {
                 shell.registry.commands.perform("split.withRecent")
             }, leave: { $0.registry.commands.perform("split.separate") }),
             Step(name: "find", enter: { $0.registry.commands.perform("find.show") }, leave: Self.closePanels),
+            // DevTools once crashed the app (CEF 158 CHECK on docked DevTools, #94).
+            Step(name: "devtools", settle: 5, enter: { $0.registry.commands.perform("page.devtools") },
+                 leave: Self.closeOtherWindows),
             Step(name: "space-work", settle: 5) { $0.registry.commands.perform("space.next") },
             Step(name: "space-home", settle: 3) { $0.registry.commands.perform("space.previous") },
             Step(name: "note", settle: 2) { $0.registry.commands.perform("note.new") },
