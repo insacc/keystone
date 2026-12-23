@@ -36,7 +36,7 @@ struct UITour {
                 .link(link("https://www.apple.com/", "Apple")),
             ],
             today: [
-                link("https://en.wikipedia.org/wiki/Arc_(web_browser)", "Arc (web browser) - Wikipedia"),
+                link("https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia"),
                 link("https://www.wikipedia.org/", "Wikipedia"),
                 link("https://github.com/", "GitHub"),
             ])

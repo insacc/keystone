@@ -7,6 +7,8 @@ Windows. Web pages are rendered by Chromium, through the
 
 Keystone is open source under the [Mozilla Public License 2.0](LICENSE).
 
+![Keystone with its sidebar: Favorites, pinned tabs in a folder, and today's tabs](docs/images/sidebar.png)
+
 ## Status
 
 Pre-alpha. Keystone works as a daily browser, but expect rough edges,
@@ -38,6 +40,17 @@ missing features and changes to saved data between versions. [ROADMAP.md](ROADMA
 - **Import** from Arc, Zen and Chrome.
 - Themes per space, a developer toolbar on local sites, and updates through
   Sparkle.
+
+## Screenshots
+
+| Command bar | Another space |
+| --- | --- |
+| ![The command bar over a page, listing open tabs to switch to](docs/images/command-bar.png) | ![The Work space, with its own pinned tabs and colour](docs/images/spaces.png) |
+| **Light mode** | |
+| ![The Work space in light mode](docs/images/light-mode.png) | |
+
+The screenshots come from `scripts/ui-tour.sh`, which runs Keystone on a
+scratch profile filled with made-up tabs.
 
 ## Download
 
