@@ -14,6 +14,7 @@ public struct ExtrasFeature: KeystoneFeature {
         guard let shell = registry.shell else { return }
         NotesComponents(tabs: shell.tabManager).install(in: registry)
         Feedback.register(in: registry, tabs: shell.tabManager)
+        Acknowledgements.register(in: registry, tabs: shell.tabManager)
     }
 }
 

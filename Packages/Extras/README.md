@@ -22,6 +22,10 @@ form.
   GitHub issue in a new tab instead. Reports hold only what the user typed,
   plus the app version, macOS version and architecture. Attaching a window
   picture is built but turned off until the destination accepts attachments.
+- **Open-Source Licenses.** In the Help menu and the command bar: opens the
+  license page bundled in the app (`Contents/Resources/Acknowledgements`,
+  filled by `scripts/bundle-licenses.sh`) in a new tab. Builds without that
+  folder (tests, demos) have no such command.
 - Sync between Macs is not built.
 
 ## Main types
@@ -32,6 +36,7 @@ form.
     (⌘B), `note.italic` (⌘I), `note.underline` (⌘U);
   - `feedback.bug` "Report a Bug…" and `feedback.feedback` "Send Feedback…"
     (Help menu, no shortcut);
+  - `help.licenses` "Open-Source Licenses" (Help menu), see `Acknowledgements`;
   - the command bar provider `notes`, the sidebar item menu `notes`, and the
     Library section `notes`;
   - `registry.pageContent`, chained: the note editor first, then any earlier

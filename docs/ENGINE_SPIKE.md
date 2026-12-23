@@ -39,6 +39,9 @@ Two capabilities do **not** come with the stock CEF build and must be decided:
    Recommendation: build CEF from source with proprietary codecs before any public
    release (Phase 17 or earlier); for DRM, offer "Open in Safari/Chrome" until a
    Widevine licence is obtained (see options below).
+   *(Decided 2026-12-23: Keystone keeps CEF's official Standard build and does not
+   build CEF with proprietary codecs. macOS decodes AAC; H.264 video and DRM stay
+   unsupported. This keeps codec patent licensing out of the project.)*
 
 ## Results
 

@@ -160,6 +160,39 @@ private func report(email: String = "", screenshot: Data? = nil) -> FeedbackRepo
     #expect(opened().contains("github.com/insacc/keystone/issues/new"))
 }
 
+// MARK: Open-source licenses
+
+@MainActor
+@Test func licensesOpenTheBundledPageInANewTab() async throws {
+    let root = FileManager.default.temporaryDirectory.appendingPathComponent("ks-licenses-\(UUID().uuidString)")
+    let folder = root.appendingPathComponent("Acknowledgements")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: root) }
+    try Data("<h1>Licenses</h1>".utf8).write(to: folder.appendingPathComponent("Acknowledgements.html"))
+    let bundle = try #require(Bundle(url: root))
+
+    let harness = try await Harness()
+    Acknowledgements.register(in: harness.registry, tabs: harness.tabs, bundle: bundle)
+    let command = try #require(harness.registry.commands.command("help.licenses"))
+    #expect(command.title == "Open-Source Licenses")
+    #expect(command.menu == .help)
+    #expect(harness.registry.commands.perform("help.licenses"))
+    let opened = { harness.tabs.contents.today.last?.item.currentURL ?? "" }
+    await waitFor { opened().hasSuffix("Acknowledgements/Acknowledgements.html") }
+    #expect(opened().hasPrefix("file://"))
+    #expect(opened().hasSuffix("Acknowledgements/Acknowledgements.html"))
+}
+
+@MainActor
+@Test func noLicensesCommandWithoutTheBundledPage() async throws {
+    let empty = FileManager.default.temporaryDirectory.appendingPathComponent("ks-no-licenses-\(UUID().uuidString)")
+    try FileManager.default.createDirectory(at: empty, withIntermediateDirectories: true)
+    defer { try? FileManager.default.removeItem(at: empty) }
+    let harness = try await Harness()
+    Acknowledgements.register(in: harness.registry, tabs: harness.tabs, bundle: try #require(Bundle(url: empty)))
+    #expect(harness.registry.commands.command("help.licenses") == nil)
+}
+
 @MainActor
 @Test func installsIntoRegistry() {
     let registry = FeatureRegistry()

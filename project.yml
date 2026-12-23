@@ -111,6 +111,10 @@ targets:
       - package: Media
       - package: Extras
     postBuildScripts:
+      # Before embedding: embed-cef.sh signs the app, so the bundle must be complete.
+      - name: Bundle open-source licenses
+        script: bash "$SRCROOT/scripts/bundle-licenses.sh"
+        basedOnDependencyAnalysis: false
       - name: Embed CEF framework and helpers
         script: bash "$SRCROOT/scripts/embed-cef.sh"
         basedOnDependencyAnalysis: false

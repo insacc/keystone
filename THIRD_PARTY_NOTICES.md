@@ -18,6 +18,18 @@ ones pinned in this repository.
 components. CEF's binary distribution lists them all in `CREDITS.html`: after
 `scripts/fetch-cef.sh` it is at `Vendor/cef/current/CREDITS.html`.
 
+**In the app.** Every build carries these notices in
+`Keystone.app/Contents/Resources/Acknowledgements`, opened from
+Help › Open-Source Licenses. `scripts/bundle-licenses.sh` copies them there:
+the index page and license texts in `App/Licenses/`, Keystone's `LICENSE`,
+and CEF's `LICENSE.txt` and `CREDITS.html`. When a dependency changes, update
+`App/Licenses/` with it.
+
+**Codecs.** Keystone uses CEF's official Standard build, unmodified, which
+contains only royalty-free codecs. Its FFmpeg is under the LGPL 2.1, inside
+the separate CEF framework. AAC audio is decoded by macOS (AudioToolbox), not
+by code shipped with Keystone.
+
 ### Rust crates compiled into the adblock library
 
 From `Packages/Protection/AdblockFFI/Cargo.lock`, normal and build

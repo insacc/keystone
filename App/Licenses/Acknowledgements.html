@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="color-scheme" content="light dark">
+<title>Keystone Open-Source Licenses</title>
+<style>
+  body { font: 15px/1.5 -apple-system, BlinkMacSystemFont, sans-serif; max-width: 46rem; margin: 3rem auto; padding: 0 1.5rem; }
+  h1 { font-size: 1.6rem; margin-bottom: .25rem; }
+  table { border-collapse: collapse; width: 100%; margin: 1rem 0; }
+  th, td { text-align: left; padding: .45rem .6rem; border-bottom: 1px solid color-mix(in srgb, currentColor 18%, transparent); vertical-align: top; }
+  th { font-weight: 600; }
+  .note { opacity: .75; font-size: .9rem; }
+</style>
+</head>
+<body>
+<h1>Open-source licenses</h1>
+<p>Keystone is free software under the
+<a href="Keystone%20(MPL-2.0).txt">Mozilla Public License 2.0</a>. Its source
+is at <a href="https://github.com/insacc/keystone">github.com/insacc/keystone</a>.</p>
+
+<p>Keystone includes the software below. Each part keeps its own license; the
+full texts are in this folder of the app
+(<code>Keystone.app/Contents/Resources/Acknowledgements</code>).</p>
+
+<table>
+  <tr><th>Software</th><th>License</th><th>Notices</th></tr>
+  <tr>
+    <td>Chromium Embedded Framework (CEF)</td>
+    <td>BSD 3-Clause</td>
+    <td><a href="CEF.txt">CEF license</a></td>
+  </tr>
+  <tr>
+    <td>Chromium, and the third-party code it includes (FFmpeg among them)</td>
+    <td>BSD 3-Clause, and each component's own license</td>
+    <td><a href="Chromium%20Credits.html">Chromium credits</a></td>
+  </tr>
+  <tr>
+    <td>Sparkle</td>
+    <td>MIT, and the licenses of its own components</td>
+    <td><a href="Sparkle.txt">Sparkle license</a></td>
+  </tr>
+  <tr>
+    <td>GRDB.swift</td>
+    <td>MIT</td>
+    <td><a href="GRDB.swift.txt">GRDB.swift license</a></td>
+  </tr>
+  <tr>
+    <td>adblock-rust and the Rust crates built with it</td>
+    <td>MPL-2.0; MIT, Apache-2.0 and Unicode-3.0</td>
+    <td><a href="Rust%20crates.txt">Crates and licenses</a></td>
+  </tr>
+</table>
+
+<p class="note">FFmpeg, part of Chromium, is licensed under the GNU Lesser
+General Public License 2.1. It is built into the Chromium Embedded Framework,
+a separate library inside the app (<code>Contents/Frameworks</code>). Keystone
+uses the official CEF build without changes; its source, FFmpeg's included, is
+available from <a href="https://chromium.googlesource.com/chromium/src">chromium.googlesource.com</a>
+and <a href="https://github.com/chromiumembedded/cef">github.com/chromiumembedded/cef</a>.</p>
+
+<p class="note">Keystone is an independent project, not affiliated with Google,
+the Chromium project or The Browser Company.</p>
+</body>
+</html>

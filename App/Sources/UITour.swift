@@ -94,6 +94,7 @@ struct UITour {
             Step(name: "library-notes", enter: { $0.registry.library.show("notes") }, leave: Self.closeLibrary),
             Step(name: "library-spaces", enter: { $0.registry.library.show("spaces") }, leave: Self.closeLibrary),
             Step(name: "downloads", enter: { $0.registry.commands.perform("downloads.show") }, leave: Self.closePanels),
+            Step(name: "licenses", settle: 3) { $0.registry.commands.perform("help.licenses") },
             Step(name: "settings", enter: { $0.registry.commands.perform("app.settings") }, leave: Self.closeOtherWindows),
             Step(name: "import", settle: 3, enter: { $0.registry.commands.perform("import.browser") },
                  leave: Self.closeOtherWindows),
