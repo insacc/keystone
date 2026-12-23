@@ -171,15 +171,25 @@ static void InstallPictureInPictureDismissHook() {
 
 namespace {
 
+/// Appends `value` to the comma-separated `switch_name` list, keeping any values already listed.
+void AppendToListSwitch(CefRefPtr<CefCommandLine> command_line, const char *switch_name,
+                        const std::string &value) {
+    std::string list = value;
+    if (command_line->HasSwitch(switch_name)) {
+        std::string existing = command_line->GetSwitchValue(switch_name).ToString();
+        if (!existing.empty()) list = existing + "," + value;
+    }
+    command_line->AppendSwitchWithValue(switch_name, list);
+}
+
 /// Appends `feature` to Chromium's `--disable-features` list, keeping any features already listed.
 void DisableChromiumFeature(CefRefPtr<CefCommandLine> command_line, const std::string &feature) {
-    static const char kDisableFeatures[] = "disable-features";
-    std::string value = feature;
-    if (command_line->HasSwitch(kDisableFeatures)) {
-        std::string existing = command_line->GetSwitchValue(kDisableFeatures).ToString();
-        if (!existing.empty()) value = existing + "," + feature;
-    }
-    command_line->AppendSwitchWithValue(kDisableFeatures, value);
+    AppendToListSwitch(command_line, "disable-features", feature);
+}
+
+/// Appends `feature` to Blink's `--disable-blink-features` list (web-exposed runtime features).
+void DisableBlinkFeature(CefRefPtr<CefCommandLine> command_line, const std::string &feature) {
+    AppendToListSwitch(command_line, "disable-blink-features", feature);
 }
 
 class KSApp : public CefApp, public CefBrowserProcessHandler {
@@ -204,6 +214,14 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
         // Alloy style, so it dereferences null and crashes the browser process
         // (content/browser/webid). Sites fall back to popup/redirect sign-in.
         DisableChromiumFeature(command_line, "FedCm");
+        // WebAuthn (passkeys, security keys) needs Chrome's authenticator dialog, which
+        // Alloy-style browsers never show, and Touch ID needs a keychain-access-group
+        // entitlement Keystone lacks: navigator.credentials.get() stays pending until the
+        // site's timeout, so GitHub, Apple ID and Discord 2FA hang on their spinner.
+        // Without the API, sites detect no support and offer codes or passwords. Blink
+        // still runs `{publicKey}` requests with the flag off, so the renderer helper's
+        // WebAuthnShim.h rejects them at once for sites that call without checking.
+        DisableBlinkFeature(command_line, "WebAuth");
         if (mock_keychain_) command_line->AppendSwitch("use-mock-keychain");
         if (!extension_paths_.empty()) {
             command_line->AppendSwitchWithValue("load-extension", extension_paths_);

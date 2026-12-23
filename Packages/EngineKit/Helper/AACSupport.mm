@@ -4,6 +4,7 @@
 
 #include "AACShim.h"
 #include "AACTranscoder.h"
+#include "WebAuthnShim.h"
 #include "include/cef_render_process_handler.h"
 #include "include/cef_v8.h"
 
@@ -90,6 +91,10 @@ public:
     void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
         CefRefPtr<CefV8Value> install;
         CefRefPtr<CefV8Exception> exception;
+        // Self-contained: makes WebAuthn requests fail at once instead of hanging.
+        context->Eval(kWebAuthnShim, "keystone:webauthn", 1, install, exception);
+        install = nullptr;
+        exception = nullptr;
         if (!context->Eval(kAACShim, "keystone:aac", 1, install, exception) || !install || !install->IsFunction()) return;
         CefRefPtr<CefV8Handler> functions = new TranscoderFunctions();
         install->ExecuteFunctionWithContext(context, nullptr, {
