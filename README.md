@@ -9,6 +9,25 @@ Keystone is open source under the [Mozilla Public License 2.0](LICENSE).
 
 ![Keystone with its sidebar: Favorites, pinned tabs in a folder, and today's tabs](docs/images/sidebar.png)
 
+## Looking for an Arc alternative?
+
+If you liked the way [Arc](https://arc.net) works and want an open-source
+browser built around the same ideas, Keystone is one. It keeps what Arc users
+rely on most:
+
+- tabs in a vertical sidebar, with Favorites, pinned tabs and folders;
+- spaces, each with its own colour, tabs and optional profile;
+- Today tabs that archive themselves when you stop using them;
+- a command bar for everything (⌘T, ⌘L);
+- Split View, Peek previews and a small window for links from other apps;
+- Arc's keyboard shortcuts;
+- a one-step [import from Arc](docs/arc-import.md) of your spaces, pinned
+  tabs, Favorites and folders (also from Zen and Chrome).
+
+Keystone is native Swift and AppKit on top of Chromium, so sites work as they
+do in Chrome. It is a separate project, not made by or affiliated with The
+Browser Company, and does not use any of Arc's code or artwork.
+
 ## Status
 
 Pre-alpha. Keystone works as a daily browser, but expect rough edges,
