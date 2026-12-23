@@ -3,6 +3,9 @@
 
 #import <objc/runtime.h>
 
+#include <unistd.h>
+
+#include <atomic>
 #include <memory>
 #include <mutex>
 #include <set>
@@ -31,9 +34,38 @@ bool g_quitting = false;
 std::mutex g_filter_mutex;
 KSRequestFilterBlock g_filter = nil;
 
+/// After the last browser closed, how long CEF gets to end its loop and shut down.
+constexpr int64_t kLoopExitTimeoutSeconds = 5;
+/// From the quit request: 10 s for browsers to close + kLoopExitTimeoutSeconds + margin.
+constexpr int64_t kQuitDeadlineSeconds = 20;
+
+std::atomic<bool> g_shutdown_finished{false};
+bool g_loop_quit_requested = false;
+
+/// Last resort: if quitting stalls (CEF's loop never returns, or CefShutdown hangs), end the
+/// process so Sparkle's installer and the person are not left waiting. Runs on a background
+/// queue so it fires even if the main thread is stuck.
+void ExitIfShutdownNotFinishedAfter(int64_t seconds, NSString *reason) {
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, seconds * (int64_t)NSEC_PER_SEC),
+                   dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
+        if (g_shutdown_finished.load()) return;
+        NSLog(@"EngineKit: quit did not finish %@; exiting now.", reason);
+        _exit(0);
+    });
+}
+
+/// Ends CEF's message loop once, and arms the short deadline for it to actually end.
+void EndMessageLoop() {
+    if (g_loop_quit_requested) return;
+    g_loop_quit_requested = true;
+    NSLog(@"EngineKit: all browsers closed; ending the message loop.");
+    CefQuitMessageLoop();
+    ExitIfShutdownNotFinishedAfter(kLoopExitTimeoutSeconds, @"within 5 s of the last browser closing");
+}
+
 void QuitIfDone() {
     if (g_quitting && g_browsers.empty()) {
-        CefQuitMessageLoop();
+        EndMessageLoop();
     }
 }
 
@@ -300,31 +332,45 @@ static void (^g_will_quit_handler)(void) = nil;
 
 + (void)runMessageLoop {
     CefRunMessageLoop();
+    NSLog(@"EngineKit: message loop ended.");
 }
 
 + (void)requestQuit {
     if (!g_running || g_quitting) return;
     if (g_will_quit_handler) g_will_quit_handler();
     g_quitting = true;
+    NSLog(@"EngineKit: quitting with %zu browsers open.", g_browsers.size());
+    ExitIfShutdownNotFinishedAfter(kQuitDeadlineSeconds, @"within 20 s of the quit request");
     if (g_browsers.empty()) {
-        CefQuitMessageLoop();
+        EndMessageLoop();
         return;
     }
     auto browsers = g_browsers;  // CloseBrowser may re-enter UnregisterBrowser.
+    for (auto &browser : browsers) {
+        auto context = browser->GetHost()->GetRequestContext();
+        if (context) {
+            auto manager = context->GetCookieManager(nullptr);
+            if (manager) manager->FlushStore(nullptr);
+        }
+    }
     for (auto &browser : browsers) {
         browser->GetHost()->CloseBrowser(true);
     }
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 10 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
         if (!g_browsers.empty()) {
             NSLog(@"EngineKit: %zu browsers did not close within 10s; quitting anyway.", g_browsers.size());
-            CefQuitMessageLoop();
+            EndMessageLoop();
         }
     });
 }
 
 + (void)shutdown {
-    if (!g_running) return;
+    if (!g_running) {
+        g_shutdown_finished.store(true);
+        return;
+    }
     CefShutdown();
+    g_shutdown_finished.store(true);
     g_running = false;
     g_library_loader.reset();
 }
