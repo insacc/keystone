@@ -35,7 +35,8 @@ enum PageScripts {
     }
 
     /// Reports media state as console.debug(token + JSON) whenever it changes. Runs in the main world
-    /// so it can patch `HTMLMediaElement.play` (detached `new Audio()`) and `AudioNode.connect` (Web Audio);
+    /// so it can patch `HTMLMediaElement.play` (detached `new Audio()`) and `AudioNode.connect` (real-time
+    /// Web Audio only; `OfflineAudioContext` is silent and never counts as audible);
     /// each report carries a per-frame id and whether it comes from the top frame.
     static func mediaMonitor(token: String) -> String {
         """
@@ -80,7 +81,9 @@ enum PageScripts {
     }
 
     /// Part of `mediaMonitor`: tracks media that called `play()` (in the DOM or detached) and every
-    /// AudioContext with a node connected to its destination. Falls back to the DOM scan if patching fails.
+    /// real-time `AudioContext` with a node connected to its destination (`OfflineAudioContext` renders
+    /// silently into a buffer, e.g. for fingerprinting, and is ignored). Falls back to the DOM scan if
+    /// patching fails.
     private static let mediaPatches = """
         try {
           const play = HTMLMediaElement.prototype.play;
@@ -96,7 +99,8 @@ enum PageScripts {
           const connect = AudioNode.prototype.connect;
           AudioNode.prototype.connect = function (target, ...rest) {
             const result = connect.call(this, target, ...rest);
-            if (target instanceof AudioDestinationNode && !contexts.has(this.context)) {
+            const realtime = typeof AudioContext === 'function' && this.context instanceof AudioContext;
+            if (realtime && target instanceof AudioDestinationNode && !contexts.has(this.context)) {
               contexts.add(this.context);
               this.context.addEventListener('statechange', schedule);
               schedule();
