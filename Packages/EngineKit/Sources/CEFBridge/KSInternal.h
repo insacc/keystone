@@ -28,6 +28,25 @@ inline std::string Std(NSString *value) {
 
 }  // namespace ks
 
+namespace ks {
+
+/// Writes any pending DevTools preference change now (KSDevToolsFrontend.mm). Called on quit.
+void FlushDevToolsPreferences();
+
+}  // namespace ks
+
 @interface KSProfile ()
 - (CefRefPtr<CefRequestContext>)cefContext;
+@end
+
+@class KSDevToolsFrontend;
+
+/// What the docked DevTools frontend (KSDevToolsFrontend.mm) uses of its inspected view.
+@interface KSBrowserView ()
+/// CEF's view of the page browser, nil while there is none.
+- (NSView *)ks_pageEngineView;
+/// Sends a raw DevTools protocol message (SendDevToolsMessage). NO if there is no browser.
+- (BOOL)ks_sendDevToolsRaw:(const std::string &)message;
+/// The frontend closed; the view drops it and lays the page out full-size.
+- (void)ks_devToolsFrontendClosed:(KSDevToolsFrontend *)frontend;
 @end

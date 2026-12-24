@@ -35,6 +35,34 @@
   `Page.captureScreenshot`); audible/video state comes from an injected media
   monitor reporting through tokenised console messages.
 
+**Docked DevTools (⌥⌘I)**
+
+CEF has no docked DevTools (its `ShowDevTools` into a client view hits a fatal
+CHECK in CEF 158), so EngineKit rebuilds the part Chrome keeps in its own
+window layer:
+
+- `KSDevToolsFrontend` (CEFBridge) loads Chrome's bundled DevTools page
+  (`devtools://devtools/bundled/devtools_app.html?can_dock=true`) in a second
+  Alloy browser, in a view behind the page inside the tab's `KSBrowserView`.
+  The page's view sits on top at the rectangle DevTools asks for
+  (`setInspectedPageBounds`), so DevTools' own splitter, "Dock side" menu
+  (right, bottom, left, undocked window) and close button work as in Chrome.
+- `Helper/DevToolsHostBinding.mm` gives that page the native `DevToolsHost`
+  object and runs `devtools_compatibility.js` before its scripts, only in
+  browsers created with `ks.devtoolsFrontend` and only on `devtools://devtools/`.
+  Embedder messages come back as `ks.devtools.*` process messages; the browser
+  calls `DevToolsAPI[method](...)` with `ks.devtools.call`.
+- Protocol traffic uses a flattened session (`Target.attachToTarget`) over the
+  existing `CefDevToolsMessageObserver`; no remote-debugging port. Messages on
+  flattened sessions never reach EngineKit's own `executeDevToolsMethod:` calls,
+  which use the root session. Closing DevTools detaches the session, which resets
+  breakpoints, emulation and overlays.
+- DevTools preferences (dock side, split sizes) are shared by every tab of a
+  profile and kept in `DevToolsPreferences.json` in the profile folder.
+- Not done: ⌥⌘J / ⌥⌘C, and Inspect Element selecting the clicked node (it opens
+  DevTools). Source maps are fetched with an ephemeral `NSURLSession`, so they do
+  not get the profile's cookies.
+
 **AAC audio (YouTube live streams)**
 
 The official CEF builds cannot decode AAC, which many live streams use for all
@@ -89,7 +117,10 @@ by hand: Keystone.app and EngineKitDemo launch and quit cleanly (exit 0), and
 renderer helpers run with `--seatbelt-client` (sandboxed).
 
 Manual (needs a person): right-click menu, camera/mic prompt, HTTP auth, file
-upload panel, fullscreen video, DevTools window (⌥⌘I), printing.
+upload panel, fullscreen video, printing, and DevTools: ⌥⌘I opens it docked
+and closes it again, splitter and dock side (including undocked) work and survive a
+relaunch, per-tab DevTools follow tab switches, Console/Sources/Network, right-click
+menus, "Save all as HAR". `scripts/ui-tour.sh` (step `devtools`) opens it hidden.
 
 ## Known limits
 

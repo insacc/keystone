@@ -210,6 +210,7 @@ public final class CEFTab: NSObject, EngineTab {
     }
 
     public func showDevTools() { browserView.showDevTools() }
+    public func toggleDevTools() { browserView.toggleDevTools() }
     public func print() { browserView.printPage() }
 
     public func perform(_ command: EditCommand) {

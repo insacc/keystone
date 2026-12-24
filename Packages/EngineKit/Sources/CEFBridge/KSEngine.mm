@@ -338,6 +338,7 @@ static void (^g_will_quit_handler)(void) = nil;
 + (void)requestQuit {
     if (!g_running || g_quitting) return;
     if (g_will_quit_handler) g_will_quit_handler();
+    ks::FlushDevToolsPreferences();
     g_quitting = true;
     NSLog(@"EngineKit: quitting with %zu browsers open.", g_browsers.size());
     ExitIfShutdownNotFinishedAfter(kQuitDeadlineSeconds, @"within 20 s of the quit request");
