@@ -9,6 +9,10 @@ import SwiftUI
 /// Chrome Web Store, and `ExtensionLibrary` hands them to Chromium at the next
 /// launch. Toolbar buttons and popups are not supported. See
 /// docs/ENGINE_SPIKE.md and docs/phases/14-protection.md.
+///
+/// Also remote control: Settings › Remote Control opens Chromium's DevTools
+/// port so Claude Code can drive Keystone, and a URL bar badge shows while it is
+/// open. See docs/claude-code.md and docs/phases/claude-devtools.md.
 @MainActor
 public struct ProtectionFeature: KeystoneFeature {
     public static let id = "protection"
@@ -41,7 +45,27 @@ public struct ProtectionFeature: KeystoneFeature {
             let library = ExtensionLibrary(dataDirectory: dataDirectory)
             let package = ExtensionPackage(library: library, engineDescription: shell.engine.versionDescription)
             Self.installExtensions(ExtensionsController(library: library, package: package), shell: shell)
+            // main.swift read the same file just before starting the engine.
+            let store = RemoteControlStore(dataDirectory: dataDirectory)
+            Self.installRemoteControl(RemoteControlController(store: store, runningPort: store.load().launchPort),
+                                      shell: shell)
         }
+    }
+
+    static func installRemoteControl(_ remoteControl: RemoteControlController, shell: Shell) {
+        let registry = shell.registry
+        registry.commands.register(Command(id: "remoteControl.show", title: "Remote Control…",
+                                           keywords: ["claude", "claude code", "devtools", "mcp", "automation"]) { [weak shell] in
+            shell?.showSettings(pane: "remoteControl")
+        })
+        registry.settingsPanes.register(SettingsPane(id: "remoteControl", title: "Remote Control",
+                                                     icon: "dot.radiowaves.left.and.right", order: 27) {
+            RemoteControlSettingsView(controller: remoteControl)
+        })
+        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.remoteControl", placement: .trailing,
+                                                            order: 90) { [weak shell] in
+            RemoteControlBadge(controller: remoteControl) { shell?.showSettings(pane: "remoteControl") }
+        })
     }
 
     static func installExtensions(_ extensions: ExtensionsController, shell: Shell) {
@@ -53,11 +77,11 @@ public struct ProtectionFeature: KeystoneFeature {
         })
         registry.settingsPanes.register(SettingsPane(id: "extensions", title: "Extensions",
                                                      icon: "puzzlepiece.extension", order: 26) { [weak shell] in
-            ExtensionsSettingsView(controller: extensions) {
+            ExtensionsSettingsView(controller: extensions, browseWebStore: {
                 guard let shell else { return }
                 Task { await shell.tabManager.openTab(ExtensionPackage.webStoreURL) }
                 shell.windowController?.window?.makeKeyAndOrderFront(nil)
-            }
+            }, openRemoteControl: { shell?.showSettings(pane: "remoteControl") })
         })
     }
 

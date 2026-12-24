@@ -4,14 +4,34 @@ import SwiftUI
 struct ExtensionsSettingsView: View {
     let controller: ExtensionsController
     let browseWebStore: () -> Void
+    /// Opens Settings › Remote Control; `nil` hides the Claude hint.
+    var openRemoteControl: (() -> Void)?
     @State private var input = ""
 
     private var canAdd: Bool {
         !controller.isInstalling && !input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
     }
 
+    private var showsClaudeHint: Bool {
+        openRemoteControl != nil && controller.extensions.contains(where: ClaudeExtension.matches)
+    }
+
     var body: some View {
         Form {
+            if showsClaudeHint, let openRemoteControl {
+                Section {
+                    Label {
+                        VStack(alignment: .leading, spacing: 6) {
+                            Text("The Claude extension can't control Keystone's tabs.")
+                            Text("Turn on remote control to let Claude Code control Keystone instead.")
+                                .foregroundStyle(.secondary)
+                            Button("Open Remote Control Settings", action: openRemoteControl)
+                        }
+                    } icon: {
+                        Image(systemName: "sparkles")
+                    }
+                }
+            }
             Section("Add an extension") {
                 HStack {
                     TextField("Chrome Web Store link or ID", text: $input)

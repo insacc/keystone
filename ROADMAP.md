@@ -24,6 +24,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 16 Air Traffic Control (domain/contains/regex rules → space or Quick Window, ordered, tester, in-app opt-in, "Always open … in …") | `16-air-traffic-control` | Routing |
 | [x] | 17 PiP, media, developer mode (auto PiP, sidebar media card + Now Playing/media keys, dev toolbar on local sites; next/prev awaits request) | `17-media` | Media |
 | [~] | 18 Notes and sync (18A Notes done: rich-text notes in the sidebar, searchable, pinnable; 18B Sync dropped for now) | `18-notes-sync` | Extras |
+| [x] | Claude DevTools (Settings › Remote Control opens the DevTools port on 127.0.0.1 for Claude Code's DevTools MCP server; off by default, URL bar badge, Claude extension hint; real Claude Code session untested) | `claude-devtools` | Protection, App |
 
 Phases 1-4 are foundations: they own EngineKit, AppShell and BrowserCore and may
 change those public APIs. Phases 5+ are features and must request API changes
