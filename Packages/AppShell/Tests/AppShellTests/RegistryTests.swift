@@ -124,6 +124,90 @@ import Testing
 }
 
 @MainActor
+@Test func alternateShortcutsGetHiddenMenuItems() throws {
+    let commands = CommandRegistry()
+    var ran = [String]()
+    let arrow = KeyboardShortcut(KeyboardShortcut.leftArrowKey)
+    commands.register(Command(id: "page.back", title: "Back", shortcut: KeyboardShortcut("["),
+                              alternateShortcuts: [arrow], menu: .history) { ran.append("back") })
+    let shortcuts = ShortcutRegistry(commands: commands)
+    let history = try #require(shortcuts.makeMainMenu().item(withTitle: "History")?.submenu)
+
+    #expect(history.items.filter { !$0.isHidden }.map(\.keyEquivalent) == ["["])
+    let alternate = try #require(history.items.first { $0.isHidden })
+    #expect(alternate.keyEquivalent == KeyboardShortcut.leftArrowKey)
+    #expect(alternate.keyEquivalentModifierMask == [.command])
+    #expect(alternate.allowsKeyEquivalentWhenHidden)
+    #expect(alternate.identifier?.rawValue == "page.back.alternate.0")
+
+    let target = try #require(alternate.target as? CommandMenuTarget)
+    #expect(target.validateMenuItem(alternate))
+    target.run(alternate)
+    #expect(ran == ["back"])
+    #expect(shortcuts.command(for: arrow)?.id == "page.back")
+}
+
+@MainActor
+@Test func alternateShortcutsGiveWayToFocusedTextView() throws {
+    let commands = CommandRegistry()
+    var ran = [String]()
+    commands.register(Command(id: "page.back", title: "Back", shortcut: KeyboardShortcut("["),
+                              alternateShortcuts: [KeyboardShortcut(KeyboardShortcut.leftArrowKey)],
+                              menu: .history) { ran.append("back") })
+    let shortcuts = ShortcutRegistry(commands: commands)  // owns the menu target
+    let main = shortcuts.makeMainMenu()
+    let history = try #require(main.item(withTitle: "History")?.submenu)
+    let target = try #require(history.items.first { $0.isHidden }?.target as? CommandMenuTarget)
+
+    // A text field with the caret at the end, as first responder of an off-screen window.
+    let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 300, height: 100), styleMask: [.titled],
+                          backing: .buffered, defer: true)
+    let field = NSTextField(string: "hello world")
+    field.frame = NSRect(x: 10, y: 10, width: 200, height: 24)
+    window.contentView?.addSubview(field)
+    #expect(window.makeFirstResponder(field))
+    let editor = try #require(window.firstResponder as? NSTextView)
+    editor.setSelectedRange(NSRange(location: 11, length: 0))
+    target.focusedResponder = { editor }
+
+    func commandArrow() -> NSEvent? {
+        let arrow = KeyboardShortcut.leftArrowKey
+        return NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command, .function, .numericPad],
+                                timestamp: 0, windowNumber: window.windowNumber, context: nil, characters: arrow,
+                                charactersIgnoringModifiers: arrow, isARepeat: false, keyCode: 123)
+    }
+    // AppKit's order: the menu first, then keyDown if the menu passed.
+    let event = try #require(commandArrow())
+    let handled = main.performKeyEquivalent(with: event)
+    #expect(!handled)
+    if !handled { editor.keyDown(with: event) }
+    #expect(ran.isEmpty)
+    #expect(editor.selectedRange().location == 0)
+
+    // ⌘[ is not an alternate: it still runs Back while the field has focus.
+    let bracket = try #require(NSEvent.keyEvent(with: .keyDown, location: .zero, modifierFlags: [.command],
+                                                timestamp: 0, windowNumber: window.windowNumber, context: nil,
+                                                characters: "[", charactersIgnoringModifiers: "[",
+                                                isARepeat: false, keyCode: 33))
+    #expect(main.performKeyEquivalent(with: bracket))
+    #expect(ran == ["back"])
+
+    // Once no text view has focus, ⌘← runs Back again.
+    target.focusedResponder = { nil }
+    #expect(main.performKeyEquivalent(with: try #require(commandArrow())))
+    #expect(ran == ["back", "back"])
+    withExtendedLifetime(shortcuts) {}
+}
+
+@MainActor
+@Test func alternateShortcutsCountInConflicts() {
+    let commands = CommandRegistry()
+    commands.register(Command(id: "a", title: "A", shortcut: KeyboardShortcut("k")) {})
+    commands.register(Command(id: "b", title: "B", alternateShortcuts: [KeyboardShortcut("k")]) {})
+    #expect(ShortcutRegistry(commands: commands).conflicts == [KeyboardShortcut("k"): ["a", "b"]])
+}
+
+@MainActor
 @Test func settingsPanesSortByOrder() {
     let registry = SettingsPaneRegistry()
     registry.register(SettingsPane(id: "b", title: "B", icon: "b.circle", order: 10) { Text("B") })

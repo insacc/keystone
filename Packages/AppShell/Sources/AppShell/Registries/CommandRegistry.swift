@@ -11,6 +11,9 @@ public struct KeyboardShortcut: Hashable, Sendable, CustomStringConvertible {
         self.modifiers = modifiers.intersection([.command, .shift, .option, .control])
     }
 
+    /// The key equivalent of the Left Arrow key (NSMenuItem's form).
+    public static let leftArrowKey = String(Character(UnicodeScalar(UInt16(NSLeftArrowFunctionKey))!))
+
     public static func == (lhs: Self, rhs: Self) -> Bool {
         lhs.key == rhs.key && lhs.modifiers.rawValue == rhs.modifiers.rawValue
     }
@@ -59,6 +62,9 @@ public struct Command: Identifiable {
     /// Extra words the command bar matches.
     public var keywords: [String]
     public var shortcut: KeyboardShortcut?
+    /// More shortcuts that run the command. They stay out of sight (menu, command bar,
+    /// Settings) and give way to a focused native text field, where they may be text-editing keys.
+    public var alternateShortcuts: [KeyboardShortcut]
     /// Menu to list it in; nil keeps it out of the menu bar (command bar only).
     public var menu: MenuLocation?
     /// Groups commands within a menu; separators go between groups.
@@ -67,12 +73,14 @@ public struct Command: Identifiable {
     public var action: @MainActor () -> Void
 
     public init(id: String, title: String, keywords: [String] = [], shortcut: KeyboardShortcut? = nil,
+                alternateShortcuts: [KeyboardShortcut] = [],
                 menu: MenuLocation? = nil, menuGroup: Int = 0, isEnabled: @escaping @MainActor () -> Bool = { true },
                 action: @escaping @MainActor () -> Void) {
         self.id = id
         self.title = title
         self.keywords = keywords
         self.shortcut = shortcut
+        self.alternateShortcuts = alternateShortcuts
         self.menu = menu
         self.menuGroup = menuGroup
         self.isEnabled = isEnabled

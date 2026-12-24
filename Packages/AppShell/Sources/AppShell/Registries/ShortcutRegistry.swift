@@ -17,7 +17,9 @@ public final class ShortcutRegistry {
 
     /// Shortcuts used by more than one command (a programming error to fix).
     public var conflicts: [KeyboardShortcut: [String]] {
-        let pairs = commands.commands.compactMap { command in command.shortcut.map { ($0, command.id) } }
+        let pairs = commands.commands.flatMap { command in
+            ([command.shortcut].compactMap { $0 } + command.alternateShortcuts).map { ($0, command.id) }
+        }
         return Dictionary(grouping: pairs, by: \.0)
             .mapValues { $0.map(\.1) }
             .filter { $0.value.count > 1 }
@@ -25,7 +27,7 @@ public final class ShortcutRegistry {
 
     /// The command bound to `shortcut`, if any.
     public func command(for shortcut: KeyboardShortcut) -> Command? {
-        commands.commands.first { $0.shortcut == shortcut }
+        commands.commands.first { $0.shortcut == shortcut || $0.alternateShortcuts.contains(shortcut) }
     }
 
     /// Builds the main menu: standard items (Hide, Quit, text editing,
@@ -67,7 +69,27 @@ public final class ShortcutRegistry {
 
     private func addGroup(_ commands: [Command], to menu: NSMenu) {
         if menu.numberOfItems > 0, menu.items.last?.isSeparatorItem == false { menu.addItem(.separator()) }
-        commands.forEach { menu.addItem(item(for: $0)) }
+        for command in commands {
+            menu.addItem(item(for: command))
+            // Hidden items for the extra shortcuts: they answer to the key but never show.
+            for (index, shortcut) in command.alternateShortcuts.enumerated() {
+                menu.addItem(alternateItem(for: command, shortcut: shortcut, index: index))
+                // The target, as the menu's delegate, takes the key away while text is edited.
+                menu.delegate = target
+            }
+        }
+    }
+
+    private func alternateItem(for command: Command, shortcut: KeyboardShortcut, index: Int) -> NSMenuItem {
+        let item = AlternateShortcutMenuItem(title: command.title, action: #selector(CommandMenuTarget.run(_:)),
+                                             keyEquivalent: shortcut.key)
+        item.keyEquivalentModifierMask = shortcut.modifiers
+        item.target = target
+        item.representedObject = command.id
+        item.identifier = NSUserInterfaceItemIdentifier("\(command.id).alternate.\(index)")
+        item.isHidden = true
+        item.allowsKeyEquivalentWhenHidden = true
+        return item
     }
 
     private func item(for command: Command) -> NSMenuItem {
@@ -132,10 +154,29 @@ public final class ShortcutRegistry {
     }
 }
 
-/// Runs commands from menu items and enables them through `isEnabled`.
+/// A hidden menu item for one of `Command.alternateShortcuts`. It remembers its key so
+/// `CommandMenuTarget` can clear the key equivalent while text is edited and put it back after.
+final class AlternateShortcutMenuItem: NSMenuItem {
+    let shortcutKey: String
+
+    override init(title: String, action: Selector?, keyEquivalent: String) {
+        shortcutKey = keyEquivalent
+        super.init(title: title, action: action, keyEquivalent: keyEquivalent)
+    }
+
+    required init(coder: NSCoder) {
+        fatalError("init(coder:) is not supported")
+    }
+}
+
+/// Runs commands from menu items and enables them through `isEnabled`. As the delegate of
+/// menus holding alternate shortcuts, it keeps those keys from matching while a native
+/// text view has focus, so keys such as ⌘← edit the text instead.
 @MainActor
-final class CommandMenuTarget: NSObject, NSMenuItemValidation {
+final class CommandMenuTarget: NSObject, NSMenuItemValidation, NSMenuDelegate {
     weak var commands: CommandRegistry?
+    /// The responder keys go to; replaced in tests, which have no key window.
+    var focusedResponder: @MainActor () -> NSResponder? = { (NSApp as NSApplication?)?.keyWindow?.firstResponder }
 
     @objc func run(_ sender: NSMenuItem) {
         guard let id = sender.representedObject as? String else { return }
@@ -145,5 +186,22 @@ final class CommandMenuTarget: NSObject, NSMenuItemValidation {
     func validateMenuItem(_ menuItem: NSMenuItem) -> Bool {
         guard let id = menuItem.representedObject as? String, let command = commands?.command(id) else { return false }
         return command.isEnabled()
+    }
+
+    /// Called before the menu is searched for a key equivalent. A disabled item still
+    /// swallows its key, so instead the alternate items lose their key while a native text
+    /// view (field editor, TextEditor) has focus. Returning false lets the normal search run.
+    func menuHasKeyEquivalent(_ menu: NSMenu, for event: NSEvent,
+                              target: AutoreleasingUnsafeMutablePointer<AnyObject?>,
+                              action: UnsafeMutablePointer<Selector?>) -> Bool {
+        updateAlternateKeys(in: menu)
+        return false
+    }
+
+    func updateAlternateKeys(in menu: NSMenu) {
+        let editingText = focusedResponder() is NSTextView
+        for case let item as AlternateShortcutMenuItem in menu.items {
+            item.keyEquivalent = editingText ? "" : item.shortcutKey
+        }
     }
 }
