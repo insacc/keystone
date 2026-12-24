@@ -7,7 +7,9 @@ import SwiftUI
 ///
 /// Also Chrome extensions: the Extensions settings pane installs them from the
 /// Chrome Web Store, and `ExtensionLibrary` hands them to Chromium at the next
-/// launch. Toolbar buttons and popups are not supported. See
+/// launch. On a Web Store detail page the URL bar shows an "Add to Keystone"
+/// button, since the store's own "Add to Chrome" stays disabled in Keystone.
+/// Toolbar buttons and popups are not supported. See
 /// docs/ENGINE_SPIKE.md and docs/phases/14-protection.md.
 ///
 /// Also remote control: Settings › Remote Control opens Chromium's DevTools
@@ -82,6 +84,11 @@ public struct ProtectionFeature: KeystoneFeature {
                 Task { await shell.tabManager.openTab(ExtensionPackage.webStoreURL) }
                 shell.windowController?.window?.makeKeyAndOrderFront(nil)
             }, openRemoteControl: { shell?.showSettings(pane: "remoteControl") })
+        })
+        let tabs = shell.tabManager
+        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.webStore", placement: .trailing,
+                                                            order: 80) { [weak shell] in
+            WebStoreButton(controller: extensions, tabs: tabs) { shell?.showSettings(pane: "extensions") }
         })
     }
 
