@@ -26,6 +26,11 @@ final class ExtensionsController {
     /// The saved list differs from what Chromium loaded at launch.
     var needsRestart: Bool { Self.enabledVersions(extensions) != running }
 
+    /// In the saved list and turned on.
+    func isAdded(_ id: String) -> Bool {
+        extensions.contains { $0.id == id && $0.isEnabled }
+    }
+
     /// Installs from a Web Store link or id. One already in the list is updated
     /// and turned on. Returns whether it worked.
     @discardableResult

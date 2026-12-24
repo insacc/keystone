@@ -35,6 +35,7 @@
   - The download address is not a documented public API.
 - `ExtensionLibrary` keeps `<data directory>/Extensions`: `extensions.json` plus `<id>/<version>` folders. `prepareForLaunch()` is the only code that deletes installed files, because Chromium uses them while the app runs. `main.swift` calls it before the engine starts.
 - `ExtensionsController`: the pane's state.
+- **"Add to Keystone" in the URL bar** (`WebStoreButton`) on Web Store detail pages. The store's own "Add to Chrome" button stays disabled because Keystone's tabs have no `chrome.webstorePrivate`, so the store shows "Switch to Chrome". The button installs through `ExtensionsController.add(_:)`, shows "Adding…" and then "Added" (which opens Settings › Extensions), and shows a popover with the reason when the install fails. The labels are short ("Add", "Adding…", "Added") so they fit the sidebar's URL bar at its default width; the button keeps its full width (the URL field shrinks instead), so a label is never cut to "Ad…". The tooltip ("Install this extension in Keystone") and the accessibility label ("Add extension to Keystone") carry the full wording. The label is a plain icon-and-text HStack like the shield's; a `ViewThatFits` inside the button label hid the button from the accessibility tree and dropped "Added" to icon-only.
 - EngineKit: `EngineConfig.extensionPaths`. AppShell: `Shell.showSettings(pane:)`.
 
 **Site controls** (the icon at the left of the URL bar: a lock, or a warning on http)
@@ -85,10 +86,11 @@ Manual acceptance (real window):
 5. Help menu, type "extensions", choose "Extensions…": Settings opens on the Extensions pane, also when it was already open on another one.
 6. Add Dark Reader by its Web Store link. Its name, version and the restart message appear. Quit and reopen: light pages are dark in spaces with different profiles. Turn it off and reopen: they are light again.
 7. Remove it and reopen: `<data directory>/Extensions` has no folder for it.
+8. Open `https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh`. At the default sidebar width the URL bar shows "Add" in full (not "Ad…"), and Accessibility Inspector lists an "Add extension to Keystone" button in the URL bar. Click it: it shows "Adding…", then "Added" (with its text, not just a checkmark). Settings › Extensions lists Dark Reader with the restart message. Reopen the page with Dark Reader already installed: it shows "Added" right away.
 
 ## Left for later
 
-- Extensions: toolbar buttons and popups, automatic updates, unpacked folders, "Add to Chrome" on the store's own pages, and a different set per profile.
+- Extensions: toolbar buttons and popups, automatic updates, unpacked folders, the store's own "Add to Chrome" button (Keystone shows its own button in the URL bar instead), and a different set per profile.
 - Extensions: `chrome.tabs.query` finds no tabs, and data an extension stored in a profile stays after it is removed.
 - Scriptlet injection (`+js(...)` rules) and procedural cosmetic filters. These need adblock-rust's resources (uBlock's resources.json) and a document-start script hook in EngineKit.
 - Cosmetic CSS is inserted after the URL is known, so a brief flash of ad containers is possible on slow pages. A document-start style hook in EngineKit would fix it.
