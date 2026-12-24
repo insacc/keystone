@@ -87,7 +87,24 @@ struct UITour {
             Step(name: "find", enter: { $0.registry.commands.perform("find.show") }, leave: Self.closePanels),
             // DevTools once crashed the app (CEF 158 CHECK on docked DevTools, #94).
             Step(name: "devtools", settle: 5, enter: { $0.registry.commands.perform("page.devtools") },
-                 leave: Self.closeOtherWindows),
+                 leave: { $0.registry.commands.perform("page.devtools") }),
+            // Docked DevTools creates a second browser in a view of its own; closing it, or
+            // its tab, before that browser exists once crashed the app (freed host view).
+            Step(name: "devtools-stress", settle: 4) { shell in
+                for delay in [0, 10, 50, 150, 400, 1000] {
+                    shell.registry.commands.perform("page.devtools")
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    shell.registry.commands.perform("page.devtools")
+                }
+                for delay in [0, 50, 400] {
+                    guard let url = URL(string: "https://example.com/?devtools=\(delay)"),
+                          let id = await shell.tabManager.openTab(url) else { continue }
+                    try? await Task.sleep(for: .seconds(2))
+                    shell.registry.commands.perform("page.devtools")
+                    try? await Task.sleep(for: .milliseconds(delay))
+                    await shell.tabManager.close(id)
+                }
+            },
             Step(name: "space-work", settle: 5) { $0.registry.commands.perform("space.next") },
             Step(name: "space-home", settle: 3) { $0.registry.commands.perform("space.previous") },
             Step(name: "note", settle: 2) { $0.registry.commands.perform("note.new") },
