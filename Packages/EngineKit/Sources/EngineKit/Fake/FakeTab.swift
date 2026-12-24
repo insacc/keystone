@@ -25,6 +25,7 @@ public final class FakeTab: EngineTab {
     public private(set) var isClosed = false
     public private(set) var performedCommands: [EditCommand] = []
     public private(set) var devToolsShown = 0
+    public private(set) var devToolsToggled = 0
     public private(set) var printed = 0
 
     private let broadcaster: StateBroadcaster<TabState>
@@ -170,6 +171,7 @@ public final class FakeTab: EngineTab {
     }
 
     public func showDevTools() { devToolsShown += 1 }
+    public func toggleDevTools() { devToolsToggled += 1 }
     public func print() { printed += 1 }
     public func perform(_ command: EditCommand) { performedCommands.append(command) }
     public func setMuted(_ muted: Bool) { update { $0.isMuted = muted } }

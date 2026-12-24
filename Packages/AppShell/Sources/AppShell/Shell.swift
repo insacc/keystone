@@ -164,7 +164,7 @@ public final class Shell {
             Command(id: "page.devtools", title: "Developer Tools", keywords: ["inspect"],
                     shortcut: KeyboardShortcut("i", modifiers: [.command, .option]), menu: .view, menuGroup: 1,
                     isEnabled: { tabs.activeTab != nil },
-                    action: { tabs.activeTab?.showDevTools() }),
+                    action: { tabs.activeTab?.toggleDevTools() }),
         ]
         commands.forEach(registry.commands.register)
     }

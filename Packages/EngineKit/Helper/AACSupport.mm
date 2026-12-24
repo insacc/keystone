@@ -4,6 +4,7 @@
 
 #include "AACShim.h"
 #include "AACTranscoder.h"
+#include "DevToolsHostBinding.h"
 #include "WebAuthnShim.h"
 #include "include/cef_render_process_handler.h"
 #include "include/cef_v8.h"
@@ -88,7 +89,21 @@ public:
 
     CefRefPtr<CefRenderProcessHandler> GetRenderProcessHandler() override { return this; }
 
-    void OnContextCreated(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
+    void OnBrowserCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefDictionaryValue> extra_info) override {
+        RegisterDevToolsFrontend(browser, extra_info);
+    }
+
+    void OnBrowserDestroyed(CefRefPtr<CefBrowser> browser) override { UnregisterDevToolsFrontend(browser); }
+
+    bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId,
+                                  CefRefPtr<CefProcessMessage> message) override {
+        return HandleDevToolsProcessMessage(frame, message);
+    }
+
+    void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                          CefRefPtr<CefV8Context> context) override {
+        // Docked DevTools: only Keystone's own frontend browsers, only on devtools://devtools/.
+        if (ShouldInstallDevToolsHost(browser, frame)) InstallDevToolsHost(browser, frame, context);
         CefRefPtr<CefV8Value> install;
         CefRefPtr<CefV8Exception> exception;
         // Self-contained: makes WebAuthn requests fail at once instead of hanging.

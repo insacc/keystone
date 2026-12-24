@@ -1,7 +1,7 @@
 // One CEF browser hosted as a child NSView, and the CefClient that forwards its
 // events to the KSBrowserViewDelegate. All handlers run on CEF's UI thread (the
 // main thread) unless noted.
-#import "KSInternal.h"
+#import "KSDevToolsFrontend.h"
 
 #include <map>
 #include <vector>
@@ -19,6 +19,7 @@ class KSClient;
 - (void)ks_browserClosed;
 - (void)ks_registerDownloadCallback:(CefRefPtr<CefDownloadItemCallback>)callback forID:(uint32_t)identifier;
 - (void)ks_devToolsResult:(int)messageID success:(BOOL)success data:(NSData *)data;
+- (BOOL)ks_routeDevToolsMessage:(const void *)message size:(size_t)size;
 @end
 
 #pragma mark - Info objects
@@ -169,26 +170,6 @@ class HistoryURLVisitor : public CefNavigationEntryVisitor {
 
  private:
     IMPLEMENT_REFCOUNTING(HistoryURLVisitor);
-};
-
-/// Client for a DevTools browser in its own CEF-owned window. It only keeps the
-/// browser in the registry so quitting waits for it to close.
-class DevToolsClient : public CefClient, public CefLifeSpanHandler {
- public:
-    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
-
-    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override {
-        CEF_REQUIRE_UI_THREAD();
-        ks::RegisterBrowser(browser);
-    }
-
-    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
-        CEF_REQUIRE_UI_THREAD();
-        ks::UnregisterBrowser(browser);
-    }
-
- private:
-    IMPLEMENT_REFCOUNTING(DevToolsClient);
 };
 
 }  // namespace
@@ -548,8 +529,10 @@ class KSClient : public CefClient,
 
     // DevTools protocol -----------------------------------------------------------
 
+    // Messages on flattened sessions belong to the docked DevTools frontend, never to
+    // EngineKit's own calls (which use the root session).
     bool OnDevToolsMessage(CefRefPtr<CefBrowser> browser, const void *message, size_t message_size) override {
-        return false;
+        return [owner_ ks_routeDevToolsMessage:message size:message_size];
     }
 
     void OnDevToolsMethodResult(CefRefPtr<CefBrowser> browser, int message_id, bool success, const void *result,
@@ -581,6 +564,7 @@ class KSClient : public CefClient,
     BOOL _closedForGood;
     BOOL _creating;          // CreateBrowser called, OnAfterCreated not yet
     BOOL _closeWhenCreated;  // unload/close requested while creating
+    KSDevToolsFrontend *_devToolsFrontend;  // docked DevTools, nil while closed
 }
 
 - (instancetype)initWithProfile:(KSProfile *)profile url:(NSString *)url hidden:(BOOL)hidden
@@ -618,6 +602,7 @@ class KSClient : public CefClient,
 }
 
 - (void)dealloc {
+    [_devToolsFrontend inspectedBrowserClosed];
     if (_client) _client->Detach();
     if (_browser) _browser->GetHost()->CloseBrowser(true);
 }
@@ -647,6 +632,8 @@ class KSClient : public CefClient,
 }
 
 - (void)ks_browserClosed {
+    KSDevToolsFrontend *frontend = _devToolsFrontend;
+    [frontend inspectedBrowserClosed];
     _browser = nullptr;
     for (NSNumber *key in _devToolsCompletions.allKeys) {
         _devToolsCompletions[key](NO, [@"{\"message\":\"browser closed\"}" dataUsingEncoding:NSUTF8StringEncoding]);
@@ -665,7 +652,20 @@ class KSClient : public CefClient,
 }
 
 - (NSSize)pageSize {
+    if (_browser && _devToolsFrontend.showsDockedPane) {
+        NSView *engineView = [self ks_pageEngineView];
+        if (engineView) return engineView.frame.size;
+    }
     return self.bounds.size;
+}
+
+- (NSView *)ks_pageEngineView {
+    return _browser ? CAST_CEF_WINDOW_HANDLE_TO_NSVIEW(_browser->GetHost()->GetWindowHandle()) : nil;
+}
+
+- (void)resizeSubviewsWithOldSize:(NSSize)oldSize {
+    [super resizeSubviewsWithOldSize:oldSize];
+    [_devToolsFrontend layout];
 }
 
 #pragma mark Navigation
@@ -726,17 +726,36 @@ class KSClient : public CefClient,
 - (void)setBrowserHidden:(BOOL)hidden {
     _startHidden = hidden;
     if (_browser) _browser->GetHost()->WasHidden(hidden);
+    [_devToolsFrontend setHidden:hidden];
 }
 
 - (void)showDevTools {
     if (!_browser) return;
-    // CEF 158 cannot put DevTools in a client view: ShowDevTools with a parent view
-    // hits a fatal CHECK ("Alloy/Chrome style is not supported for this browser"),
-    // whatever the runtime style. With no parent, CEF opens DevTools in its own
-    // window; if one is already open, CEF focuses it and ignores the arguments.
-    CefWindowInfo info;
-    CefBrowserSettings settings;
-    _browser->GetHost()->ShowDevTools(info, new DevToolsClient(), settings, CefPoint());
+    if (_devToolsFrontend) {
+        [_devToolsFrontend bringToFront];
+        return;
+    }
+    KSDevToolsFrontend *frontend = [[KSDevToolsFrontend alloc] initWithInspectedView:self];
+    _devToolsFrontend = frontend;
+    [frontend setHidden:_startHidden];
+    // Last, and through the local: if attaching fails synchronously, -closeFrontend has
+    // already cleared _devToolsFrontend by the time this returns.
+    [frontend start];
+}
+
+- (void)toggleDevTools {
+    KSDevToolsFrontend *frontend = _devToolsFrontend;
+    if (frontend) {
+        [frontend closeFrontend];
+    } else {
+        [self showDevTools];
+    }
+}
+
+- (void)ks_devToolsFrontendClosed:(KSDevToolsFrontend *)frontend {
+    if (_devToolsFrontend != frontend) return;
+    _devToolsFrontend = nil;
+    [self ks_pageEngineView].frame = self.bounds;
 }
 
 - (void)printPage {
@@ -761,6 +780,22 @@ class KSClient : public CefClient,
 }
 
 #pragma mark DevTools protocol
+
+- (BOOL)ks_sendDevToolsRaw:(const std::string &)message {
+    return _browser && _browser->GetHost()->SendDevToolsMessage(message.data(), message.size());
+}
+
+- (BOOL)ks_routeDevToolsMessage:(const void *)message size:(size_t)size {
+    std::string sessionID;
+    size_t memberStart = std::string::npos;
+    if (!ks::PeekTopLevelSessionID(static_cast<const char *>(message), size, &sessionID, &memberStart)) return NO;
+    KSDevToolsFrontend *frontend = _devToolsFrontend;
+    if ([frontend ownsSession:sessionID]) {
+        [frontend dispatchSessionMessage:static_cast<const char *>(message) size:size sessionID:sessionID
+                             memberStart:memberStart];
+    }
+    return YES;  // a late message for a closed frontend's session is dropped too
+}
 
 - (void)executeDevToolsMethod:(NSString *)method paramsJSON:(NSString *)paramsJSON
                    completion:(void (^)(BOOL, NSData *))completion {

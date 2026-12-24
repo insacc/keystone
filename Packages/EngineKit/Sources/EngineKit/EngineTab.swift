@@ -159,7 +159,10 @@ public protocol EngineTab: AnyObject {
     func removeCSS(_ key: CSSKey) async
     /// Image of the visible page, or of `rect` (in view coordinates, top-left origin).
     func takeSnapshot(rect: CGRect?) async -> NSImage?
+    /// Opens DevTools docked in the tab, or focuses it if already open.
     func showDevTools()
+    /// Closes DevTools if open for this tab, else opens it like `showDevTools()`.
+    func toggleDevTools()
     func print()
     /// Editing commands on the focused frame (menus, context menus).
     func perform(_ command: EditCommand)

@@ -233,8 +233,11 @@ NS_SWIFT_UI_ACTOR
 - (void)setZoomLevel:(double)level;
 - (void)setAudioMuted:(BOOL)muted;
 - (void)setBrowserHidden:(BOOL)hidden;
-/// Docks DevTools on the right side of this view; focuses it if already open.
+/// Opens Chrome's DevTools docked inside this view (or wherever its dock-side setting
+/// puts it); focuses it if already open.
 - (void)showDevTools;
+/// Closes DevTools if open, else opens it as showDevTools does.
+- (void)toggleDevTools;
 - (void)printPage;
 /// 0 undo, 1 redo, 2 cut, 3 copy, 4 paste, 5 paste-and-match-style, 6 delete, 7 select all.
 - (void)performEditCommand:(NSInteger)command;

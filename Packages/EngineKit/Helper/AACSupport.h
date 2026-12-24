@@ -7,7 +7,8 @@
 
 namespace ks {
 
-/// The helper processes' CefApp: installs the AAC support in every page and frame.
+/// The helper processes' CefApp: installs the AAC support in every page and frame,
+/// and DevToolsHost in Keystone's docked DevTools frontends (DevToolsHostBinding.h).
 CefRefPtr<CefApp> CreateHelperApp();
 
 }  // namespace ks
