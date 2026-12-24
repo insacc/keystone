@@ -57,6 +57,8 @@ missing features and changes to saved data between versions. [ROADMAP.md](ROADMA
   media keys and Now Playing.
 - **Notes** in the sidebar, searchable and pinnable.
 - **Import** from Arc, Zen and Chrome.
+- **Remote control** for [Claude Code](docs/claude-code.md) through the
+  Chrome DevTools protocol, off until you turn it on.
 - Themes per space, a developer toolbar on local sites, and updates through
   Sparkle.
 
