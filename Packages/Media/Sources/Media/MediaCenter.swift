@@ -79,6 +79,14 @@ public final class MediaCenter {
         var next: [SidebarItemID: MediaEntry] = [:]
         for (id, state) in tabs.tabStates {
             guard let tab = tabs.liveTab(for: id) else { continue }
+            // An unloaded tab has no page left to play: drop it, and forget its session so
+            // the card doesn't come back when the tab reloads.
+            if state.isUnloaded {
+                sessions[id] = nil
+                hosts[id] = nil
+                dismissed[id] = nil
+                continue
+            }
             let session = sessions[id]
             let playing = session?.isPlaying ?? (state.isAudible || state.hasVideoPlaying)
             // A paused tab stays on the card while it is on the same site; it leaves when it
