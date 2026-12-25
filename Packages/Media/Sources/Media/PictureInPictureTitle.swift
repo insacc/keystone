@@ -6,6 +6,7 @@ import SwiftUI
 /// Shows the video's name over the site name Chromium draws in the floating video window's
 /// top-left corner; clicking it goes back to the tab. Chromium owns that window and draws its
 /// controls itself, so this is a native child panel placed with Chromium's accessibility frames.
+/// Clicking the panel activates Keystone, as a click on Chromium's own window does.
 /// If the label or the tab can't be found, nothing is shown and Chromium's own label stays.
 @MainActor
 final class PictureInPictureTitle {
@@ -87,7 +88,9 @@ final class PictureInPictureTitle {
 
     private var panel: NSPanel {
         if let panelStorage { return panelStorage }
-        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel],
+        // Activating, like Chromium's own floating window: clicking the title is asking to go
+        // back to Keystone, and macOS ignores a later NSApp.activate() from a background app.
+        let panel = NSPanel(contentRect: .zero, styleMask: [.borderless],
                             backing: .buffered, defer: true)
         panel.isOpaque = false
         panel.backgroundColor = .clear
@@ -98,7 +101,7 @@ final class PictureInPictureTitle {
         panel.alphaValue = 0
         panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        panel.contentView = NSHostingView(rootView: PictureInPictureTitleView(model: model))
+        panel.contentView = PictureInPictureTitleHostingView(rootView: PictureInPictureTitleView(model: model))
         panelStorage = panel
         return panel
     }
