@@ -36,3 +36,9 @@ struct PictureInPictureTitleView: View {
         .accessibilityLabel("Back to tab: \(model.title)")
     }
 }
+
+/// Hosts the title in its panel. Keystone is usually in the background when the title is
+/// clicked, so the click that activates the app must also press the button.
+final class PictureInPictureTitleHostingView: NSHostingView<PictureInPictureTitleView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+}
