@@ -17,6 +17,7 @@
 #include "include/cef_command_line.h"
 #include "include/cef_cookie.h"
 #include "include/cef_id_mappers.h"
+#include "include/cef_request_context_handler.h"
 #include "include/cef_resource_bundle.h"
 #include "include/cef_version_info.h"
 #include "include/wrapper/cef_helpers.h"
@@ -510,6 +511,24 @@ class CompletionDone : public CefCompletionCallback {
     IMPLEMENT_REFCOUNTING(CompletionDone);
 };
 
+/// Clears per-site "automatic downloads" rules when a profile opens. Older builds
+/// could store a Block there from an unlabelled prompt, which made every later
+/// download from that site fail silently.
+class ProfileContextHandler : public CefRequestContextHandler {
+ public:
+    void OnRequestContextInitialized(CefRefPtr<CefRequestContext> context) override {
+        static const char kAutomaticDownloads[] = "profile.content_settings.exceptions.automatic_downloads";
+        if (!context->CanSetPreference(kAutomaticDownloads)) return;
+        CefString error;
+        if (!context->SetPreference(kAutomaticDownloads, nullptr, error)) {
+            NSLog(@"EngineKit: cannot reset automatic downloads: %@", ks::Str(error));
+        }
+    }
+
+ private:
+    IMPLEMENT_REFCOUNTING(ProfileContextHandler);
+};
+
 }  // namespace
 
 #pragma mark - KSProfile
@@ -526,7 +545,7 @@ class CompletionDone : public CefCompletionCallback {
         CefRequestContextSettings settings;
         CefString(&settings.cache_path) = ks::Std(cachePath);
         settings.persist_session_cookies = true;
-        _context = CefRequestContext::CreateContext(settings, nullptr);
+        _context = CefRequestContext::CreateContext(settings, new ProfileContextHandler());
     }
     return self;
 }

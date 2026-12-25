@@ -423,6 +423,13 @@ class KSClient : public CefClient,
 
     bool OnShowPermissionPrompt(CefRefPtr<CefBrowser> browser, uint64_t prompt_id, const CefString &origin,
                                 uint32_t requested, CefRefPtr<CefPermissionPromptCallback> callback) override {
+        // Chromium asks before a page's second automatic download. Keystone has no
+        // readable prompt for it, and a Block there silently kills every later
+        // download from the site, so allow it (Safari doesn't limit these either).
+        if (requested == CEF_PERMISSION_TYPE_MULTIPLE_DOWNLOADS) {
+            callback->Continue(CEF_PERMISSION_RESULT_ACCEPT);
+            return true;
+        }
         KSBrowserView *view = owner_;
         if (!view.delegate) return false;
         [view.delegate browserView:view permissionRequestFromOrigin:ks::Str(origin) mask:MapPromptPermissions(requested)
