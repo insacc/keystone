@@ -28,7 +28,9 @@ struct PictureInPictureTitleView: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            // No background: the title sits on PictureInPictureTitleMask's band and fades with it.
+            // A fill too faint to see, so the whole title catches the pointer; the visible backing is
+            // PictureInPictureTitleMask's band.
+            .background(Color.black.opacity(0.01))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

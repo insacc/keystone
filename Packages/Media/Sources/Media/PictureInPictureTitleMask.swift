@@ -22,6 +22,8 @@ final class PictureInPictureTitleMask: NSResponder {
     private var observers: [any NSObjectProtocol] = []
     private var clickMonitor: Any?
     private(set) var isMaskVisible = false
+    /// Called whenever the band starts showing or hiding, in the same run-loop turn as its fade.
+    var onVisibilityChange: (Bool) -> Void = { _ in }
     /// Fades the band out towards its inner edge (the right one, or the left one in RTL).
     private let horizontalMask = CAGradientLayer()
     /// Fades the band out below the top row.
@@ -221,11 +223,14 @@ final class PictureInPictureTitleMask: NSResponder {
         }
     }
 
-    /// True when the pointer is over another panel attached to the floating window (the video title).
+    /// True when the pointer is over another shown, clickable panel attached to the floating window
+    /// (the video title). Hidden or click-through panels don't count.
     private func pointerIsOverSiblingPanel() -> Bool {
         guard let pipWindow else { return false }
-        let number = NSWindow.windowNumber(at: NSEvent.mouseLocation, belowWindowWithWindowNumber: 0)
-        return pipWindow.childWindows?.contains { $0 !== panel && $0.windowNumber == number } ?? false
+        let mouse = NSEvent.mouseLocation
+        return pipWindow.childWindows?.contains { child in
+            child !== panel && child.isVisible && !child.ignoresMouseEvents && child.frame.contains(mouse)
+        } ?? false
     }
 
     private func setMaskVisible(_ visible: Bool) {
@@ -234,6 +239,7 @@ final class PictureInPictureTitleMask: NSResponder {
         let alpha: CGFloat = visible ? 1 : 0
         if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
             panel.alphaValue = alpha
+            onVisibilityChange(visible)
             return
         }
         NSAnimationContext.runAnimationGroup { context in
@@ -241,5 +247,7 @@ final class PictureInPictureTitleMask: NSResponder {
             context.timingFunction = CAMediaTimingFunction(name: .linear)
             panel.animator().alphaValue = alpha
         }
+        // Same run-loop turn, so the title's fade lands in the same Core Animation transaction.
+        onVisibilityChange(visible)
     }
 }

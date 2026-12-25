@@ -39,12 +39,18 @@ final class PictureInPictureTitle {
     private var observers: [any NSObjectProtocol] = []
     private var identifying: Task<Void, Never>?
     private var isShown = false
+    /// The last label frame found, relative to the window's top-left corner, and the window size it
+    /// was found at; used when Chromium's accessibility tree briefly doesn't expose the label.
+    private var cachedLabelOffset: CGPoint?   // x: from window.minX, y: from window.maxY down to frame.maxY
+    private var cachedLabelSize: CGSize?
+    private var cachedWindowSize: CGSize?
 
     init(tabs: TabManager, center: MediaCenter, pip: AutoPictureInPicture, titleMask: PictureInPictureTitleMask) {
         self.tabs = tabs
         self.center = center
         self.pip = pip
         self.titleMask = titleMask
+        titleMask.onVisibilityChange = { [weak self] _ in self?.updateVisibility() }
     }
 
     func start() {
@@ -93,6 +99,7 @@ final class PictureInPictureTitle {
         panel.hidesOnDeactivate = false
         panel.isReleasedWhenClosed = false
         panel.alphaValue = 0
+        panel.ignoresMouseEvents = true
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         panel.contentView = PictureInPictureTitleHostingView(rootView: PictureInPictureTitleView(model: model))
         panelStorage = panel
@@ -125,6 +132,7 @@ final class PictureInPictureTitle {
             window?.removeChildWindow(panelStorage)
             panelStorage.orderOut(nil)
             panelStorage.alphaValue = 0
+            panelStorage.ignoresMouseEvents = true
         }
         isShown = false
         window = nil
@@ -132,6 +140,9 @@ final class PictureInPictureTitle {
         faviconData = nil
         model.favicon = nil
         wasInside = false
+        cachedLabelOffset = nil
+        cachedLabelSize = nil
+        cachedWindowSize = nil
     }
 
     private func tick() {
@@ -183,6 +194,111 @@ final class PictureInPictureTitle {
         return (title, entry?.faviconData ?? state?.faviconData)
     }
 
+    /// Where the title goes: Chromium's label frame, or the last one found (kept relative to the
+    /// window) when the accessibility lookup misses, so a brief miss doesn't hide the title.
+    private func titleFrame(in window: NSWindow) -> NSRect? {
+        let windowFrame = window.frame
+        if let frame = originLabelFrame(in: window) {
+            cachedLabelOffset = CGPoint(x: frame.minX - windowFrame.minX, y: windowFrame.maxY - frame.maxY)
+            cachedLabelSize = frame.size
+            cachedWindowSize = windowFrame.size
+            return frame
+        }
+        guard let offset = cachedLabelOffset, let size = cachedLabelSize, let windowSize = cachedWindowSize else {
+            return nil
+        }
+        // The label's right edge follows Chromium's buttons, which are anchored on the right.
+        let width = size.width + (windowFrame.width - windowSize.width)
+        guard width >= Self.minimumWidth else { return nil }
+        let maxY = windowFrame.maxY - offset.y
+        return NSRect(x: windowFrame.minX + offset.x, y: maxY - size.height, width: width, height: size.height)
+    }
+
+    /// Positions the panel and updates its content; showing and hiding is updateVisibility's job.
+    private func layout() {
+        guard let window else { return }
+        let frame = titleFrame(in: window)
+        if let frame {
+            let old = panel.frame
+            if abs(old.minX - frame.minX) > 0.5 || abs(old.minY - frame.minY) > 0.5
+                || abs(old.width - frame.width) > 0.5 || abs(old.height - frame.height) > 0.5 {
+                panel.setFrame(frame, display: true)
+            }
+        }
+        if let current = currentTitle() {
+            if model.title != current.title { model.title = current.title }
+            if faviconData != current.faviconData {
+                faviconData = current.faviconData
+                model.favicon = current.faviconData.flatMap(NSImage.init(data:))
+            }
+        }
+        updateVisibility(hasFrame: frame != nil)
+    }
+
+    /// The only place that decides whether the title shows: with the band, and only when there is
+    /// somewhere to put it and something to say.
+    private func updateVisibility() {
+        guard let window else { return }
+        updateVisibility(hasFrame: titleFrame(in: window) != nil)
+    }
+
+    private func updateVisibility(hasFrame: Bool) {
+        guard window != nil else { return }
+        setShown(titleMask.isMaskVisible && hasFrame && cachedLabelSize != nil && currentTitle() != nil)
+    }
+
+    /// Fades the panel in or out with the same timing as PictureInPictureTitleMask's band. A hidden
+    /// panel is click-through, then ordered out once its fade ends.
+    private func setShown(_ shown: Bool) {
+        guard shown != isShown, let panel = panelStorage else { return }
+        isShown = shown
+        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+        if shown {
+            panel.orderFront(nil)
+            panel.ignoresMouseEvents = false
+            if reduceMotion {
+                panel.alphaValue = 1
+                return
+            }
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = PictureInPictureTitleMask.fadeDuration
+                context.timingFunction = CAMediaTimingFunction(name: .linear)
+                panel.animator().alphaValue = 1
+            }
+            return
+        }
+        panel.ignoresMouseEvents = true
+        if reduceMotion {
+            panel.alphaValue = 0
+            panel.orderOut(nil)
+            return
+        }
+        NSAnimationContext.runAnimationGroup({ context in
+            context.duration = PictureInPictureTitleMask.fadeDuration
+            context.timingFunction = CAMediaTimingFunction(name: .linear)
+            panel.animator().alphaValue = 0
+        }, completionHandler: { [weak self] in
+            MainActor.assumeIsolated {
+                // Shown again during the fade: keep it ordered in.
+                guard let self, !self.isShown else { return }
+                panel.orderOut(nil)
+            }
+        })
+    }
+
+    private func openTab() {
+        guard let id = itemID else { return }
+        onOpen(id)
+        isShown = false
+        panelStorage?.ignoresMouseEvents = true
+        panelStorage?.alphaValue = 0
+        panelStorage?.orderOut(nil)
+    }
+}
+
+// MARK: - Chromium's accessibility tree
+
+extension PictureInPictureTitle {
     /// Where Chromium draws the site name (with its favicon), up to its buttons, in screen coordinates.
     private func originLabelFrame(in window: NSWindow) -> NSRect? {
         let elements = Self.accessibilityElements(of: window)
@@ -241,58 +357,5 @@ final class PictureInPictureTitle {
     private static func text(of element: any NSAccessibilityProtocol) -> String {
         if let value = element.accessibilityValue() as? String, !value.isEmpty { return value }
         return element.accessibilityLabel() ?? ""
-    }
-
-    private func layout() {
-        guard let window else { return }
-        let panel = panel
-        let mouse = NSEvent.mouseLocation
-        // Chromium may hide its controls when the pointer moves onto the panel; keep the last frame.
-        let overPanel = panel.isVisible && panel.frame.contains(mouse)
-        let inside = window.frame.contains(mouse)
-        let frame = inside ? (originLabelFrame(in: window) ?? (overPanel ? panel.frame : nil)) : nil
-        guard let frame, let current = currentTitle() else {
-            isShown = false
-            panel.alphaValue = 0
-            panel.orderOut(nil)
-            return
-        }
-        if model.title != current.title { model.title = current.title }
-        if faviconData != current.faviconData {
-            faviconData = current.faviconData
-            model.favicon = current.faviconData.flatMap(NSImage.init(data:))
-        }
-        let old = panel.frame
-        if abs(old.minX - frame.minX) > 0.5 || abs(old.minY - frame.minY) > 0.5
-            || abs(old.width - frame.width) > 0.5 || abs(old.height - frame.height) > 0.5 {
-            panel.setFrame(frame, display: true)
-        }
-        panel.orderFront(nil)
-        // Follow the band, so the title never sits over bare video.
-        setShown(titleMask.isMaskVisible)
-    }
-
-    /// Fades the panel in or out with the same timing as PictureInPictureTitleMask's band.
-    private func setShown(_ shown: Bool) {
-        guard shown != isShown, let panel = panelStorage else { return }
-        isShown = shown
-        let alpha: CGFloat = shown ? 1 : 0
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            panel.alphaValue = alpha
-            return
-        }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = PictureInPictureTitleMask.fadeDuration
-            context.timingFunction = CAMediaTimingFunction(name: .linear)
-            panel.animator().alphaValue = alpha
-        }
-    }
-
-    private func openTab() {
-        guard let id = itemID else { return }
-        onOpen(id)
-        isShown = false
-        panelStorage?.alphaValue = 0
-        panelStorage?.orderOut(nil)
     }
 }
