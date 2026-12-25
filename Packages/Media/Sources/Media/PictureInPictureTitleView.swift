@@ -28,11 +28,19 @@ struct PictureInPictureTitleView: View {
             }
             .padding(.horizontal, 8)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-            // No background: the title sits on PictureInPictureTitleMask's band and fades with it.
+            // A fill too faint to see, so the whole title catches the pointer; the visible backing is
+            // PictureInPictureTitleMask's band.
+            .background(Color.black.opacity(0.01))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .help("Back to tab")
         .accessibilityLabel("Back to tab: \(model.title)")
     }
+}
+
+/// Hosts the title in its panel. Keystone is usually in the background when the title is
+/// clicked, so the click that activates the app must also press the button.
+final class PictureInPictureTitleHostingView: NSHostingView<PictureInPictureTitleView> {
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
 }
