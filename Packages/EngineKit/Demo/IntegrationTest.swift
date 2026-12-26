@@ -182,6 +182,19 @@ struct IntegrationTest {
             try await waitFor("cancelled load report") { aborted.value }
             try expect(tab.state.url == before, "navigated away")
         }
+        await check("a link to another app's scheme keeps the page and asks on a sheet") {
+            let before = try required(tab.state.url)
+            let window = try required(app.window)
+            // No app handles this scheme, so the sheet is "No app can open this link" and nothing launches.
+            _ = try await tab.executeJavaScript("location.href = 'keystone-no-such-scheme://x'", userGesture: true)
+            try await waitFor("open-in-app sheet") { window.attachedSheet != nil }
+            let sheet = try required(window.attachedSheet)
+            try expect(tab.state.url == before, "address became \(String(describing: tab.state.url))")
+            try expect(try await tab.executeJavaScript("document.title") as? String == "EngineKit Fixture",
+                       "page replaced")
+            window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
+            try await waitFor("sheet dismissed") { window.attachedSheet == nil }
+        }
         await check("a page that fails to load takes over the address and icon") {
             let before = try required(tab.state.url)
             let failed = URL(string: "https://failed.invalid/page")!
