@@ -103,14 +103,17 @@ KSDownloadInfo *MakeDownloadInfo(CefRefPtr<CefDownloadItem> item) {
     return info;
 }
 
-/// Per-request handler that applies the request filter on the IO thread.
+/// Per-request handler (IO thread): applies the request filter, if any, and catches
+/// requests for schemes Chromium does not handle (claude:, zoommtg:, mailto:…).
 class FilteringRequestHandler : public CefResourceRequestHandler {
  public:
-    FilteringRequestHandler(KSRequestFilterBlock filter, std::string initiator, int browser_id)
-        : filter_(filter), initiator_(std::move(initiator)), browser_id_(browser_id) {}
+    FilteringRequestHandler(KSRequestFilterBlock _Nullable filter, std::string initiator, int browser_id,
+                            KSBrowserView *owner)
+        : filter_(filter), initiator_(std::move(initiator)), browser_id_(browser_id), owner_(owner) {}
 
     ReturnValue OnBeforeResourceLoad(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                                      CefRefPtr<CefRequest> request, CefRefPtr<CefCallback> callback) override {
+        if (!filter_) return RV_CONTINUE;
         @autoreleasepool {
             NSString *url = ks::Str(request->GetURL());
             NSString *initiator = initiator_.empty() ? nil : [NSString stringWithUTF8String:initiator_.c_str()];
@@ -119,10 +122,29 @@ class FilteringRequestHandler : public CefResourceRequestHandler {
         }
     }
 
+    // IO thread. Keystone asks the user and opens the URL itself (EngineKitCEF/ExternalApps.swift).
+    // Main-frame navigations to such schemes are cancelled earlier, in OnBeforeBrowse, so the
+    // page stays; this catches the rest (iframes, schemes missing from ExternalApps' list).
+    void OnProtocolExecution(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
+                             CefRefPtr<CefRequest> request, bool &allow_os_execution) override {
+        allow_os_execution = false;
+        if (!browser) return;  // service workers, CefURLRequest
+        @autoreleasepool {
+            NSString *url = ks::Str(request->GetURL());
+            __weak KSBrowserView *weakOwner = owner_;
+            dispatch_async(dispatch_get_main_queue(), ^{
+                KSBrowserView *view = weakOwner;
+                if (!view) return;
+                [view.delegate browserView:view wantsExternalURL:url];
+            });
+        }
+    }
+
  private:
-    KSRequestFilterBlock filter_;
+    KSRequestFilterBlock _Nullable filter_;
     std::string initiator_;
     int browser_id_;
+    __weak KSBrowserView *owner_;
     IMPLEMENT_REFCOUNTING(FilteringRequestHandler);
 };
 
@@ -365,9 +387,9 @@ class KSClient : public CefClient,
         bool is_navigation, bool is_download, const CefString &request_initiator,
         bool &disable_default_handling) override {
         KSRequestFilterBlock filter = ks::CurrentRequestFilter();
-        if (!filter) return nullptr;
+        if (!filter && !is_navigation) return nullptr;
         return new FilteringRequestHandler(filter, request_initiator.ToString(),
-                                           browser ? browser->GetIdentifier() : 0);
+                                           browser ? browser->GetIdentifier() : 0, owner_);
     }
 
     // IO thread.

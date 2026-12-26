@@ -131,7 +131,14 @@ extension CEFTab: KSBrowserViewDelegate {
 
     public func browserView(_ view: KSBrowserView, shouldNavigateTo url: String, userGesture: Bool,
                             isRedirect: Bool) -> KSNavigationVerdict {
-        guard let delegate, let target = URL(string: url) else { return .allow }
+        guard let target = URL(string: url) else { return .allow }
+        // Loading it would replace the page with ERR_UNKNOWN_URL_SCHEME; cancelling keeps the
+        // page and its address while the open-in-app sheet asks.
+        if ExternalApps.isExternal(target) {
+            browserView(view, wantsExternalURL: url)
+            return .cancel
+        }
+        guard let delegate else { return .allow }
         switch delegate.tab(self, shouldNavigate: NavigationRequest(url: target, isRedirect: isRedirect,
                                                                    userGesture: userGesture)) {
         case .allow:
@@ -141,6 +148,21 @@ extension CEFTab: KSBrowserViewDelegate {
         case .openInNewTab(let disposition):
             delegate.tab(self, wantsNewTab: target, disposition: disposition, userGesture: userGesture)
             return .cancel
+        }
+    }
+
+    public func browserView(_ view: KSBrowserView, wantsExternalURL url: String) {
+        guard let target = URL(string: url), target.scheme != nil, !isAskingToOpenExternalApp else { return }
+        guard let window = view.window, window.isVisible else {
+            delegate?.tab(self, consoleMessage: ConsoleMessage(
+                level: .warning, message: "Did not open \(target.scheme ?? "")-link: the tab is not on screen",
+                source: url, line: 0))
+            return
+        }
+        isAskingToOpenExternalApp = true
+        Task {
+            await ExternalApps.open(target, requestedBy: state.url?.host(), in: window)
+            isAskingToOpenExternalApp = false
         }
     }
 

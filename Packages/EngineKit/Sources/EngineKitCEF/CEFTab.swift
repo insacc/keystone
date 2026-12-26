@@ -35,6 +35,8 @@ public final class CEFTab: NSObject, EngineTab {
     private var latestFind = FindResult(matchCount: 0, activeMatch: 0)
 
     var downloads: [UInt32: CEFDownload] = [:]
+    /// One open-in-app sheet at a time per tab.
+    var isAskingToOpenExternalApp = false
 
     init(profile: CEFProfile, url: URL?, options: TabOptions) {
         id = options.id ?? TabID()
@@ -382,10 +384,7 @@ extension CEFTab {
         mediaFrames[frame] = (report["audible"] as? Bool ?? false, report["video"] as? Bool ?? false)
         let audible = mediaFrames.values.contains { $0.audible }
         let video = mediaFrames.values.contains { $0.video }
-        update {
-            $0.isAudible = audible
-            $0.hasVideoPlaying = video
-        }
+        update { ($0.isAudible, $0.hasVideoPlaying) = (audible, video) }
         guard isTop else { return true }
         var session: MediaSessionInfo?
         if let info = report["session"] as? [String: Any] {

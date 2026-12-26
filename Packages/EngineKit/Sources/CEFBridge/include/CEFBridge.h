@@ -158,6 +158,9 @@ NS_SWIFT_UI_ACTOR
                             userGesture:(BOOL)userGesture frame:(NSRect)frame;
 - (KSNavigationVerdict)browserView:(KSBrowserView *)view shouldNavigateTo:(NSString *)url
                        userGesture:(BOOL)userGesture isRedirect:(BOOL)isRedirect;
+/// A frame asked for a URL whose scheme Chromium does not handle (claude:, zoommtg:, mailto:…).
+/// CEF never launches it itself; the delegate decides whether to open it in another app.
+- (void)browserView:(KSBrowserView *)view wantsExternalURL:(NSString *)url;
 /// Return YES if the delegate showed its own menu (or wants none); NO for CEF's default.
 - (BOOL)browserView:(KSBrowserView *)view showContextMenu:(KSContextMenuInfo *)info;
 /// mask uses the KSPermission* bits below.
