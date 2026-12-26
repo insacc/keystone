@@ -29,6 +29,7 @@ final class MediaComponents {
     let pipShape = PictureInPictureShape()
     let pipTitleMask: PictureInPictureTitleMask
     let pipTitle: PictureInPictureTitle
+    let pipLiveSeek: PictureInPictureLiveSeek
     let devToolbar: DevToolbarModel
     let nowPlaying: NowPlayingBridge
     private var appObservers: [any NSObjectProtocol] = []
@@ -40,6 +41,7 @@ final class MediaComponents {
         let titleMask = PictureInPictureTitleMask()
         pipTitleMask = titleMask
         pipTitle = PictureInPictureTitle(tabs: tabs, center: center, pip: pip, titleMask: titleMask)
+        pipLiveSeek = PictureInPictureLiveSeek(tabs: tabs, title: pipTitle, titleMask: titleMask)
         devToolbar = DevToolbarModel(tabs: tabs, overlays: overlays)
         nowPlaying = NowPlayingBridge(media: center, publisher: publisher)
         center.onChange = { [weak nowPlaying] in nowPlaying?.update() }
@@ -76,6 +78,7 @@ final class MediaComponents {
             Task { await self?.openFromPictureInPicture(id, shell: shell) }
         }
         pipTitle.start()
+        pipLiveSeek.start()
         Task {
             await pip.load()
             await devToolbar.load()
