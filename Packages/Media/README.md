@@ -42,8 +42,9 @@ for local sites.
 - `NowPlayingBridge` and `SystemNowPlaying`: publish to `MPNowPlayingInfoCenter`
   and handle `MPRemoteCommandCenter` commands.
 - `PictureInPictureCorners`, `PictureInPictureShape`, `PictureInPictureTitleMask`,
-  `PictureInPictureTitle`: corner snapping, rounded corners, the band over
-  Chromium's label and the video title panel. They find Chromium's window by
+  `PictureInPictureTitle`, `PictureInPictureLiveSeek`: corner snapping, rounded
+  corners, the band over Chromium's label, the video title panel and the
+  10-second seek buttons for live video. They find Chromium's window by
   its class name, so recheck them when `cef.version` changes.
 - `DevToolbarModel` and `DevToolbarView`: the developer toolbar, shown through
   `OverlayHost` (setting `media.devToolbar`).

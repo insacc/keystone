@@ -32,7 +32,7 @@ final class PictureInPictureTitle {
     let model = PictureInPictureTitleModel()
     private var panelStorage: NSPanel?
     private weak var window: NSWindow?
-    private var itemID: SidebarItemID?
+    private(set) var itemID: SidebarItemID?
     private var faviconData: Data?
     private var wasInside = false
     private var timer: Timer?
