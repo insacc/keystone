@@ -23,7 +23,8 @@ public struct MediaEntry: Equatable, Identifiable, Sendable {
 }
 
 /// Media across every tab in every space, fed by tab state (audible, video
-/// playing, muted) and media session events. Drives the sidebar card and Now Playing.
+/// playing, muted) and media session events. A silent video with no media session
+/// doesn't count on its own. Drives the sidebar card and Now Playing.
 @MainActor
 @Observable
 public final class MediaCenter {
@@ -99,7 +100,10 @@ public final class MediaCenter {
                 else { dismissed[id] = nil }                            // played again: show it
             }
             let previous = entries[id].flatMap { hosts[id] == host ? $0 : nil }
-            guard playing || session != nil || previous != nil else { continue }
+            // A silent video with no media session (a muted looping hero or background clip) is
+            // page decoration, not media: it never starts an entry. Once an entry exists (the user
+            // muted it in the page's own player), a silent playing video keeps it playing.
+            guard state.isAudible || session != nil || previous != nil else { continue }
             hosts[id] = host
             let startedAt = playing && !(previous?.isPlaying ?? false) ? now() : (previous?.startedAt ?? now())
             next[id] = MediaEntry(id: id, tabID: tab.id, title: session?.title ?? "", artist: session?.artist ?? "",

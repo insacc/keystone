@@ -4,11 +4,12 @@ import AppKit
 /// actor and have default implementations, so conformers implement only what they need.
 @MainActor
 public protocol EngineTabDelegate: AnyObject {
-    /// target=_blank links, window.open without popup features, ⌘/middle-click.
+    /// target=_blank links, window.open of a real URL without popup features, ⌘/middle-click.
     /// The engine does not open anything; the app creates the tab.
     func tab(_ tab: any EngineTab, wantsNewTab url: URL, disposition: NewTabDisposition, userGesture: Bool)
 
-    /// A window.open with popup features (OAuth and payment flows). The engine has
+    /// A window.open with popup features (OAuth and payment flows), or a blank window.open
+    /// ('' or about:blank) that the opener navigates or writes into itself. The engine has
     /// already created `popup`, which keeps `window.opener`; the app shows its view
     /// (e.g. in a panel) and closes it when the page calls window.close().
     func tab(_ tab: any EngineTab, didOpenPopup popup: any EngineTab, request: PopupRequest)

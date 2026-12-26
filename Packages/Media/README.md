@@ -15,7 +15,8 @@ for local sites.
 - **Sidebar media card.** A card at the bottom of the sidebar shows the media
   playing in any tab of any space: title, artist, play/pause, mute and go to
   tab. Its close button (or right-click › Stop and Dismiss) stops the media
-  and hides the card until the tab plays again.
+  and hides the card until the tab plays again. Silent videos without a media
+  session, such as muted looping page backgrounds, don't show the card.
 - **Now Playing and media keys.** macOS Now Playing shows the title, artist,
   artwork and state. Media keys and Control Center handle play, pause and
   toggle. Next and previous are disabled for now.
@@ -42,8 +43,9 @@ for local sites.
 - `NowPlayingBridge` and `SystemNowPlaying`: publish to `MPNowPlayingInfoCenter`
   and handle `MPRemoteCommandCenter` commands.
 - `PictureInPictureCorners`, `PictureInPictureShape`, `PictureInPictureTitleMask`,
-  `PictureInPictureTitle`: corner snapping, rounded corners, the band over
-  Chromium's label and the video title panel. They find Chromium's window by
+  `PictureInPictureTitle`, `PictureInPictureLiveSeek`: corner snapping, rounded
+  corners, the band over Chromium's label, the video title panel and the
+  10-second seek buttons for live video. They find Chromium's window by
   its class name, so recheck them when `cef.version` changes.
 - `DevToolbarModel` and `DevToolbarView`: the developer toolbar, shown through
   `OverlayHost` (setting `media.devToolbar`).

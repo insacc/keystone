@@ -149,11 +149,11 @@ NS_SWIFT_UI_ACTOR
 - (void)browserView:(KSBrowserView *)view fullscreenChanged:(BOOL)fullscreen;
 - (void)browserView:(KSBrowserView *)view consoleMessage:(NSString *)message level:(NSInteger)level
              source:(NSString *)source line:(NSInteger)line;
-/// Link/window.open that wants a new tab (not a popup). The bridge cancels it.
+/// Link/window.open with a real URL that wants a new tab (not a popup). The bridge cancels it.
 - (void)browserView:(KSBrowserView *)view wantsNewTab:(NSString *)url disposition:(KSDisposition)disposition
         userGesture:(BOOL)userGesture;
-/// window.open with popup features. Return a fresh popup view (from
-/// -initPopupWithDelegate:) to allow it, or nil to block.
+/// window.open with popup features, or a blank window.open ('' or about:blank) the opener
+/// fills in. Return a fresh popup view (from -initPopupWithDelegate:) to allow it, or nil to block.
 - (nullable KSBrowserView *)browserView:(KSBrowserView *)view popupViewForURL:(NSString *)url
                             userGesture:(BOOL)userGesture frame:(NSRect)frame;
 - (KSNavigationVerdict)browserView:(KSBrowserView *)view shouldNavigateTo:(NSString *)url
