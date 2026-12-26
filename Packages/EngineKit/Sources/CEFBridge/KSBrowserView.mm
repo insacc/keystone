@@ -4,6 +4,7 @@
 #import "KSDevToolsFrontend.h"
 
 #include <map>
+#include <string>
 #include <vector>
 
 #include "include/cef_client.h"
@@ -43,6 +44,16 @@ KSDisposition MapDisposition(cef_window_open_disposition_t disposition) {
         case CEF_WOD_NEW_WINDOW: return KSDispositionNewWindow;
         default: return KSDispositionOther;
     }
+}
+
+/// window.open('') / window.open('about:blank'): an empty window the opener fills in
+/// itself (sets its location, writes into it, or targets a form at its name).
+bool IsBlankWindowTarget(const CefString &target) {
+    const std::string value = target.ToString();
+    if (value.empty()) return true;
+    static const std::string blank = "about:blank";
+    if (value.compare(0, blank.size(), blank) != 0) return false;
+    return value.size() == blank.size() || value[blank.size()] == '#' || value[blank.size()] == '?';
 }
 
 uint64_t MapMediaPermissions(uint32_t mask) {
@@ -217,7 +228,15 @@ class KSClient : public CefClient,
         if (!view || !delegate) return true;
         NSString *url = ks::Str(target_url);
         KSDisposition disposition = MapDisposition(target_disposition);
-        if (disposition != KSDispositionPopup) {
+        // A blank window.open is a handle the opener drives itself (payment flows such as
+        // PayPal set its location afterwards). Cancelling it for a fresh tab would leave
+        // that tab on about:blank, so let CEF create it like a popup and keep window.opener.
+        const bool opensTabOrWindow = disposition == KSDispositionForegroundTab ||
+                                      disposition == KSDispositionBackgroundTab ||
+                                      disposition == KSDispositionNewWindow;
+        const bool keepsOpener = disposition == KSDispositionPopup ||
+                                 (opensTabOrWindow && IsBlankWindowTarget(target_url));
+        if (!keepsOpener) {
             [delegate browserView:view wantsNewTab:url disposition:disposition userGesture:user_gesture];
             return true;
         }
