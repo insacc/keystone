@@ -15,7 +15,8 @@ for local sites.
 - **Sidebar media card.** A card at the bottom of the sidebar shows the media
   playing in any tab of any space: title, artist, play/pause, mute and go to
   tab. Its close button (or right-click › Stop and Dismiss) stops the media
-  and hides the card until the tab plays again.
+  and hides the card until the tab plays again. Silent videos without a media
+  session, such as muted looping page backgrounds, don't show the card.
 - **Now Playing and media keys.** macOS Now Playing shows the title, artist,
   artwork and state. Media keys and Control Center handle play, pause and
   toggle. Next and previous are disabled for now.
