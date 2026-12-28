@@ -7,7 +7,7 @@ import Foundation
 import Testing
 
 @MainActor
-private struct Harness {
+struct Harness {
     let store: BrowserStore
     let tabs: TabManager
     let registry = FeatureRegistry()
@@ -264,7 +264,7 @@ private struct Harness {
 
 /// A drag of `item` at a point of the drop zones (window coordinates).
 @MainActor
-private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
+final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
     let draggingPasteboard = NSPasteboard.withUniqueName()
     let draggingLocation: NSPoint
     var draggingDestinationWindow: NSWindow? { nil }
