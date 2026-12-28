@@ -144,7 +144,12 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         menu.removeAllItems()
         guard let outline else { return }
         let row = outline.outlineView.clickedRow
-        let entry = row >= 0 ? outline.outlineView.item(atRow: row) as? SidebarEntry : nil
+        fill(menu, for: row >= 0 ? outline.outlineView.item(atRow: row) as? SidebarEntry : nil)
+    }
+
+    /// Adds the entries for a row, or for the empty area when `entry` is nil.
+    func fill(_ menu: NSMenu, for entry: SidebarEntry?) {
+        guard let outline else { return }
         guard let entry, let item = entry.item else {
             addGeneralItems(menu, outline)
             return
@@ -190,9 +195,16 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
             guard let space = outline.windowSession.activeSpaceID else { return }
             Task { await outline.actions.newFolder(in: space) }
         })
+        menu.addItem(ClosureMenuItem(title: LiveFolderText.newLiveFolder) { [weak outline] in
+            outline?.liveFolders?.showNewFolderSheet()
+        })
     }
 
     private func addFolderItems(_ menu: NSMenu, _ outline: SidebarOutline, _ entry: SidebarEntry, _ item: SidebarItem) {
+        if let live = FolderPayload.decode(item).live {
+            addLiveFolderItems(menu, outline, entry, item, live)
+            return
+        }
         let actions = outline.actions
         menu.addItem(ClosureMenuItem(title: "New Folder Inside") {
             Task { await actions.newFolder(in: item.spaceID, parent: item.id) }
@@ -200,6 +212,22 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(title: "Delete Folder") { Task { await actions.close(item) } })
+    }
+
+    /// No "New Folder Inside": the source decides what the folder holds.
+    private func addLiveFolderItems(_ menu: NSMenu, _ outline: SidebarOutline, _ entry: SidebarEntry, _ item: SidebarItem,
+                                    _ live: LiveFolderPayload) {
+        // Without an action, so the menu keeps it disabled.
+        let status = NSMenuItem(title: live.statusText(), action: nil, keyEquivalent: "")
+        status.isEnabled = false
+        menu.addItem(status)
+        menu.addItem(ClosureMenuItem(title: LiveFolderText.refresh) { [weak outline] in
+            Task { await outline?.liveFolders?.refresh(item.id) }
+        })
+        menu.addItem(ClosureMenuItem(title: LiveFolderText.rename) { outline.beginRename(entry) })
+        menu.addItem(.separator())
+        let actions = outline.actions
+        menu.addItem(ClosureMenuItem(title: LiveFolderText.deleteFolder) { Task { await actions.close(item) } })
     }
 
     private func addTabItems(_ menu: NSMenu, _ outline: SidebarOutline, _ entry: SidebarEntry, _ item: SidebarItem) {
@@ -224,6 +252,11 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
             menu.addItem(ClosureMenuItem(title: "Reset to Pinned URL") { Task { await actions.resetToPinnedURL(item) } })
         }
         menu.addItem(moveToSpaceItem(outline, item))
+        if outline.rows.parent(of: entry)?.isLiveFolder == true {
+            menu.addItem(ClosureMenuItem(title: LiveFolderText.removeFromFolder) { [weak outline] in
+                Task { await outline?.liveFolders?.remove(item) }
+            })
+        }
         menu.addItem(.separator())
         menu.addItem(ClosureMenuItem(title: "Close") { Task { await actions.close(item) } })
     }
