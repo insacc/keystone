@@ -38,7 +38,8 @@ stacked) in the page area, kept as one row in the sidebar.
   - `registry.pageContent` (the split's panes for a tab in a split) and
     `TabManager.pageGroup` (a pane brings its siblings on screen).
   - It also listens to `SidebarDrag.began` / `SidebarDrag.ended` to show the
-    drop zones.
+    drop zones. The zones also close when the drag that reached them ends, or
+    on the next mouse click, so a missing `ended` can't leave them over the page.
 - `SplitController`: makes, joins, separates and closes splits, saves ratios
   and orientation, and finds the most recent other tab.
 - `SplitLayout`, `SplitEdge`, `DropZones`: layout, minimum lengths and drop
