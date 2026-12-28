@@ -71,6 +71,8 @@ struct ShieldBadge: View {
                 .foregroundStyle(active ? Color.accentColor : Color.secondary)
                 .padding(.horizontal, 4)
                 .frame(height: 22)
+                // The count stays whole in a narrow sidebar; the address shrinks instead.
+                .fixedSize()
             }
             .buttonStyle(.chrome)
             .help(active ? "\(count) ads and trackers blocked on this page" : "Ad blocking is off for this site")

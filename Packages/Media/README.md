@@ -1,7 +1,7 @@
 # Media
 
-Feature module for picture in picture, media controls and a developer toolbar
-for local sites.
+Feature module for picture in picture, media controls, a developer toolbar
+for local sites and a fallback for protected (DRM) media.
 
 ## What it does
 
@@ -24,13 +24,18 @@ for local sites.
   `*.localhost`, 127.0.0.1, ::1, 0.0.0.0 or `*.local` get a slim toolbar with
   the host and port, hard reload, clear site data, DevTools and the console
   error count since the last navigation.
+- **Protected media fallback.** Keystone can't play DRM media (Netflix, Spotify
+  Web). On pages that need it, a URL bar button opens the page in Safari, or in
+  another installed browser from its right-click menu.
 
 ## Main types
 
 - `MediaFeature`: the `KeystoneFeature` (id `media`). It registers:
   - commands `media.pictureInPicture` ("Picture in Picture", View menu, no
     shortcut), `media.autoPiPSite` ("Turn Off Auto Picture in Picture for
-    This Site", toggles) and `media.playPause` ("Play / Pause Media");
+    This Site", toggles), `media.playPause` ("Play / Pause Media") and
+    `media.openInSafari` ("Open Page in Safari", DRM pages only);
+  - the URL bar accessory `media.protectedMedia` (trailing);
   - the sidebar section `media.card` (bottom);
   - the settings pane `media` ("Media": the auto PiP switch, the exception
     list and the developer toolbar switch);
@@ -49,6 +54,8 @@ for local sites.
   its class name, so recheck them when `cef.version` changes.
 - `DevToolbarModel` and `DevToolbarView`: the developer toolbar, shown through
   `OverlayHost` (setting `media.devToolbar`).
+- `ProtectedMediaModel` and `ProtectedMediaButton`: spot pages that need DRM (a
+  site list, or a rejected key system request) and open them in another browser.
 - `MediaCard`, `MediaSettingsView`: the SwiftUI views.
 
 ## Dependencies
@@ -69,7 +76,7 @@ The tests use `FakeEngine`. They cover registration, the card and Now Playing
 across tabs, paused and dismissed entries, artwork off the main thread, auto
 PiP on tab and app switches, the corner a dropped window goes to, "Back to
 tab", the floating title, local-site detection, and console error counting
-and clear site data.
+and clear site data, and the protected media detection, button and command.
 
 ## More
 
