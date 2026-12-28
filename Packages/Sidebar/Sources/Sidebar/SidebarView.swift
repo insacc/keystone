@@ -71,12 +71,7 @@ public final class SidebarContainerView: NSView {
         stack.spacing = 10
         stack.edgeInsets = NSEdgeInsets(top: 0, left: Self.sideInset, bottom: 8, right: Self.sideInset)
         stack.setCustomSpacing(2, after: spaceTitle)
-        for view in [header, grid, top, spaceTitle, lower, bottom] {
-            view.setContentHuggingPriority(.required, for: .vertical)
-            view.setContentCompressionResistancePriority(.required, for: .vertical)
-        }
-        tabsSlot.setContentHuggingPriority(.defaultLow, for: .vertical)
-        tabsSlot.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+        Self.configureVerticalPriorities(for: [header, grid, top, spaceTitle, lower, bottom], tabsSlot: tabsSlot)
         fill(with: stack)
         Self.stretchSections(of: stack)
         installTabList(scroll, in: tabsSlot)
@@ -90,6 +85,15 @@ public final class SidebarContainerView: NSView {
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
+
+    private static func configureVerticalPriorities(for sections: [NSView], tabsSlot: NSView) {
+        for view in sections {
+            view.setContentHuggingPriority(.required, for: .vertical)
+            view.setContentCompressionResistancePriority(.required, for: .vertical)
+        }
+        tabsSlot.setContentHuggingPriority(.defaultLow, for: .vertical)
+        tabsSlot.setContentCompressionResistancePriority(.defaultLow, for: .vertical)
+    }
 
     /// Adds `view` pinned to all four edges.
     private func fill(with view: NSView) {

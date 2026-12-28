@@ -3,6 +3,19 @@
 The real sidebar replaces Phase 3's temporary list. It is supplied through AppShell's
 `SidebarContentRegistry` (one `SidebarContainerView` per window).
 
+## Drag completion
+
+The sidebar now clears its drop target directly when a drag ends. Calling
+`super.draggingEnded(_:)` raised an Objective-C exception on macOS because
+`NSOutlineView` does not implement that optional callback. If the drag already
+left the outline, the guard in `endDropTargeting()` prevents duplicate cleanup.
+
+Run `swift test --package-path Packages/Sidebar --filter sidebarDragCompletionClearsTargetOnce`
+and `scripts/check.sh`. For a manual check, reorder a tab, then drag it over a
+page and press Escape. After each drag, select another tab and click a page
+link. The app should stay open and respond to both clicks. Split View handles
+dismissal of the page drop zones separately (#116). No new requests.
+
 ## What was built
 
 The sidebar, top to bottom:

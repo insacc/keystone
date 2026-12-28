@@ -297,3 +297,20 @@ final class ItemDrag: NSObject, NSDraggingInfo {
     #expect(list.shownTitles.isEmpty)
     #expect(list.entry.isCollapsed)
 }
+
+@MainActor
+@Test(arguments: [false, true])
+func sidebarDragCompletionClearsTargetOnce(exitedFirst: Bool) {
+    let view = SidebarOutlineView()
+    let drag = ItemDrag(link: URL(fileURLWithPath: "/tmp"))
+    var completions = 0
+    view.onDropTargetEnded = { completions += 1 }
+
+    _ = view.draggingEntered(drag)
+    #expect(view.isDropTargeted)
+    if exitedFirst { view.draggingExited(drag) }
+    view.draggingEnded(drag)
+
+    #expect(!view.isDropTargeted)
+    #expect(completions == 1)
+}

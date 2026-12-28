@@ -32,7 +32,7 @@ final class SidebarOutlineView: NSOutlineView {
     }
 
     override func draggingEnded(_ sender: any NSDraggingInfo) {
-        super.draggingEnded(sender)
+        // NSOutlineView does not implement this optional selector. Calling super raises an exception.
         endDropTargeting()
     }
 
