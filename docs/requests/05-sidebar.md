@@ -49,3 +49,20 @@
 
 - Workaround in place: none needed.
 - Status: done (added with the feature as an approved exception, like `tabDidRequestActivation` in `17-media.md`)
+
+## Load a favorite's page in the background
+
+- Module: AppShell
+- Needed by: 05-sidebar. Unread badges and the time to the next meeting are read from a favorite's loaded page. They should appear after launch without clicking each favorite, as in Arc.
+- Proposed API:
+
+  ```swift
+  // TabManager
+  /// Registers and loads a favorite's page hidden (`startsHidden: true`), without activating it.
+  /// Returns the item it runs as; nil when the favorite cannot be opened in the active space.
+  @discardableResult
+  public func preloadFavorite(_ favorite: Favorite) async -> SidebarItemID?
+  ```
+
+- Workaround in place: badges and meetings appear once the favorite's page has been opened since launch.
+- Status: open

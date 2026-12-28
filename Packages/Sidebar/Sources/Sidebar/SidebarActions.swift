@@ -169,16 +169,20 @@ extension SidebarActions {
 
     /// The favorite's own page when loaded, else a loaded sidebar tab on its site: the active one
     /// first, then the first in the space. Never another favorite's page.
-    func loadedTab(for favorite: Favorite) -> SidebarItem? {
-        if let session = tabs.favoriteSessionID(for: favorite.id), let page = tabs.tabStates[session],
-           !page.isUnloaded, let item = tabs.item(session) { return item }
+    /// `session` is the window's (the focused one's by default).
+    func loadedTab(for favorite: Favorite, in session: WindowSession? = nil) -> SidebarItem? {
+        let session = session ?? tabs.currentSession
+        guard let space = session.activeSpaceID else { return nil }
+        if let pageID = tabs.favoriteSessionID(for: favorite.id, in: space), let page = tabs.tabStates[pageID],
+           !page.isUnloaded, let item = tabs.item(pageID) { return item }
         func isMatch(_ item: SidebarItem) -> Bool {
-            guard item.kind == .tab, !tabs.isFavoriteSession(item.id),
+            // Right after a space switch the window still lists the previous space's tabs.
+            guard item.kind == .tab, item.spaceID == space, !tabs.isFavoriteSession(item.id),
                   let state = tabs.tabStates[item.id], !state.isUnloaded else { return false }
             return FavoriteMatching.matches(favorite, url: state.url)
         }
-        if let active = tabs.activeItemID.flatMap({ tabs.item($0) }), isMatch(active) { return active }
-        return tabs.contents.flattened.first(where: isMatch)
+        if let active = session.activeItemID.flatMap({ tabs.item($0) }), isMatch(active) { return active }
+        return session.contents.flattened.first(where: isMatch)
     }
 
     func canReplaceURL(of favorite: Favorite) -> Bool {

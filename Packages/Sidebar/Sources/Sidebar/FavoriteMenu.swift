@@ -13,6 +13,8 @@ enum FavoriteMenuText {
     static let replaceURL = "Replace Pinned URL with Current"
     static let editURL = "Edit…"
     static let resetURL = "Back to Pinned URL"
+    static let showUnreadBadge = "Show Unread Badge"
+    static let showNextMeeting = "Show Time to Next Meeting"
     static let duplicate = "Duplicate"
     static let remove = "Remove Favorite"
     static let closeTab = "Close Tab"
@@ -33,6 +35,19 @@ struct FavoriteMenu: View {
     /// Other features' entries for the favorite's loaded tab ("Open in Split View").
     let contributedItems: [SidebarItemMenuItem]
     let actions: SidebarActions
+    let glance: FavoriteGlanceModel
+
+    private var unreadBinding: Binding<Bool> {
+        Binding { glance.isUnreadShown(for: favorite) } set: { shown in
+            Task { await glance.setUnreadShown(shown, for: favorite) }
+        }
+    }
+
+    private var meetingBinding: Binding<Bool> {
+        Binding { glance.isMeetingShown(for: favorite) } set: { shown in
+            Task { await glance.setMeetingShown(shown, for: favorite) }
+        }
+    }
 
     var body: some View {
         Button(FavoriteMenuText.copyLink) { actions.copyURL(of: favorite) }
@@ -49,6 +64,10 @@ struct FavoriteMenu: View {
         }
         if canResetURL {
             Button(FavoriteMenuText.resetURL) { Task { await actions.resetToFavoriteURL(favorite) } }
+        }
+        Toggle(FavoriteMenuText.showUnreadBadge, isOn: unreadBinding)
+        if CalendarMeetings.isGoogleCalendar(favorite) {
+            Toggle(FavoriteMenuText.showNextMeeting, isOn: meetingBinding)
         }
         Divider()
         ForEach(contributedItems.indices, id: \.self) { index in

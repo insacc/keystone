@@ -25,6 +25,18 @@ The sidebar, top to bottom:
    - The one on screen is highlighted, and a dot means its page is loaded.
    - ⌘W ends the page; the next click opens the saved URL. A page that closes itself (`window.close()`) also clears its tile's highlight and dot.
    - Drop a tab or a link to add it; dropping on a tile inserts before that tile.
+   - **Preview card** (`FavoritePreview.swift`): resting on a tile for half a second opens a card beside the sidebar.
+     - It shows the icon, title, site, a picture of the page, the unread count and, for Google Calendar, the next meeting with **Join** (Meet, Zoom or Teams). A favorite with no loaded page reads "Click to open".
+     - It closes 0.2 s after the pointer leaves both tile and card, and on a click elsewhere, a menu, a drag, the Library or a space switch. Moving to another tile switches it at once. The tile of the page on screen keeps its tooltip and has no card.
+     - It is an overlay panel that never takes keyboard focus. Clicking it opens the favorite; Join opens the link in a new Today tab.
+     - While the sidebar is revealed at the window's edge, the card sits beside the reveal panel. That panel closes when the pointer leaves it, and the card with it, so the card can be read there but not clicked.
+   - **Unread badge** (`FavoriteUnread.swift`), top-left: the count in the loaded page's title, such as `(3) WhatsApp` or `Inbox (3) - me@x.com - Gmail`, up to "99+".
+   - **Time to next meeting** (`CalendarMeetings.swift`), on Google Calendar favorites: `12m` within an hour of the start and `Now` until the end, in place of the dot.
+     - Events are read from the loaded page's `data-eventid` chips by a script that only reads. It runs when the page finishes loading (again after 2 s and 5 s if no events were there yet), every 5 minutes, and when the card opens.
+     - Only the English Calendar is understood. All-day and declined events are left out.
+   - Badges and meetings come only from pages opened since launch (see Requests). Pictures and meetings stay in memory. `FavoriteGlanceModel` holds all of this and saves only what was turned off, under the `sidebar.favoriteGlance` setting. Each window has its own model, but all of them share one `SharedFavoriteGlanceSettings`, so a toggle shows in every window and none overwrites another's.
+     - Each model reads the page its own window's space uses, focused or not. Meetings and pictures are kept per favorite and profile, so one account's never show for another's. Switching to a space with another profile reads that profile's loaded page again.
+     - Only the focused window's sidebar opens cards, because overlays belong to that window.
    - Right-click (`FavoriteMenu`), in Arc's order and wording:
      - Copy Link: the saved URL.
      - Rename…: asks for a title. A blank one is ignored.
@@ -32,6 +44,7 @@ The sidebar, top to bottom:
      - Edit Pinned Page ▸ Replace Pinned URL with Current: saves the active tab's URL, whatever its site. On another site the favorite also takes that page's title and icon. Disabled when no web page is active or it is already the saved URL.
      - Edit Pinned Page ▸ Edit…: asks for a web address. Anything else is ignored.
      - Back to Pinned URL: only when the favorite's loaded tab is on another page.
+     - Show Unread Badge, and on Google Calendar favorites Show Time to Next Meeting: on by default, saved per favorite. The second also controls the card's meeting row.
      - Open in Split View: Split View's own entry, only when the favorite's tab is a loaded sidebar tab and another tab is active. A favorite's own page cannot join a split yet.
      - Duplicate: opens the saved URL in a new Today tab.
      - Remove Favorite.
@@ -110,6 +123,7 @@ The tests cover:
 - nested folders and cycle rejection;
 - reordering;
 - favorites (add, insert-before, open) and every action of their menu;
+- the preview card (delays, position, size, switching, what closes it, clicks), unread counts, Calendar labels, captions and join links, the two menu toggles across windows and a relaunch, and spaces and windows with different profiles;
 - rename, duplicate, Clear;
 - reset to the pinned URL;
 - mute, and move to another space;
@@ -124,6 +138,15 @@ Manual checks:
 - Build nested folders.
 - Drag tabs between Pinned, Today, folders and Favorites, and confirm the drag feels smooth.
 - Right-click a favorite with its tab closed, open on the saved page, and open on another page, and check which entries are shown and enabled.
+- Favorite previews (Gmail and Google Calendar as favorites, each opened once, then another tab shown):
+  - Rest on a tile: after half a second a card with a picture of the page opens beside the sidebar, level with the tile. Move onto the card (it stays), onto another tile (it switches at once), then away (it closes).
+  - Rest on a favorite not opened since launch ("Click to open", no picture) and on the highlighted one (title tooltip, no card).
+  - Type in the page while a card is open: the text goes to the page.
+  - Right-click a tile with its card open: the card closes and the menu opens. Open the Library and switch spaces with a card open: it closes.
+  - Hide the sidebar with ⌘S, point at the window's left edge and rest on a tile: the card opens beside the revealed sidebar and closes with it.
+  - Gmail's tile shows the inbox's unread count and follows it. Uncheck Show Unread Badge, relaunch, open Gmail: still no badge.
+  - With a meeting in the next hour, Calendar's tile counts down and then reads "Now". Its card shows the title, time and, with a video link, Join, which opens the link at the top of Today. Nothing on the Calendar page changes.
+  - With Calendar opened in two spaces that use different profiles, switch between them: the tile and card show that profile's meetings at once. A second window on the other space keeps its own badge and caption, whichever window is focused.
 - Collapse a folder with one of its tabs open: that tab stays visible. Open another of its tabs from the command bar, then close both.
 - Do the same with the arrow keys: select the folder's row, press Left, then Right.
 - Rename with a double-click, then quit and relaunch: everything is kept.
@@ -153,7 +176,6 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
   - Share (the system share submenu);
   - Change Icon…: favorites have no custom icon in BrowserCore;
   - Move to (another profile): Keystone's favorites are shared by every space;
-  - Show Unread Badge and Show Time to Next Meeting, on some sites only;
   - Open in Split View for a favorite whose tab is closed, or for its own page: Split View's entry needs a tab stored in the sidebar.
 - Favorites cannot be reordered by dragging yet; insert-before on drop works.
 - Sound detection runs as a page script in each frame that the DevTools on-new-document script reaches. Cross-origin iframes that run out of process (YouTube or Spotify embeds) are not reached, so their audio is not shown. Mute still works on those tabs, because it silences the whole browser. Fixing it needs `Target.setAutoAttach` or a renderer-side injection in EngineKit.
@@ -163,4 +185,4 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
 
 ## Requests filed
 
-`docs/requests/05-sidebar.md`: `LibraryRegistry`, done with the Library. The other AppShell hooks this phase needed were added under Phase 3, which owns AppShell.
+`docs/requests/05-sidebar.md`: `LibraryRegistry`, done with the Library; loading a favorite's page in the background (`TabManager.preloadFavorite(_:)`), open. The other AppShell hooks this phase needed were added under Phase 3, which owns AppShell.
