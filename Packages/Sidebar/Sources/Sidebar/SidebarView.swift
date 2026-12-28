@@ -14,6 +14,8 @@ public final class SidebarContainerView: NSView {
     private static let sideInset: CGFloat = 10
     let outline: SidebarOutline
     let favorites = FavoritesModel()
+    let glance: FavoriteGlanceModel
+    let preview: FavoritePreviewController
     private weak var shell: Shell?
     private let session: WindowSession
     private var observing = false
@@ -31,6 +33,8 @@ public final class SidebarContainerView: NSView {
         let actions = SidebarActions(tabs: shell.tabManager)
         outline = SidebarOutline(actions: actions)
         outline.session = session
+        glance = FavoriteGlanceModel()
+        preview = FavoritePreviewController(glance: glance, actions: actions, session: session)
         scroll = SidebarScrollView(trailingGutter: Self.sideInset)
         lastActive = (session.activeItemID, session.activeSpaceID)
         super.init(frame: NSRect(x: 0, y: 0, width: 240, height: 600))
@@ -44,7 +48,7 @@ public final class SidebarContainerView: NSView {
         actions.onLeaveLiveFolder = { [weak liveFolders] key, folder in await liveFolders?.dismiss(key, in: folder) }
 
         let header = makeHeader(shell)
-        let grid = Self.makeFavoritesGrid(favorites, shell: shell, actions: actions, session: session)
+        let grid = makeFavoritesGrid(shell: shell, actions: actions)
         let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
                                                               actions: actions, onNewTab: newTab, session: session))
         let top = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .top,
@@ -78,6 +82,7 @@ public final class SidebarContainerView: NSView {
         installTabList(scroll, in: tabsSlot)
         setAccessibilityIdentifier("sidebar-content")
         favorites.start(shell.tabManager.store)
+        glance.start(tabs: shell.tabManager, session: session, favorites: favorites)
         startObserving()
         observeLibrary()
         observeCurrentWindow(header)
@@ -111,10 +116,20 @@ public final class SidebarContainerView: NSView {
         return header
     }
 
-    private static func makeFavoritesGrid(_ model: FavoritesModel, shell: Shell,
-                                          actions: SidebarActions, session: WindowSession) -> NSHostingView<FavoritesGrid> {
-        NSHostingView(rootView: FavoritesGrid(model: model, tabs: shell.tabManager, actions: actions,
-                                              menuRegistry: shell.registry.sidebarItemMenu, session: session))
+    private func makeFavoritesGrid(shell: Shell, actions: SidebarActions) -> NSHostingView<FavoritesGrid> {
+        let grid = NSHostingView(rootView: FavoritesGrid(model: favorites, tabs: shell.tabManager, actions: actions,
+                                                         menuRegistry: shell.registry.sidebarItemMenu,
+                                                         session: session, glance: glance, preview: preview))
+        preview.gridHost = grid
+        preview.container = self
+        preview.overlays = shell.overlays
+        return grid
+    }
+
+    /// The card beside a favorite belongs to the window the sidebar was in (it may be the reveal panel).
+    public override func viewWillMove(toWindow newWindow: NSWindow?) {
+        super.viewWillMove(toWindow: newWindow)
+        preview.hide()
     }
 
     /// Lays the tab list over its slot in the stack, but out to the sidebar's
@@ -212,6 +227,7 @@ public final class SidebarContainerView: NSView {
     private func closeLibraryIfActiveChanged(_ tabs: TabManager) {
         let active = (item: session.activeItemID, space: session.activeSpaceID)
         guard active != lastActive else { return }
+        if active.space != lastActive.space { preview.hide() }
         lastActive = active
         // The Library is in the focused window; what others show does not matter to it.
         guard tabs.currentSession === session else { return }
@@ -237,6 +253,7 @@ public final class SidebarContainerView: NSView {
         guard shown != (libraryView != nil) else { return }
         stack.isHidden = shown
         scroll.isHidden = shown
+        if shown { preview.hide() }
         guard shown else {
             libraryView?.removeFromSuperview()
             libraryView = nil
