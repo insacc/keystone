@@ -19,6 +19,7 @@ The feature plugs into AppShell via `TabManager.eventHooks` (added on the Phase 
   - A downloads button in the sidebar's bottom bar shows a progress ring while downloads run.
   - Its popover (also ⌥⌘L) lists downloads with open (double-click), Show in Finder, cancel, retry, copy link and Clear.
   - The Library's Downloads section (`DownloadsLibraryView`) lists the same downloads, with Clear Finished and Open Downloads Folder in its ellipsis menu. Records aren't kept between launches.
+  - A finished download can be dragged from any downloads list (sidebar popover, ⌥⌘L popover, Library) onto a page to upload it, or into another app; the drag copies the file.
 - **Page context menus**
   - Native NSMenus built from EngineKit's params.
   - Links: open in new tab, open in another space, copy link.
