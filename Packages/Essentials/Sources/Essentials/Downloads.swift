@@ -119,6 +119,14 @@ final class DownloadsModel {
         }
     }
 
+    /// The file a finished download can be dragged out as, or nil while it runs,
+    /// after it failed or was cancelled, or once the file is gone from disk.
+    func draggableFile(for record: DownloadRecord) -> URL? {
+        guard record.status == .complete, let file = record.destination,
+              fileManager.fileExists(atPath: file.path) else { return nil }
+        return file
+    }
+
     func openFolder() {
         NSWorkspace.shared.open(folder)
     }
