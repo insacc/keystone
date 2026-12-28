@@ -72,7 +72,12 @@ final class AutoPictureInPicture {
         let previous = lastActive
         lastActive = current
         if let current { await putBack(current) }
-        if let previous { await popOut(previous) }
+        // Focusing another window leaves the tab on screen in its own.
+        if let previous, !isShownInAnotherWindow(previous) { await popOut(previous) }
+    }
+
+    private func isShownInAnotherWindow(_ id: SidebarItemID) -> Bool {
+        tabs.sessions.contains { $0 !== tabs.currentSession && $0.visibleItemIDs.contains(id) }
     }
 
     /// Call when another app takes over from Keystone.

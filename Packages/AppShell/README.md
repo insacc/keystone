@@ -6,9 +6,12 @@ above it and BrowserCore and EngineKit below it.
 
 ## What it does
 
-- Runs the browser through `Shell`: the store, the engine, `TabManager`, the main
-  window, the Settings window and popups.
-- Draws the main window: a hidden title bar over full-size content, a resizable
+- Runs the browser through `Shell`: the store, the engine, `TabManager`, the browser
+  windows, the Settings window and popups.
+- Supports several browser windows. They share the same spaces and tabs; each has its own
+  `WindowSession` (selected space and tab). A page is on screen in one window at a time;
+  the others offer **Show Here**. Commands and overlays act on the focused window.
+- Draws a browser window: a hidden title bar over full-size content, a resizable
   sidebar (200 to 400 pt, remembered) and the page floating on a themed surface.
   A crashed tab shows a native notice with a Reload button.
 - Hides the sidebar with ⌘S. While it is hidden, pointing at the window's left
@@ -31,6 +34,7 @@ Built-in commands:
 | `app.settings` | ⌘, | Settings… |
 | `app.quit` | ⌘Q | Quit Keystone (saves first) |
 | `tab.new` | ⌘T | New Tab |
+| `window.new` | ⌘N | New Window |
 | `tab.close` | ⌘W | Close Tab |
 | `address.focus` | ⌘L | Open Location… |
 | `page.reload` | ⌘R | Reload Page |
@@ -57,7 +61,8 @@ unload, default browser).
   - `settingsPanes` (`SettingsPaneRegistry`): one toolbar tab per pane in Settings.
   - `sidebarSections` (`SidebarSectionRegistry`): views at `.top`, `.bottom` or
     in the `.bottomBar` of the sidebar.
-  - `sidebarContent` (`SidebarContentRegistry`): the whole sidebar view.
+  - `sidebarContent` (`SidebarContentRegistry`): the whole sidebar view, made
+    once per window for its `WindowSession`.
   - `urlBarAccessories` (`URLBarAccessoryRegistry`): small controls inside the URL bar.
   - `commandBarProviders` (`CommandBarProviderRegistry`): extra command bar results.
   - `library` (`LibraryRegistry`): the Library's sections and whether it is open.
@@ -69,9 +74,12 @@ unload, default browser).
   - `spaceThemeEditor`: the theme picker in the space sheet.
   - `overlays` (`OverlayHost`): child panels anchored to the window or the page.
   - `keepAlive(_:)`: keeps a feature's objects alive for the registry's lifetime.
-- `TabManager` (`@Observable`): spaces, the active space and item, live tabs and
-  their `tabStates`. Opens, activates, closes, archives and moves items; makes
+- `TabManager` (`@Observable`): spaces, live tabs and their `tabStates`, and the windows'
+  `sessions`. Its active space and item are those of `currentSession`, the focused window's. Opens, activates, closes, archives and moves items; makes
   and adopts detached tabs; opens favorites' pages; saves window geometry.
+- `WindowSession` (`@Observable`): one window's space, contents, selected item and pages on
+  screen. Code that draws a window reads this, not `TabManager`'s active properties. SwiftUI
+  sidebar sections get it from `@Environment(\.windowSession)`.
 - `TabEventHooks` (`tabManager.eventHooks`): lets features take over page events
   such as the context menu, permissions, downloads, full screen, new tabs, Peek
   and navigation decisions.
@@ -95,7 +103,7 @@ cd Packages/AppShell && swift test
 
 The tests use `FakeEngine` and an in-memory store. They cover the registries,
 menu building, address parsing, window and sidebar layout, the Library,
-external link routing, and `TabManager`: tabs, spaces, favorites, events,
+external link routing, multiple windows, and `TabManager`: tabs, spaces, favorites, events,
 persistence and restore.
 
 ## More

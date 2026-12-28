@@ -10,6 +10,8 @@ import Observation
 /// - Tabs idle for `idleUnloadMinutes` (and silent) are unloaded; they come back
 ///   on activation.
 /// - Tab URL, title and favicon flow back into BrowserCore; visits into history.
+/// - Every browser window has a `WindowSession` (its space and selection). The
+///   per-window properties here answer for `currentSession`, the focused window's.
 @MainActor
 @Observable
 public final class TabManager {
@@ -18,12 +20,14 @@ public final class TabManager {
     @ObservationIgnored let engineStorageRoot: URL
 
     public private(set) var spaces: [Space] = []
-    public private(set) var activeSpaceID: SpaceID?
-    /// The active space's sidebar.
-    public private(set) var contents = SpaceContents(items: [])
-    public private(set) var activeItemID: SidebarItemID?
-    /// The tab on screen (nil: nothing selected).
-    public internal(set) var activeTab: (any EngineTab)?
+    /// One per browser window, oldest first; never empty.
+    public internal(set) var sessions: [WindowSession]
+    /// The browser window that was key last: commands act on it.
+    public internal(set) var currentSession: WindowSession
+    /// The window whose space, selection and geometry are saved.
+    public internal(set) var primarySession: WindowSession
+    /// Set while a feature's closure runs for a window; see `reading(_:_:)`.
+    @ObservationIgnored var readSession: WindowSession?
     /// Latest engine state of every live tab, by item.
     public internal(set) var tabStates: [SidebarItemID: TabState] = [:]
 
@@ -37,8 +41,6 @@ public final class TabManager {
     /// Items on screen together with the given active one, itself included
     /// (Split View's panes). Nil shows the active tab alone.
     @ObservationIgnored public var pageGroup: (@MainActor (SidebarItemID) -> [SidebarItemID])?
-    /// Items whose pages are on screen (the active one and its page group).
-    public private(set) var visibleItemIDs: Set<SidebarItemID> = []
     /// Split id → the pane focused in it last.
     @ObservationIgnored var focusedPane: [SidebarItemID: SidebarItemID] = [:]
 
@@ -72,6 +74,11 @@ public final class TabManager {
         self.engine = engine
         self.engineStorageRoot = engineStorageRoot
         self.now = now
+        let session = WindowSession()
+        sessions = [session]
+        currentSession = session
+        primarySession = session
+        session.manager = self
         tabDelegate.manager = self
     }
 
@@ -81,6 +88,7 @@ public final class TabManager {
             profiles = Dictionary(uniqueKeysWithValues: try await store.profiles().map { ($0.id, $0) })
             spaces = try await store.spaces()
             windowState = try await store.windowState()
+            primarySession.activeItemBySpace = windowState.activeItemBySpace
             searchTemplate = try await store.setting(SettingKeys.searchTemplate, as: String.self) ?? searchTemplate
             idleUnloadMinutes = try await store.setting(SettingKeys.idleUnloadMinutes, as: Int.self) ?? idleUnloadMinutes
         } catch {
@@ -102,7 +110,7 @@ public final class TabManager {
         let space = windowState.activeSpaceID.flatMap { id in spaces.first { $0.id == id } } ?? spaces.first
         guard let space else { return }
         let startup = (try? await store.setting(SettingKeys.startup, as: String.self)) ?? StartupBehaviour.restore
-        await switchToSpace(space.id, restoringSelection: startup != StartupBehaviour.newTab)
+        await switchToSpace(space.id, restoringSelection: startup != StartupBehaviour.newTab, in: primarySession)
     }
 
     public func stop() {
@@ -112,11 +120,21 @@ public final class TabManager {
 
     public var windowStateSnapshot: WindowState { windowState }
 
-    public var activeSpace: Space? { spaces.first { $0.id == activeSpaceID } }
+    // MARK: The focused window
 
-    /// Latest state of the active tab. Views read this, not `activeTab?.state`:
-    /// `tabStates` is observed, the engine tab's own state is not.
-    public var activeTabState: TabState? { activeItemID.flatMap { tabStates[$0] } }
+    private var selection: WindowSession { readSession ?? currentSession }
+
+    public var activeSpaceID: SpaceID? { selection.activeSpaceID }
+    /// The active space's sidebar.
+    public var contents: SpaceContents { selection.contents }
+    public var activeItemID: SidebarItemID? { selection.activeItemID }
+    /// The tab on screen (nil: nothing selected).
+    public var activeTab: (any EngineTab)? { selection.activeTab }
+    /// Items whose pages are on screen (the active one and its page group).
+    public var visibleItemIDs: Set<SidebarItemID> { selection.visibleItemIDs }
+    public var activeSpace: Space? { selection.activeSpace }
+    /// Latest state of the active tab (observed, unlike `activeTab?.state`).
+    public var activeTabState: TabState? { selection.activeTabState }
 
     public func item(_ id: SidebarItemID) -> SidebarItem? { itemsByID[id] }
 
@@ -127,97 +145,51 @@ public final class TabManager {
 
     /// Shows a space and re-selects the item that was active in it.
     public func switchToSpace(_ id: SpaceID, restoringSelection: Bool = true) async {
-        activeSpaceID = id
-        windowState.activeSpaceID = id
-        do {
-            try await refreshContents()
-        } catch {
-            NSLog("TabManager: cannot read space \(id): \(error)")
-        }
-        tasks["contents"]?.cancel()
-        tasks["contents"] = Task { [weak self, store] in
-            do {
-                for try await contents in store.observeContents(of: id) { self?.apply(contents, space: id) }
-            } catch {}
-        }
-        // Without a remembered tab, show the space's most recent one (Arc never shows an empty frame
-        // for a space with tabs).
-        let remembered = await itemToShow(in: id, restoringSelection: restoringSelection)
-        guard activeSpaceID == id else { return }  // another switch happened meanwhile
-        if let remembered {
-            await activate(remembered.id)
-        } else {
-            show(nil)
-        }
-        persistWindowState()
-    }
-
-    private func refreshContents() async throws {
-        guard let space = activeSpaceID else { return }
-        apply(try await store.contents(of: space), space: space)
-    }
-
-    private func apply(_ newContents: SpaceContents, space: SpaceID) {
-        guard space == activeSpaceID else { return }
-        contents = newContents
-        for item in newContents.flattened where !closedItems.contains(item.id) { itemsByID[item.id] = item }
+        await switchToSpace(id, restoringSelection: restoringSelection, in: currentSession)
     }
 
     // MARK: Activation
 
     /// Puts an item's page on screen, creating or restoring its engine tab.
     public func activate(_ id: SidebarItemID) async {
+        await activate(id, in: currentSession)
+    }
+
+    /// Shows an item in one window, focused or not. A page on screen in another window moves here.
+    public func activate(_ id: SidebarItemID, in session: WindowSession) async {
         guard let resolved = await resolveItem(id) else { return }
-        let item = showInActiveSpace(resolved)
+        let item = showInActiveSpace(resolved, in: session)
         // A split shows its panes; focus the one focused last, else the first.
         if item.kind == .split {
             let panes = await children(of: item)
-            let last = focusedPane[id] ?? windowState.activeItemBySpace[item.spaceID]
+            let last = focusedPane[id] ?? session.activeItemBySpace[item.spaceID]
             let remembered = last.flatMap { last in panes.first { $0.id == last } }
-            if let pane = remembered ?? panes.first { await activate(pane.id) }
+            if let pane = remembered ?? panes.first { await activate(pane.id, in: session) }
             return
         }
         guard item.kind == .tab || item.kind == .note else { return }
-        if item.spaceID != activeSpaceID {
-            windowState.activeItemBySpace[item.spaceID] = id
-            await switchToSpace(item.spaceID)
+        if item.spaceID != session.activeSpaceID {
+            session.activeItemBySpace[item.spaceID] = id
+            await switchToSpace(item.spaceID, restoringSelection: true, requested: id, in: session)
             return
         }
+        guard isOpen(session) else { return }
         // Notes have no engine tab: registry.pageContent shows their editor.
-        if item.kind == .tab {
-            // A tab moved to a space with another profile reloads in that profile.
-            if let live = liveTabs[id], live.profile !== engineProfile(for: item.spaceID) { discardTab(id) }
-            let tab = liveTabs[id] ?? makeTab(for: item, hidden: true)
-            if tab.state.isUnloaded { tab.restore() }
-        }
-        show(id)
+        if item.kind == .tab { loadTab(for: item) }
+        show(id, in: session)
         if let parent = item.parentID, itemsByID[parent]?.kind == .split { focusedPane[parent] = id }
         lastActivated[id] = now()
         if !isFavoriteSession(id) { store.markActive(id, at: now()) }
-        windowState.activeItemBySpace[item.spaceID] = id
+        session.activeItemBySpace[item.spaceID] = id
         persistWindowState()
     }
 
-    func show(_ id: SidebarItemID?) {
-        markVisibleItemsActive()  // the items about to leave the screen were in use until now
-        let group = id.map { pageGroup?($0) ?? [$0] } ?? []
-        let previous = visibleItemIDs
-        activeItemID = id
-        activeTab = id.flatMap { liveTabs[$0] }
-        for other in group where other != id {
-            guard let item = itemsByID[other] else { continue }
-            let tab = liveTabs[other] ?? makeTab(for: item, hidden: false)
-            if tab.state.isUnloaded { tab.restore() }
-            lastActivated[other] = now()
-        }
-        visibleItemIDs = Set(group)
-        for gone in previous.subtracting(visibleItemIDs) { liveTabs[gone]?.setHidden(true) }
-        for shown in visibleItemIDs { liveTabs[shown]?.setHidden(false) }
-    }
-
-    /// Re-shows the active item's page group after it changed (a pane added or removed).
-    public func refreshPageGroup() {
-        show(activeItemID)
+    /// Creates or restores an item's engine tab, off screen.
+    private func loadTab(for item: SidebarItem) {
+        // A tab moved to a space with another profile reloads in that profile.
+        if let live = liveTabs[item.id], live.profile !== engineProfile(for: item.spaceID) { discardTab(item.id) }
+        let tab = liveTabs[item.id] ?? makeTab(for: item, hidden: true)
+        if tab.state.isUnloaded { tab.restore() }
     }
 
     /// Tabs and folders directly inside an item, in order.
@@ -270,13 +242,19 @@ public final class TabManager {
     /// Opens a URL in a new tab of the active space (top of Today unless placed).
     @discardableResult
     public func openTab(_ url: URL, placement: Placement<SidebarItemID> = .top, activate: Bool = true) async -> SidebarItemID? {
-        guard let space = activeSpaceID else { return nil }
+        await openTab(url, placement: placement, activate: activate, in: currentSession)
+    }
+
+    @discardableResult
+    func openTab(_ url: URL, placement: Placement<SidebarItemID>, activate: Bool,
+                 in session: WindowSession) async -> SidebarItemID? {
+        guard let space = session.activeSpaceID else { return nil }
         guard let item = try? await store.createTab(in: space, url: url.absoluteString, placement: placement) else {
             return nil
         }
         itemsByID[item.id] = item
         if activate {
-            await self.activate(item.id)
+            await self.activate(item.id, in: session)
         } else {
             makeTab(for: item, hidden: true)  // background tabs start loading right away
             lastActivated[item.id] = now()
@@ -298,8 +276,10 @@ public final class TabManager {
     /// Closes an item's page. Today tabs go to the archive; pinned tabs stay in
     /// the sidebar and only lose their engine tab.
     public func close(_ id: SidebarItemID) async {
-        let wasActive = id == activeItemID
-        let next = wasActive ? neighbour(of: id) : nil
+        let session = currentSession
+        let wasActive = id == session.activeItemID
+        let next = wasActive ? neighbour(of: id, in: session) : nil
+        deselect([id], except: session)
         discardTab(id)
         if let item = await resolveItem(id), item.section == .today, item.kind == .tab {
             await store.flush()
@@ -309,10 +289,10 @@ public final class TabManager {
         }
         if wasActive {
             if let next {
-                await activate(next)
+                await activate(next, in: session)
             } else {
-                show(nil)
-                windowState.activeItemBySpace[activeSpaceID ?? SpaceID("")] = nil
+                show(nil, in: session)
+                session.activeItemBySpace[session.activeSpaceID ?? SpaceID("")] = nil
                 persistWindowState()
             }
         }
@@ -330,7 +310,7 @@ public final class TabManager {
         tasks.removeValue(forKey: "tab-\(id)")?.cancel()
         tabStates[id] = nil
         recordedVisit[id] = nil
-        if activeTab === tab { activeTab = nil }
+        for session in sessions where session.activeTab === tab { session.activeTab = nil }
         tab.close()
     }
 }

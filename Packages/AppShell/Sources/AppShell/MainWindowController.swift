@@ -1,50 +1,98 @@
 import AppKit
+import BrowserCore
 import DesignSystem
 import EngineKit
 import SwiftUI
 
-/// The browser window: hidden title bar over a full-size content view, a
+/// A browser window: hidden title bar over a full-size content view, a
 /// resizable sidebar (200-400 pt, remembered) and the floating page on the right.
+/// It draws its own `session`; the primary session's window is the one remembered.
 @MainActor
 public final class MainWindowController: NSWindowController, NSWindowDelegate {
     public static let sidebarWidthRange: ClosedRange<CGFloat> = 200...400
 
+    /// How far a new window sits right of and below the one it was opened from.
+    static let cascadeOffset: CGFloat = 22
+
     let root: RootSplitViewController
     private weak var shell: Shell?
+    /// What this window shows (nil: a window without a shell, in tests and previews).
+    public private(set) var session: WindowSession?
     /// The sidebar was hidden when the Library opened; hide it again after.
     private var hidesSidebarAfterLibrary = false
 
-    /// A window for `shell`, with its saved frame and sidebar width.
-    public convenience init(shell: Shell) {
+    /// A window for `shell` showing `session` (the focused one by default). The primary
+    /// session's window gets the saved frame and sidebar width; others follow the focused window.
+    public convenience init(shell: Shell, session: WindowSession? = nil) {
+        let session = session ?? shell.tabManager.currentSession
         let state = shell.tabManager.windowStateSnapshot
-        let sidebar = shell.registry.sidebarContent.makeContent?(shell)
-            ?? NSHostingView(rootView: SidebarView(tabs: shell.tabManager, address: shell.addressBar,
+        let isPrimary = session === shell.tabManager.primarySession
+        let opener = isPrimary ? nil : shell.windowController
+        let sidebar = shell.registry.sidebarContent.makeContent?(shell, session)
+            ?? NSHostingView(rootView: SidebarView(tabs: shell.tabManager, session: session, address: shell.addressBar,
                                                    sections: shell.registry.sidebarSections))
-        self.init(sidebarContent: sidebar, sidebarWidth: CGFloat(state.sidebarWidth))
+        let width = isPrimary ? CGFloat(state.sidebarWidth) : opener?.rememberedSidebarWidth ?? Metrics.sidebarWidth
+        self.init(sidebarContent: sidebar, sidebarWidth: width)
+        self.session = session
         self.shell = shell
-        if let frame = state.frame {
-            let rect = NSRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
-            if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) {
-                window?.setFrame(rect, display: false)
-            }
+        if isPrimary {
+            restoreFrame(state.frame)
+        } else if let window = opener?.window {
+            let screen = window.screen ?? NSScreen.main
+            self.window?.setFrame(Self.cascadedFrame(from: window.frame, within: screen?.visibleFrame), display: false)
         }
-        shell.overlays.attach(to: window!) { [weak root] in root?.pageFrameInWindow ?? .zero }
-        root.page.onReload = { [weak shell] in shell?.tabManager.activeTab?.reload() }
-        root.onSidebarResize = { [weak shell] width in
-            shell?.tabManager.updateWindowGeometry(frame: nil, sidebarWidth: Double(width))
+        shell.attachOverlays(to: self)
+        root.page.onReload = { [weak session] in session?.activeTab?.reload() }
+        root.onSidebarResize = { [weak self] width in
+            self?.saveGeometry(frame: nil, sidebarWidth: Double(width))
         }
         root.page.onLeftEdgeHover = { [weak self] in self?.revealSidebar() }
         observeTabs()
         observeLibrary()
     }
 
+    // MARK: Geometry
+
+    /// The sidebar's own width, also while it is hidden or widened for the Library.
+    var rememberedSidebarWidth: CGFloat { root.isWidened ? root.expandedWidth : root.sidebarWidth }
+
+    private func restoreFrame(_ frame: WindowState.Rect?) {
+        guard let frame else { return }
+        let rect = NSRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height)
+        if NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rect) }) {
+            window?.setFrame(rect, display: false)
+        }
+    }
+
+    /// `frame` moved right and down by `cascadeOffset`, kept inside the screen's visible area.
+    static func cascadedFrame(from frame: NSRect, within visible: NSRect?) -> NSRect {
+        var result = frame.offsetBy(dx: cascadeOffset, dy: -cascadeOffset)
+        guard let visible else { return result }
+        result.size.width = min(result.width, visible.width)
+        result.size.height = min(result.height, visible.height)
+        result.origin.x = min(max(result.minX, visible.minX), visible.maxX - result.width)
+        result.origin.y = min(max(result.minY, visible.minY), visible.maxY - result.height)
+        return result
+    }
+
+    /// Only the primary window is remembered.
+    private func saveGeometry(frame: NSRect?, sidebarWidth: Double?) {
+        guard let shell, session === shell.tabManager.primarySession else { return }
+        shell.tabManager.updateWindowGeometry(frame: frame, sidebarWidth: sidebarWidth)
+    }
+
+    /// Commands act on this window's session.
+    private var isCurrent: Bool { session != nil && session === shell?.tabManager.currentSession }
+
     // MARK: Library
 
     /// Follows the Library opening and closing.
     private func observeLibrary() {
         guard let library = shell?.registry.library else { return }
+        // It opens in the focused window only.
         let presented = withObservationTracking {
-            library.isPresented
+            let isCurrent = isCurrent
+            return library.isPresented && isCurrent
         } onChange: { [weak self] in
             Task { @MainActor in self?.observeLibrary() }
         }
@@ -97,7 +145,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
     /// While hidden: slides the sidebar in over the page until the pointer moves away
     /// (overshooting past the left edge keeps it open).
     func revealSidebar() {
-        guard isSidebarHidden, let shell, !shell.overlays.isShowing(Self.peekOverlayID),
+        guard isSidebarHidden, isCurrent, let shell, !shell.overlays.isShowing(Self.peekOverlayID),
               let content = window?.contentView else { return }
         let view = root.detachSidebarContent()
         let container = PeekContainerView(content: view) { [weak self] in self?.endReveal() }
@@ -130,6 +178,7 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
         window.titlebarAppearsTransparent = true
         window.minSize = Metrics.minimumWindowSize
         window.isReleasedWhenClosed = false
+        window.tabbingMode = .disallowed  // never merged into native window tabs
         let width = min(max(sidebarWidth, Self.sidebarWidthRange.lowerBound), Self.sidebarWidthRange.upperBound)
         root = RootSplitViewController(sidebarContent: sidebarContent, sidebarWidth: width)
         window.contentViewController = root
@@ -144,13 +193,17 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
         fatalError("init(coder:) is not supported")
     }
 
-    /// Keeps the page area in step with TabManager.
+    /// Keeps the page area in step with this window's session.
     private func observeTabs() {
-        guard let tabs = shell?.tabManager else { return }
+        guard let shell, let session else { return }
+        let tabs = shell.tabManager
         withObservationTracking {
-            let tab = tabs.activeTab
-            let crashed = tabs.activeItemID.flatMap { tabs.tabStates[$0]?.isCrashed } ?? false
-            if let id = tabs.activeItemID, let custom = shell?.registry.pageContent?(id) {
+            let tab = session.activeTab
+            let id = session.activeItemID
+            let crashed = id.flatMap { tabs.tabStates[$0]?.isCrashed } ?? false
+            if session.isShownElsewhere, id != nil {
+                root.page.showElsewhere { [weak self] in self?.showHere() }
+            } else if let id, let custom = tabs.reading(session, { shell.registry.pageContent?(id) }) {
                 root.page.show(custom, crashed: false)
             } else {
                 root.page.show(tab?.view, crashed: crashed)
@@ -160,18 +213,31 @@ public final class MainWindowController: NSWindowController, NSWindowDelegate {
         }
     }
 
+    /// Brings the selected tab's page back from the window showing it.
+    private func showHere() {
+        guard let shell, let session, let id = session.activeItemID else { return }
+        shell.windowBecameKey(self)
+        Task { await shell.tabManager.activate(id, in: session) }
+    }
+
+    public func windowDidBecomeKey(_ notification: Notification) { shell?.windowBecameKey(self) }
+
     public func windowDidResize(_ notification: Notification) { saveFrame() }
     public func windowDidMove(_ notification: Notification) { saveFrame() }
 
     private func saveFrame() {
         guard let frame = window?.frame else { return }
-        shell?.tabManager.updateWindowGeometry(frame: frame, sidebarWidth: nil)
+        saveGeometry(frame: frame, sidebarWidth: nil)
     }
 
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
-        // One window for now: closing it quits (after saving).
-        shell?.quit()
-        return false
+        shell?.windowShouldClose(self) ?? true
+    }
+
+    public func windowWillClose(_ notification: Notification) {
+        shell?.windowWillClose(self)
+        // The tabs live on: their page must not stay in a window that goes away.
+        root.page.show(nil, crashed: false)
     }
 }
 
@@ -190,7 +256,7 @@ final class RootSplitViewController: NSSplitViewController {
     var onSidebarResize: ((CGFloat) -> Void)?
     private let initialWidth: CGFloat
     private let sidebarContent: NSView
-    private var expandedWidth: CGFloat
+    private(set) var expandedWidth: CGFloat
     private var sidebarItem: NSSplitViewItem { splitViewItems[0] }
     /// The sidebar is at the Library's width.
     private(set) var isWidened = false

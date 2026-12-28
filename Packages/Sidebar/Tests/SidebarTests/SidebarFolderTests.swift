@@ -172,9 +172,9 @@ struct FolderList {
     }
 }
 
-/// Just enough of a drag to drop a sidebar item on the outline.
+/// Just enough of a drag to drop a sidebar item or a link on the outline.
 @MainActor
-private final class ItemDrag: NSObject, NSDraggingInfo {
+final class ItemDrag: NSObject, NSDraggingInfo {
     let draggingPasteboard = NSPasteboard.withUniqueName()
     var draggingFormation: NSDraggingFormation = .default
     var animatesToDestination = false
@@ -192,6 +192,12 @@ private final class ItemDrag: NSObject, NSDraggingInfo {
         super.init()
         draggingPasteboard.clearContents()
         draggingPasteboard.setString(id.rawValue, forType: .sidebarItem)
+    }
+
+    init(link: URL) {
+        super.init()
+        draggingPasteboard.clearContents()
+        draggingPasteboard.writeObjects([link as NSURL])
     }
 
     func slideDraggedImage(to screenPoint: NSPoint) {}

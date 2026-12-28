@@ -48,7 +48,7 @@ private struct Harness {
         shell = Shell(store: try BrowserStore.inMemory(), engine: FakeEngine(),
                       engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-library"))
         shell.registry.library.register(section("a", order: 10))
-        shell.registry.sidebarContent.setContent { _ in NSView() }
+        shell.registry.sidebarContent.setContent { _, _ in NSView() }
         controller = MainWindowController(shell: shell)
         controller.window?.layoutIfNeeded()
     }

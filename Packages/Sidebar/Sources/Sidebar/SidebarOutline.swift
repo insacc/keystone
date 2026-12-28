@@ -18,6 +18,9 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     let rows = SidebarRows()
     let actions: SidebarActions
     var tabs: TabManager { actions.tabs }
+    /// The window the list is in; nil follows the focused one.
+    var session: WindowSession?
+    var windowSession: WindowSession { session ?? tabs.currentSession }
     /// Opens the address field for a new tab.
     var onNewTab: (() -> Void)?
     /// Context-menu entries from other features.
@@ -72,7 +75,10 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         outlineView.menu?.delegate = menuBuilder
         menuBuilder.outline = self
         outlineView.setAccessibilityIdentifier("sidebar-outline")
-        FaviconCache.shared.onLoad = { [weak self] in self?.refreshVisibleRows() }
+        Self.openLists.add(self)
+        FaviconCache.shared.onLoad = {
+            for list in Self.openLists.allObjects { list.refreshVisibleRows() }
+        }
         outlineView.showsOpenTabsOnly = { ($0 as? SidebarEntry)?.showsOpenTabsOnly ?? false }
         outlineView.onExpand = { [weak self] item, includingNested in
             guard let self, !isApplyingExpansion, let entry = item as? SidebarEntry else { return }
@@ -87,6 +93,9 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     }
 
     private let menuBuilder = SidebarMenuBuilder()
+
+    /// Every window's list: the favicon cache reports to one closure, and all of them show icons.
+    private static let openLists = NSHashTable<SidebarOutline>.weakObjects()
 
     /// The only row showing hover. Held by view, not index: rows move and reload.
     weak var hoveredRowView: SidebarRowView?
@@ -183,7 +192,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
 
     /// The active tab's row, or the split holding it.
     func isActive(_ entry: SidebarEntry) -> Bool {
-        guard let active = tabs.activeItemID else { return false }
+        guard let active = windowSession.activeItemID else { return false }
         return entry.itemID == active || entry.panes.contains { $0.id == active }
     }
 
@@ -202,7 +211,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
             cell.configureSplit(item: item, panes: entry.panes.map { pane in
                 let liveTitle = tabs.tabStates[pane.id]?.title ?? ""
                 return SplitRowTiles.Pane(id: pane.id, title: liveTitle.isEmpty ? pane.displayTitle : liveTitle,
-                                          image: favicon(pane), isActive: pane.id == tabs.activeItemID)
+                                          image: favicon(pane), isActive: pane.id == windowSession.activeItemID)
             }, audio: audio)
             cell.onSpeaker = { [weak self] in self?.actions.setMuted(paneIDs, muted: audio != .muted) }
         } else {

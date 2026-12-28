@@ -228,7 +228,7 @@ private struct Harness {
     let splitID = try #require(await harness.controller.drop(second, on: first, edge: .right))
     await harness.controller.drop(third, on: first, edge: .right)
     #expect(harness.controller.panes(of: splitID).map(\.id) == [first, second, third])
-    #expect(harness.tabs.neighbour(of: third) == unrelated)
+    #expect(harness.tabs.neighbour(of: third, in: harness.tabs.currentSession) == unrelated)
 
     await harness.controller.closePane(third)
     #expect(harness.tabs.activeItemID == second)
@@ -376,4 +376,25 @@ private final class FakeDrag: NSObject, @preconcurrency NSDraggingInfo {
     let split = try #require(harness.splits().first)
     #expect(harness.controller.panes(of: split.id).map(\.id) == [active, dragged])
     harness.tabs.stop()
+}
+
+/// A split in a background window on another space keeps its panes when focus moves away.
+@MainActor
+@Test func aSplitStaysWholeInABackgroundWindow() async throws {
+    let harness = try await Harness()
+    let tabs = harness.tabs
+    let left = try await harness.open("left.example")
+    let right = try await harness.open("right.example")
+    let splitID = try #require(await harness.controller.drop(right, on: left, edge: .right))
+    let first = tabs.currentSession
+    let work = try await harness.store.createSpace(name: "Work")
+    let second = await tabs.makeSession(showing: work.id)
+    tabs.makeCurrent(second)
+    #expect(harness.components.pageView(for: right) == nil, "the focused window's space has no such split")
+    let page = tabs.reading(first) { harness.registry.pageContent?(right) }
+    #expect((page as? SplitContainerView)?.splitID == splitID)
+    #expect((page as? SplitContainerView)?.panes.map(\.id) == [left, right])
+    tabs.refreshPageGroup()
+    #expect(first.visibleItemIDs == [left, right])
+    tabs.stop()
 }

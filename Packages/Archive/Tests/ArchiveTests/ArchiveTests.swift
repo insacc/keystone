@@ -266,3 +266,20 @@ private struct Harness {
     plain.install(ArchiveFeature())
     #expect(plain.installedFeatureIDs == [ArchiveFeature.id])
 }
+
+/// The tab selected in a background window is in use too.
+@MainActor
+@Test func tabsActiveInAnyWindowAreNotArchived() async throws {
+    let harness = try await Harness()
+    harness.archiver.setDebugMinutes(1)
+    let tabs = harness.tabs
+    let background = try await harness.open("https://background.example/")
+    let second = await tabs.makeSession(showing: tabs.activeSpaceID)
+    tabs.makeCurrent(second)
+    let idle = try await harness.open("https://idle.example/", activate: false)
+    let focused = try await harness.open("https://focused.example/")
+    harness.clock.advance(minutes: 5)
+    #expect(harness.archiver.protected == [background, focused])
+    #expect(await harness.archiver.runOnce() == [idle])
+    tabs.stop()
+}

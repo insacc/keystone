@@ -12,6 +12,9 @@ struct SidebarHeader: View {
     var onToggleSidebar: () -> Void = {}
     var onOpenLocation: () -> Bool = { false }
     var onSearch: () -> Void = {}
+    /// The window it sits in; nil follows the focused one.
+    var session: WindowSession?
+    private var windowSession: WindowSession { session ?? tabs.currentSession }
 
     /// Room for the window's close/minimise/zoom buttons, which share this row.
     static let windowButtonsWidth: CGFloat = 68
@@ -62,7 +65,7 @@ struct SidebarHeader: View {
                                  size: CGSize(width: 22, height: 22), pointSize: 12, action: onSearch)
                     .foregroundStyle(.secondary)
                 ForEach(accessories.accessories(in: .leading)) { $0.makeView() }
-                URLBar(tabs: tabs, state: tabs.activeTabState, address: address, onOpenLocation: onOpenLocation)
+                URLBar(tabs: tabs, state: windowSession.activeTabState, address: address, onOpenLocation: onOpenLocation)
                 ForEach(accessories.accessories(in: .trailing)) { $0.makeView() }
             }
             .padding(.leading, 6)
@@ -96,9 +99,10 @@ struct SidebarHeader: View {
         Spacer(minLength: 0).frame(minWidth: Self.buttonGap.lowerBound, maxWidth: Self.buttonGap.upperBound)
     }
 
-    /// The active tab's state from `tabStates`, which is observed; `activeTab.state`
+    /// The window's active tab's state from `tabStates`, which is observed; `activeTab.state`
     /// is not, so reading that would leave the header on the state it first saw.
-    private var activeState: TabState? { tabs.activeItemID.flatMap { tabs.tabStates[$0] } }
+    /// Nil while the page is in another window: the buttons have nothing to act on here.
+    var activeState: TabState? { windowSession.isShownElsewhere ? nil : windowSession.activeTabState }
 
     /// Secondary like the search glyph and the sidebar's `ChromeButton`s, Back among them.
     private func navButton(_ symbol: String, _ label: String, enabled: Bool,

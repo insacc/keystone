@@ -8,6 +8,8 @@ struct SidebarBottomBar: View {
     let tabs: TabManager
     let actions: SidebarActions
     let onNewTab: () -> Void
+    /// The window it sits in; nil follows the focused one.
+    var session: WindowSession?
 
     var body: some View {
         HStack(spacing: 4) {
@@ -18,6 +20,7 @@ struct SidebarBottomBar: View {
 
             Spacer(minLength: 0)
             ForEach(registry.sidebarSections.sections(in: .bottomBar)) { $0.makeView() }
+                .environment(\.windowSession, session)
             Spacer(minLength: 0)
 
             Menu {

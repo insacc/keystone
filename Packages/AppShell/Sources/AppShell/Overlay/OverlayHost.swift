@@ -5,6 +5,7 @@ import SwiftUI
 /// Shows SwiftUI content in child panels of the browser window: the command bar,
 /// Peek, the find bar, popovers. Child windows always sit above web content
 /// (a subview over Chromium's view would fight it for z-order and input).
+/// With several browser windows it follows the focused one.
 @MainActor
 public final class OverlayHost {
     /// Where an overlay goes. Rects use top-left-origin coordinates.
@@ -54,10 +55,19 @@ public final class OverlayHost {
 
     public init() {}
 
+    /// Moves to `window`. Overlays open over the previous one are dismissed.
     func attach(to window: NSWindow, pageFrame: @escaping () -> NSRect) {
+        guard window !== self.window else {
+            pageFrameProvider = pageFrame
+            return
+        }
+        // The previous window must not take focus back from the new one.
+        for id in Array(entries.keys) { hide(id, notify: true, returnsFocus: false) }
+        let center = NotificationCenter.default
+        observers.forEach(center.removeObserver)
+        observers = []
         self.window = window
         pageFrameProvider = pageFrame
-        let center = NotificationCenter.default
         for name in [NSWindow.didResizeNotification, NSWindow.didMoveNotification] {
             observers.append(center.addObserver(forName: name, object: window, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated { self?.layoutAll() }
@@ -105,7 +115,7 @@ public final class OverlayHost {
     /// The panel showing overlay `id`.
     public func panel(_ id: String) -> NSPanel? { entries[id]?.panel }
 
-    private func hide(_ id: String, notify: Bool) {
+    private func hide(_ id: String, notify: Bool, returnsFocus: Bool = true) {
         guard let entry = entries.removeValue(forKey: id) else { return }
         // Read before ordering out: only the overlay that had focus hands it back.
         let wasKey = entry.panel.isKeyWindow
@@ -114,7 +124,7 @@ public final class OverlayHost {
         entry.panel.contentView = nil  // release the view so it can be re-parented
         if notify { entry.onDismiss?() }
         updateClickMonitor()
-        if wasKey { window?.makeKey() }
+        if wasKey, returnsFocus { window?.makeKey() }
     }
 
     /// The screen frame an anchor resolves to (bottom-left origin), for tests and layout.

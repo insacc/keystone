@@ -83,7 +83,9 @@ extension SidebarOutline {
             animateLocalMove(dragged, to: parent, index: index)
             Task { await actions.move(original, to: destination) }
         } else if let url = droppedURL(info) {
-            Task { await actions.openDropped(url, at: destination) }
+            let session = windowSession
+            guard let space = session.activeSpaceID else { return false }
+            Task { await actions.openDropped(url, at: destination, space: space, in: session) }
         }
         return true
     }
@@ -185,7 +187,7 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
     private func addGeneralItems(_ menu: NSMenu, _ outline: SidebarOutline) {
         menu.addItem(ClosureMenuItem(title: "New Tab") { outline.onNewTab?() })
         menu.addItem(ClosureMenuItem(title: "New Folder") {
-            guard let space = outline.tabs.activeSpaceID else { return }
+            guard let space = outline.windowSession.activeSpaceID else { return }
             Task { await outline.actions.newFolder(in: space) }
         })
     }

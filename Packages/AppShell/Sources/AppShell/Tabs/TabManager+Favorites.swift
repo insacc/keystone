@@ -17,7 +17,7 @@ extension TabManager {
     public func openFavorite(_ favorite: Favorite) async -> SidebarItemID? {
         guard URL(string: favorite.url) != nil, let space = activeSpaceID,
               let item = registerFavoriteSession(favorite, in: space) else { return nil }
-        await activate(item.id)
+        await activate(item.id, in: currentSession)
         return item.id
     }
 
@@ -25,6 +25,7 @@ extension TabManager {
     /// becomes the favorite's own page (it reloads only when the space's profile differs).
     @discardableResult
     public func moveToFavorites(_ id: SidebarItemID, placement: Placement<FavoriteID> = .bottom) async -> Favorite? {
+        let window = currentSession
         guard !isFavoriteSession(id), let item = await resolveItem(id), item.kind == .tab else { return nil }
         if let parent = item.parentID, itemsByID[parent]?.kind == .split { return nil }  // panes move with their split
         let page = tabStates[id]
@@ -33,26 +34,16 @@ extension TabManager {
         let favicon = page?.faviconURL?.absoluteString ?? item.faviconURL
         guard let favorite = try? await store.addFavorite(url: url, title: item.displayTitle,
                                                           faviconURL: favicon, placement: placement),
-              let session = registerFavoriteSession(favorite, in: item.spaceID) else { return nil }
-        let wasActive = activeItemID == id
+              let favoritePage = registerFavoriteSession(favorite, in: item.spaceID) else { return nil }
+        let wasActive = window.activeItemID == id
         closedItems.insert(id)  // stale contents must not bring the row back, nor mark it active
-        if let tab = liveTabs.removeValue(forKey: id) {
-            itemByTab[ObjectIdentifier(tab)] = nil
-            tasks.removeValue(forKey: "tab-\(id)")?.cancel()
-            tabStates[id] = nil
-            recordedVisit[session.id] = recordedVisit.removeValue(forKey: id)
-            if tab.profile === engineProfile(for: item.spaceID) {
-                track(tab, as: session)
-            } else {
-                if activeTab === tab { activeTab = nil }
-                tab.close()
-            }
+        for other in sessions where other !== window && other.activeItemID == id { show(nil, in: other) }
+        handOverPage(of: item, to: favoritePage)
+        lastActivated[favoritePage.id] = lastActivated.removeValue(forKey: id)
+        for session in sessions {
+            session.activeItemBySpace = session.activeItemBySpace.mapValues { $0 == id ? favoritePage.id : $0 }
         }
-        lastActivated[session.id] = lastActivated.removeValue(forKey: id)
-        for (space, selected) in windowState.activeItemBySpace where selected == id {
-            windowState.activeItemBySpace[space] = session.id
-        }
-        if wasActive { await activate(session.id) }
+        if wasActive { await activate(favoritePage.id, in: window) }
         await store.flush()
         do {
             try await store.deleteItem(id)
@@ -62,6 +53,21 @@ extension TabManager {
         itemsByID[id] = nil
         persistWindowState()
         return favorite
+    }
+
+    /// Makes a tab's live page the favorite's own; a page in another profile closes instead.
+    private func handOverPage(of item: SidebarItem, to favoritePage: SidebarItem) {
+        guard let tab = liveTabs.removeValue(forKey: item.id) else { return }
+        itemByTab[ObjectIdentifier(tab)] = nil
+        tasks.removeValue(forKey: "tab-\(item.id)")?.cancel()
+        tabStates[item.id] = nil
+        recordedVisit[favoritePage.id] = recordedVisit.removeValue(forKey: item.id)
+        if tab.profile === engineProfile(for: item.spaceID) {
+            track(tab, as: favoritePage)
+        } else {
+            for session in sessions where session.activeTab === tab { session.activeTab = nil }
+            tab.close()
+        }
     }
 
     private func registerFavoriteSession(_ favorite: Favorite, in space: SpaceID) -> SidebarItem? {
@@ -89,8 +95,8 @@ extension TabManager {
     }
 
     /// A session follows the user between spaces of its profile instead of switching space.
-    func showInActiveSpace(_ item: SidebarItem) -> SidebarItem {
-        guard isFavoriteSession(item.id), let space = activeSpaceID, item.spaceID != space,
+    func showInActiveSpace(_ item: SidebarItem, in session: WindowSession) -> SidebarItem {
+        guard isFavoriteSession(item.id), let space = session.activeSpaceID, item.spaceID != space,
               canShow(item, in: space) else { return item }
         var moved = item
         moved.spaceID = space
@@ -113,8 +119,8 @@ extension TabManager {
         let current = Set(favorites.map(\.id))
         let removed = knownFavorites.subtracting(current)
         knownFavorites = current
-        for (session, favorite) in favoriteSessions where removed.contains(favorite) {
-            await endFavoriteSession(session)
+        for (page, favorite) in favoriteSessions where removed.contains(favorite) {
+            await endFavoriteSession(page)
         }
     }
 
@@ -122,7 +128,6 @@ extension TabManager {
         if activeItemID == id { await close(id) } else { discardTab(id) }
         favoriteSessions[id] = nil
         itemsByID[id] = nil
-        windowState.activeItemBySpace = windowState.activeItemBySpace.filter { $0.value != id }
-        persistWindowState()
+        deselect([id])
     }
 }

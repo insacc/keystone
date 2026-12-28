@@ -29,6 +29,8 @@ struct SpaceSwitcher: View {
     let controller: SpacesController
     let edit: (Space) -> Void
     let delete: (Space) -> Void
+    /// The window it sits in: its space is the highlighted one, and a click switches it.
+    @Environment(\.windowSession) private var windowSession
     /// Bumped when the theme palette changes, so themed accents redraw.
     @State private var paletteVersion = 0
 
@@ -40,9 +42,10 @@ struct SpaceSwitcher: View {
     var body: some View {
         HStack(spacing: 2) {
             ForEach(controller.spaces, id: \.id) { space in
-                let active = space.id == controller.tabs.activeSpaceID
+                let active = space.id == (windowSession?.activeSpaceID ?? controller.tabs.activeSpaceID)
                 let color = tint(space)
                 Button {
+                    if let windowSession { controller.tabs.makeCurrent(windowSession) }
                     Task { await controller.switchTo(space.id) }
                 } label: {
                     SpaceIcon(icon: space.icon, color: active ? color : .secondary, size: active ? 14 : 13)

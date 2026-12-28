@@ -9,7 +9,7 @@ public struct SidebarFeature: KeystoneFeature {
     public init() {}
 
     public func register(in registry: FeatureRegistry) {
-        registry.sidebarContent.setContent { shell in SidebarContainerView(shell: shell) }
+        registry.sidebarContent.setContent { shell, session in SidebarContainerView(shell: shell, session: session) }
         registry.commands.register(Command(id: "sidebar.newFolder", title: "New Folder", keywords: ["group"],
                                            // ⌥⌘N is New Quick Window (Phase 11).
                                            shortcut: KeyboardShortcut("n", modifiers: [.command, .option, .shift]),

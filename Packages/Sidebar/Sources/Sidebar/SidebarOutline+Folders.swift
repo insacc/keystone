@@ -7,7 +7,7 @@ extension SidebarOutline {
     /// Tabs opened and not closed since (unloaded ones included), plus the active item.
     var openItems: Set<SidebarItemID> {
         var items = Set(tabs.tabStates.keys)
-        if let active = tabs.activeItemID { items.insert(active) }
+        if let active = windowSession.activeItemID { items.insert(active) }
         return items
     }
 

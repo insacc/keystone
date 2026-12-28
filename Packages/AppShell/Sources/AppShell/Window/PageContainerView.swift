@@ -20,7 +20,8 @@ public enum PageCard {
 }
 
 /// The content region: the active tab's view floats inside it with an inset,
-/// rounded corners and a soft shadow. A crashed tab shows a native notice.
+/// rounded corners and a soft shadow. A crashed tab, or one whose page another
+/// window shows, gets a native notice.
 @MainActor
 final class PageContainerView: NSView {
     static let inset: CGFloat = 8
@@ -30,6 +31,7 @@ final class PageContainerView: NSView {
     private let shadowView = NSView()
     let clip = NSView()
     private let crashView = CrashedPageView()
+    let elsewhereView = ShownElsewhereView()
     private weak var pageView: NSView?
 
     /// Called when the pointer reaches the left edge while `watchesLeftEdge` is on.
@@ -73,6 +75,7 @@ final class PageContainerView: NSView {
         clip.layer?.borderWidth = 1
         clip.setAccessibilityIdentifier("page")
         crashView.isHidden = true
+        elsewhereView.isHidden = true
         // The frame around the page is the sidebar's surface: the same translucent
         // material under the space's theme, so sidebar and frame read as one (Arc).
         let material = NSVisualEffectView(frame: bounds)
@@ -82,6 +85,7 @@ final class PageContainerView: NSView {
         material.autoresizingMask = [.width, .height]
         for view in [material, ThemedBackgroundView(frame: bounds), shadowView, clip, topBar] { addSubview(view) }
         clip.addSubview(crashView)
+        clip.addSubview(elsewhereView)
         updateColors()
     }
 
@@ -110,6 +114,7 @@ final class PageContainerView: NSView {
         clip.frame = pageFrame
         pageView?.frame = clip.bounds
         crashView.frame = clip.bounds
+        elsewhereView.frame = clip.bounds
         topBar.frame = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - Self.inset,
                               width: bounds.width, height: Self.inset)
         edgeStrip.frame = NSRect(x: 0, y: 0, width: EdgeHoverView.width, height: bounds.height)
@@ -145,7 +150,9 @@ final class PageContainerView: NSView {
 
     /// Shows `view` (the active tab's) or nothing.
     func show(_ view: NSView?, crashed: Bool) {
-        if pageView !== view {
+        elsewhereView.isHidden = true
+        // Another window may have taken the view and given it back.
+        if pageView !== view || (view != nil && view?.superview !== clip) {
             // Split View may already have moved the old view into one of its panes.
             if let pageView, pageView.superview === clip { pageView.removeFromSuperview() }
             pageView = view
@@ -165,10 +172,18 @@ final class PageContainerView: NSView {
         clip.layer?.applyCornerRadius(drawsOwnCards ? CornerRadius.none : Self.cornerRadius)
     }
 
+    /// Says that the active tab's page is in another window; `onShowHere` brings it back.
+    func showElsewhere(onShowHere: @escaping () -> Void) {
+        show(nil, crashed: false)
+        elsewhereView.onShowHere = onShowHere
+        elsewhereView.isHidden = false
+    }
+
     /// Whether the card (shadow and rounded page) is on screen.
     var isCardVisible: Bool { !clip.isHidden && !shadowView.isHidden }
 
     var isShowingCrash: Bool { !crashView.isHidden }
+    var isShowingElsewhere: Bool { !elsewhereView.isHidden }
     var currentPageView: NSView? { pageView }
 }
 
@@ -285,25 +300,22 @@ final class PeekContainerView: NSView {
     }
 }
 
-/// "This page crashed" with a Reload button.
+/// A symbol, a title and a button in the middle of the page card.
 @MainActor
-final class CrashedPageView: NSView {
-    var onReload: (() -> Void)?
-
-    override init(frame: NSRect) {
-        super.init(frame: frame)
+class PageNoticeView: NSView {
+    init(symbol: String, title: String, buttonTitle: String) {
+        super.init(frame: .zero)
         wantsLayer = true
         layer?.backgroundColor = Palette.contentBackground.cgColor
-        let icon = NSImageView(image: NSImage(systemSymbolName: "exclamationmark.triangle",
-                                              accessibilityDescription: nil) ?? NSImage())
+        let icon = NSImageView(image: NSImage(systemSymbolName: symbol, accessibilityDescription: nil) ?? NSImage())
         icon.symbolConfiguration = .init(pointSize: 36, weight: .regular)
         icon.contentTintColor = .secondaryLabelColor
-        let title = NSTextField(labelWithString: "This page crashed")
-        title.font = .systemFont(ofSize: 18, weight: .semibold)
-        let button = NSButton(title: "Reload", target: self, action: #selector(reload))
+        let label = NSTextField(labelWithString: title)
+        label.font = .systemFont(ofSize: 18, weight: .semibold)
+        let button = NSButton(title: buttonTitle, target: self, action: #selector(buttonPressed))
         button.bezelStyle = .push
         button.keyEquivalent = "\r"
-        let stack = NSStackView(views: [icon, title, button])
+        let stack = NSStackView(views: [icon, label, button])
         stack.orientation = .vertical
         stack.spacing = 12
         stack.translatesAutoresizingMaskIntoConstraints = false
@@ -312,7 +324,6 @@ final class CrashedPageView: NSView {
             stack.centerXAnchor.constraint(equalTo: centerXAnchor),
             stack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        setAccessibilityIdentifier("crashed-page")
     }
 
     @available(*, unavailable)
@@ -325,5 +336,32 @@ final class CrashedPageView: NSView {
         }
     }
 
-    @objc private func reload() { onReload?() }
+    @objc func buttonPressed() {}
+}
+
+/// "This page crashed" with a Reload button.
+@MainActor
+final class CrashedPageView: PageNoticeView {
+    var onReload: (() -> Void)?
+
+    init() {
+        super.init(symbol: "exclamationmark.triangle", title: "This page crashed", buttonTitle: "Reload")
+        setAccessibilityIdentifier("crashed-page")
+    }
+
+    override func buttonPressed() { onReload?() }
+}
+
+/// "This tab is open in another window" with a Show Here button.
+@MainActor
+final class ShownElsewhereView: PageNoticeView {
+    var onShowHere: (() -> Void)?
+
+    init() {
+        super.init(symbol: "macwindow.on.rectangle", title: "This tab is open in another window",
+                   buttonTitle: "Show Here")
+        setAccessibilityIdentifier("shown-elsewhere")
+    }
+
+    override func buttonPressed() { onShowHere?() }
 }
