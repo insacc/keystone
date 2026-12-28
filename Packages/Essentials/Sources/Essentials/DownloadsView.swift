@@ -91,6 +91,7 @@ struct DownloadRow: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .contentShape(Rectangle())
+        .modifier(DownloadDragSource(record: record, model: model))
         .onTapGesture(count: 2) { model.open(record) }
         .contextMenu {
             Button("Open") { model.open(record) }.disabled(record.status != .complete)
@@ -125,5 +126,25 @@ struct DownloadRow: View {
             return NSWorkspace.shared.icon(forFile: file.path)
         }
         return NSWorkspace.shared.icon(for: .data)
+    }
+}
+
+/// Lets a finished download be dragged onto a page (upload) or into another app.
+private struct DownloadDragSource: ViewModifier {
+    let record: DownloadRecord
+    let model: DownloadsModel
+
+    func body(content: Content) -> some View {
+        if record.status == .complete, record.destination != nil {
+            content.onDrag {
+                // Checked again at drag time: the file may have been moved or deleted since the row was drawn.
+                guard let file = model.draggableFile(for: record) else { return NSItemProvider() }
+                let provider = NSItemProvider(object: file as NSURL)
+                provider.suggestedName = file.lastPathComponent
+                return provider
+            }
+        } else {
+            content
+        }
     }
 }
