@@ -179,18 +179,15 @@ struct ProfilesSettingsView: View {
     let controller: SpacesController
     let confirmDelete: (Profile) -> Bool
 
+    static let footer = """
+    Each profile keeps its own cookies, logins, cache and site data. Spaces choose their profile. \
+    Search, Auto-Archive, downloads and permissions below apply to every profile.
+    """
+
     var body: some View {
-        Form {
-            Section {
-                ForEach(controller.profiles, id: \.id) { profile in
-                    ProfileRow(profile: profile, controller: controller, confirmDelete: confirmDelete)
-                }
-            } footer: {
-                Text("Each profile keeps its own cookies, logins, cache and site data. Spaces choose their profile.")
-                    .font(.caption).foregroundStyle(.secondary)
-            }
+        ForEach(controller.profiles, id: \.id) { profile in
+            ProfileRow(profile: profile, controller: controller, confirmDelete: confirmDelete)
         }
-        .formStyle(.grouped)
     }
 }
 

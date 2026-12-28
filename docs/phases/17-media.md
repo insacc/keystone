@@ -49,6 +49,17 @@
 - Console messages come through the new `TabEventHooks.consoleMessage` hook.
 - It is off by default. Turn it on in Settings › Media › Developer.
 
+**Protected media (DRM) fallback** (`ProtectedMediaModel`, `ProtectedMediaButton`)
+- Netflix, Disney+, Prime Video, Spotify Web and other DRM services can't play in Keystone. CEF is built with Widevine support, but Keystone ships without Google's decryption module (CDM) and without the Verified Media Path (VMP) signature that services require on macOS. Both need a Widevine licence agreement with Google. FairPlay, Safari's DRM, is WebKit-only. So the engine rejects `com.widevine.alpha` with `NotSupportedError`.
+- When the active page needs DRM, a `play.slash` button named after a browser ("Safari") shows at the right of the URL bar. A click opens the page there; the Keystone tab stays as it is. Right-click lists every installed browser. If opening fails, a popover says so. The command "Open Page in Safari" does the same as a click and is enabled only on these pages.
+- The button shows the browser's name only when the URL bar has room for it and a long domain (a sidebar of roughly 300 pt, depending on the shield count). In narrower sidebars, the default 240 pt included, it is the icon alone; the tooltip and accessibility label still name the browser. The shield's blocked count (Protection) keeps its own width, so only the address shrinks.
+- Browsers offered, in order: Safari, Google Chrome, Microsoft Edge, Firefox, Brave, Arc. Only installed ones show, and the first is the button's action. With none installed, the button is hidden. The page is always opened with a named app, so it never comes back to Keystone when Keystone is the default browser.
+- A page needs DRM when either holds:
+  - It is `https` and on the built-in list (`knownDomains`, subdomains included): Netflix, Disney+, Prime Video, Hulu, Max, Peacock, Paramount+, Crunchyroll, Apple TV, Apple Music, Spotify (`open.spotify.com` only) and Tidal (`listen.tidal.com` only), plus `/gp/video` on amazon.com, amazon.co.uk and amazon.de.
+  - It called `navigator.requestMediaKeySystemAccess` for something other than `org.w3.clearkey`, was rejected, and had a `<video>` or `<audio>` element. A script added after the page loads (`watchScript`) wraps the call and reports through a console warning; the page still gets the original rejection. The flag lasts while the tab stays on that host.
+- Limits of the runtime detection: it misses requests made before the page finishes loading (the next one, usually on play, is caught), players inside iframes, and media elements that aren't in the document or sit in a shadow root. Only the active tab gets the script, so a tab that reloads in the background isn't watched again until it goes to another URL or reloads while active.
+- Playing DRM inside Keystone needs the Widevine licence, VMP signing in `make release`, and CDM loading in EngineKit.
+
 ## How to test
 
 ```sh
@@ -66,6 +77,7 @@ The tests cover:
 - Clicking the video title on the floating window ends picture-in-picture (as a user gesture) and shows its tab from another space.
 - Local-site detection and the port label.
 - Console error counting, clear site data, DevTools and hiding on remote pages.
+- Protected media: the known-site list, the watch script (run in JavaScriptCore against a stub page), flagging and its end on another host or tab close, re-injection after a reload, the button showing and hiding, its icon-only form in a tight URL bar, the installed browsers and their order, opening and failing, and the command. No test opens a real browser.
 
 Manual acceptance (real window):
 1. Play a YouTube video and switch to another tab: the video pops out. Switch back: it returns.
@@ -81,6 +93,10 @@ Manual acceptance (real window):
 10. Pop out a YouTube video and hover over the floating window: the video's title shows at top-left instead of `youtube.com`, and doesn't overlap "Back to tab" or X. Click the title: picture-in-picture ends, the video keeps playing in its tab, and that tab is shown (also from another space, and with another app in front). Drag the window to a corner: the title stays aligned.
 11. Pop out a video: the floating window has rounded corners like the page card, with transparent corners and a shadow that follows the curve. Resize it and drag it to a corner: it stays rounded. Hover it: the title overlay is a rounded rectangle, not a pill.
 12. Open a YouTube live stream with DVR, start playback and pop it out. Hover the floating window: ⟲10 shows left of play/pause and ⟳10 right of it, and they fade in and out with the controls and the title band. ⟲10 jumps back about 10 s; ⟳10 moves forward again and stops at the live edge. Pop out a regular (non-live) video: only Chromium's own 10 s buttons show, with no duplicates. Pop out a live stream with no seekable window: no seek buttons show. Resize the live window and snap it to each corner: the buttons stay centred either side of play/pause. Click a seek button with another app in front: Keystone doesn't come forward. Close the window: no seek panel is left on screen.
+13. Open https://www.netflix.com/browse: a button with a slashed play icon shows at the right of the URL bar, with the name "Safari" once the sidebar is wide enough. In the narrowest sidebar the blocked count next to the shield stays whole. Hover it: the tooltip reads "Keystone can't play protected video or music (DRM) yet. Open this page in Safari to play it." Click it: Safari opens the page and the Keystone tab stays where it is. Right-click it: every installed browser is listed ("Open in Google Chrome" only if Chrome is installed), and each opens the page.
+14. The button also shows on https://www.disneyplus.com, https://open.spotify.com, https://www.primevideo.com and https://www.amazon.com/gp/video/storefront. It doesn't show on https://www.spotify.com, https://www.amazon.com, https://www.youtube.com or https://en.wikipedia.org. Switch between a Netflix tab and a Wikipedia tab: it comes and goes with the tab.
+15. On the Netflix tab, run "Open Page in Safari" from the command bar: Safari opens the page. On a Wikipedia tab the command is disabled or not offered.
+16. On a page with a `<video>` that isn't on the list (for example a YouTube video), run this in the DevTools console: `navigator.requestMediaKeySystemAccess('com.widevine.alpha', [{initDataTypes: ['cenc'], videoCapabilities: [{contentType: 'video/webm; codecs="vp9"'}]}])`. It rejects with `NotSupportedError` and the button appears. Go to another site: it disappears. With the developer toolbar on and the same steps on a local page, the toolbar's error count doesn't count the detection message. (The unhandled rejection from typing the call in the console may count as an error of its own; add `.catch(() => {})` to rule it out.)
 
 ## Left for later / requests
 
@@ -89,5 +105,6 @@ Filed in `docs/requests/17-media.md`:
 - A PiP state in `TabState`.
 
 Other notes:
+- Real DRM playback (Widevine) needs a licence agreement with Google (https://www.widevine.com/contact), VMP signing in `make release` and CDM loading in EngineKit. Until then, DRM pages get the "Safari" button.
 - The dev toolbar floats over the page rather than pushing it down. Reserving space above the page would need an AppShell page-inset API.
 - DevTools opens; there is no close or "toggle" because EngineKit has no API to close it.

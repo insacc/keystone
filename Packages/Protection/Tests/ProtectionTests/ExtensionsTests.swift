@@ -264,5 +264,5 @@ private struct FailedInstall {
     ProtectionFeature.installExtensions(ExtensionsController(library: harness.library, package: package), shell: shell)
     let command = try #require(shell.registry.commands.command("extensions.show"))
     #expect(command.title == "Extensions…" && command.menu == .app)
-    #expect(shell.registry.settingsPanes.panes.contains { $0.id == "extensions" })
+    #expect(shell.registry.settingsPanes.sections.contains { $0.id == "extensions" && $0.tab == .advanced })
 }

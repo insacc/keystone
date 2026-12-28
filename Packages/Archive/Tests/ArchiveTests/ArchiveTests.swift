@@ -245,7 +245,7 @@ private struct Harness {
     #expect(registry.library.selectedID == "other", "later ones the last section used")
     registry.commands.perform("archive.show")
     #expect(registry.library.selectedID == "archive")
-    #expect(registry.settingsPanes.panes.contains { $0.id == "archive" })
+    #expect(registry.settingsPanes.sections.contains { $0.id == "archive" && $0.tab == .profiles })
     #expect(registry.commandBarProviders.providers.map(\.title) == ["Archived"])
     #expect(registry.shortcuts.conflicts.isEmpty)
 

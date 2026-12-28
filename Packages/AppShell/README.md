@@ -44,8 +44,9 @@ Built-in commands:
 | `sidebar.toggle` | ⌘S | Toggle Sidebar |
 | `page.devtools` | ⌥⌘I | Developer Tools |
 
-It also registers the General settings pane (startup, search template, idle
-unload, default browser).
+It also registers its own Settings sections: the default-browser callout and the
+Profile Settings hint (General), the search engine (Profiles), startup and idle
+unload (Advanced).
 
 ## Main types
 
@@ -55,10 +56,12 @@ unload, default browser).
   `register(in:)`).
 - `FeatureRegistry`: the installed features and every registry they use:
   - `commands` (`CommandRegistry`): `Command`s by id, with ranked `search(_:)`
-    for the command bar.
+    for the command bar. The user's custom shortcuts (`setShortcut`,
+    `setShortcutOverrides`) live here and are applied on every `register`.
   - `shortcuts` (`ShortcutRegistry`): builds the main menu from commands that
     have a `menu`, and reports `conflicts`.
-  - `settingsPanes` (`SettingsPaneRegistry`): one toolbar tab per pane in Settings.
+  - `settingsPanes` (`SettingsPaneRegistry`): `SettingsSection`s, each a card on
+    one of the five Settings tabs (`SettingsTab`).
   - `sidebarSections` (`SidebarSectionRegistry`): views at `.top`, `.bottom` or
     in the `.bottomBar` of the sidebar.
   - `sidebarContent` (`SidebarContentRegistry`): the whole sidebar view, made

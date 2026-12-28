@@ -210,10 +210,26 @@ import Testing
 @MainActor
 @Test func settingsPanesSortByOrder() {
     let registry = SettingsPaneRegistry()
-    registry.register(SettingsPane(id: "b", title: "B", icon: "b.circle", order: 10) { Text("B") })
-    registry.register(SettingsPane(id: "a", title: "A", icon: "a.circle", order: 20) { Text("A") })
-    registry.register(SettingsPane(id: "general", title: "General", icon: "gear", order: 0) { Text("G") })
-    #expect(registry.panes.map(\.id) == ["general", "b", "a"])
+    registry.register(SettingsSection(id: "late", tab: .advanced, title: "Late", order: 0) { Text("L") })
+    registry.register(SettingsSection(id: "b", tab: .general, title: "B", icon: "b.circle", order: 10) { Text("B") })
+    registry.register(SettingsSection(id: "a", tab: .general, title: "A", icon: "a.circle", order: 20) { Text("A") })
+    registry.register(SettingsSection(id: "first", tab: .general, order: 0) { Text("F") })
+    #expect(registry.sections.map(\.id) == ["first", "b", "a", "late"])
+    #expect(registry.sections(in: .general).map(\.id) == ["first", "b", "a"])
+    #expect(registry.tabs == [.general, .advanced], "tabs without sections are left out")
+
+    registry.register(SettingsSection(id: "b", tab: .advanced, title: "B", order: 10) { Text("B") })
+    #expect(registry.sections.map(\.id) == ["first", "a", "late", "b"], "the same id replaces")
+}
+
+@MainActor
+@Test func settingsTabForIDPrefersTabsOverSections() {
+    let registry = SettingsPaneRegistry()
+    registry.register(SettingsSection(id: "links", tab: .advanced, title: "Odd one") { Text("L") })
+    registry.register(SettingsSection(id: "remoteControl", tab: .advanced, title: "Remote Control") { Text("R") })
+    #expect(registry.tab(for: "links") == .links)
+    #expect(registry.tab(for: "remoteControl") == .advanced)
+    #expect(registry.tab(for: "unknown") == nil)
 }
 
 @MainActor

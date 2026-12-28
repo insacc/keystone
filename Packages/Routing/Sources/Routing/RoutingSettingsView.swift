@@ -1,8 +1,8 @@
 import BrowserCore
 import SwiftUI
 
-/// Settings → Air Traffic Control: the ordered rules, a URL tester and the
-/// in-app routing option.
+/// Settings › Links › Air Traffic Control: the ordered rules, a URL tester and the
+/// in-app routing option, as one row of the card.
 struct RoutingSettingsView: View {
     let controller: RoutingController
     @State private var editing: RouteRule?
@@ -42,7 +42,7 @@ struct RoutingSettingsView: View {
                 get: { controller.routesInApp },
                 set: { controller.setRoutesInApp($0) }))
         }
-        .padding(20)
+        .padding(.vertical, 4)
         .sheet(item: $editing) { rule in
             RuleEditor(rule: rule, spaces: spaces, isNew: isNew) { saved in
                 Task {

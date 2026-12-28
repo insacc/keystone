@@ -1,37 +1,88 @@
 import SwiftUI
 
-/// A pane of the Settings window.
+/// The Settings window's tabs, in Arc's order.
+public enum SettingsTab: String, CaseIterable, Sendable {
+    case general, profiles, links, shortcuts, advanced
+
+    public var title: String {
+        switch self {
+        case .general: "General"
+        case .profiles: "Profiles"
+        case .links: "Links"
+        case .shortcuts: "Shortcuts"
+        case .advanced: "Advanced"
+        }
+    }
+
+    /// SF Symbol for the toolbar tab.
+    public var icon: String {
+        switch self {
+        case .general: "gearshape"
+        case .profiles: "person.2"
+        case .links: "link"
+        case .shortcuts: "command"
+        case .advanced: "gearshape.2"
+        }
+    }
+}
+
+/// One card in a Settings tab. Its content is the card's rows: no `Form` or `Section`
+/// around them, and lifecycle modifiers on a single row (on several they run once per row).
 @MainActor
-public struct SettingsPane: Identifiable {
+public struct SettingsSection: Identifiable {
     public let id: String
-    public var title: String
-    /// SF Symbol.
-    public var icon: String
-    /// Lower comes first.
+    public var tab: SettingsTab
+    /// Card header; nil draws the card without one (e.g. the default-browser callout).
+    public var title: String?
+    /// SF Symbol shown in the header.
+    public var icon: String?
+    /// Lower comes first within the tab.
     public var order: Int
+    public var footer: String?
     public var makeView: @MainActor () -> AnyView
 
-    public init<Content: View>(id: String, title: String, icon: String, order: Int = 100,
+    public init<Content: View>(id: String, tab: SettingsTab, title: String? = nil, icon: String? = nil,
+                               order: Int = 100, footer: String? = nil,
                                @ViewBuilder content: @escaping @MainActor () -> Content) {
         self.id = id
+        self.tab = tab
         self.title = title
         self.icon = icon
         self.order = order
+        self.footer = footer
         makeView = { AnyView(content()) }
     }
 }
 
 @MainActor
 public final class SettingsPaneRegistry {
-    public private(set) var panes: [SettingsPane] = []
+    public private(set) var sections: [SettingsSection] = []
 
     public init() {}
 
-    /// Adds or replaces (same id) a pane.
-    public func register(_ pane: SettingsPane) {
-        panes.removeAll { $0.id == pane.id }
-        panes.append(pane)
-        panes.sort { ($0.order, $0.title) < ($1.order, $1.title) }
+    /// Adds, or replaces a section with the same id. Keeps `sections` sorted by
+    /// (tab's position in `SettingsTab.allCases`, order, title ?? id).
+    public func register(_ section: SettingsSection) {
+        sections.removeAll { $0.id == section.id }
+        sections.append(section)
+        sections = SettingsTab.allCases.flatMap { tab in
+            sections(in: tab).sorted { ($0.order, $0.title ?? $0.id) < ($1.order, $1.title ?? $1.id) }
+        }
+    }
+
+    /// The tab's sections, in order.
+    public func sections(in tab: SettingsTab) -> [SettingsSection] {
+        sections.filter { $0.tab == tab }
+    }
+
+    /// Tabs that have at least one section, in `allCases` order.
+    public var tabs: [SettingsTab] {
+        SettingsTab.allCases.filter { tab in sections.contains { $0.tab == tab } }
+    }
+
+    /// The tab for an id: a tab's rawValue first, then a section id; nil if neither.
+    public func tab(for id: String) -> SettingsTab? {
+        SettingsTab(rawValue: id) ?? sections.first { $0.id == id }?.tab
     }
 }
 

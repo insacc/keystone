@@ -22,7 +22,31 @@ public final class ShortcutRegistry {
         }
         return Dictionary(grouping: pairs, by: \.0)
             .mapValues { $0.map(\.1) }
-            .filter { $0.value.count > 1 }
+            .filter { Set($0.value).count > 1 }
+    }
+
+    /// Shortcuts of the standard menu items, which commands cannot take.
+    /// Keep in step with `standardItems(before:)` and `standardItems(after:)`.
+    public static let standardShortcuts: [KeyboardShortcut: String] = [
+        KeyboardShortcut("z"): "Undo",
+        KeyboardShortcut("z", modifiers: [.command, .shift]): "Redo",
+        KeyboardShortcut("x"): "Cut",
+        KeyboardShortcut("c"): "Copy",
+        KeyboardShortcut("v"): "Paste",
+        KeyboardShortcut("a"): "Select All",
+        KeyboardShortcut("m"): "Minimize",
+        KeyboardShortcut("w", modifiers: [.command, .shift]): "Close Window",
+        KeyboardShortcut("h"): "Hide Keystone",
+        KeyboardShortcut("h", modifiers: [.command, .option]): "Hide Others",
+    ]
+
+    /// The title of the standard menu item or of the command (other than `commandID`)
+    /// that uses `shortcut`, if any.
+    public func owner(of shortcut: KeyboardShortcut, excluding commandID: String) -> String? {
+        if let standard = Self.standardShortcuts[shortcut] { return standard }
+        return commands.commands.first {
+            $0.id != commandID && ($0.shortcut == shortcut || $0.alternateShortcuts.contains(shortcut))
+        }?.title
     }
 
     /// The command bound to `shortcut`, if any.
@@ -139,8 +163,9 @@ public final class ShortcutRegistry {
             hideOthers,
             NSMenuItem(title: "Show All", action: #selector(NSApplication.unhideAllApplications(_:)), keyEquivalent: ""),
         ]
-        // A registered ⌘Q command (e.g. one that saves first) replaces the standard Quit.
-        if command(for: KeyboardShortcut("q")) == nil {
+        // A registered quit command (one that saves first) replaces the standard Quit, whatever
+        // its shortcut is now; so does any other command on ⌘Q.
+        if commands.command("app.quit") == nil, command(for: KeyboardShortcut("q")) == nil {
             let quit = NSMenuItem(title: "Quit \(appName)", action: #selector(NSApplication.terminate(_:)),
                                   keyEquivalent: "q")
             items += [.separator(), quit]

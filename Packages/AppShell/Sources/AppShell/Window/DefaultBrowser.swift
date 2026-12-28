@@ -1,4 +1,5 @@
 import AppKit
+import Observation
 import SwiftUI
 
 /// Whether Keystone opens web links, and making it do so.
@@ -30,29 +31,49 @@ enum DefaultBrowser {
     }
 }
 
-/// The General settings row: status and a button.
-struct DefaultBrowserRow: View {
-    @State private var isDefault = DefaultBrowser.isDefault
-    @State private var working = false
+/// Whether Keystone is the default browser, checked again whenever Keystone becomes active.
+/// It lives outside the callout: a view that draws nothing gets no notifications.
+@MainActor @Observable
+final class DefaultBrowserStatus {
+    private(set) var isDefault: Bool
+    private(set) var isWorking = false
+    @ObservationIgnored private let check: @MainActor () -> Bool
+
+    init(check: @escaping @MainActor () -> Bool = { DefaultBrowser.isDefault }) {
+        self.check = check
+        isDefault = check()
+        // Selector-based: the observer goes away with this object.
+        NotificationCenter.default.addObserver(self, selector: #selector(refresh),
+                                               name: NSApplication.didBecomeActiveNotification, object: nil)
+    }
+
+    @objc func refresh() { isDefault = check() }
+
+    func makeDefault() {
+        isWorking = true
+        Task {
+            isDefault = await DefaultBrowser.makeDefault()
+            isWorking = false
+        }
+    }
+}
+
+/// General's first card, shown only while another app is the default browser.
+struct DefaultBrowserCallout: View {
+    let status: DefaultBrowserStatus
 
     var body: some View {
-        LabeledContent("Default browser") {
-            if isDefault {
-                Label("Keystone is your default browser", systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.secondary)
-            } else {
-                Button("Make Keystone my default browser") {
-                    working = true
-                    Task {
-                        isDefault = await DefaultBrowser.makeDefault()
-                        working = false
-                    }
-                }
-                .disabled(working)
+        if !status.isDefault {
+            HStack(spacing: 10) {
+                Image(nsImage: NSApplication.shared.applicationIconImage)
+                    .resizable()
+                    .frame(width: 32, height: 32)
+                    .accessibilityHidden(true)
+                Text("Keystone isn't your default browser.")
+                Spacer()
+                Button("Set as Default Browser", action: status.makeDefault)
+                    .disabled(status.isWorking)
             }
-        }
-        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
-            isDefault = DefaultBrowser.isDefault
         }
     }
 }

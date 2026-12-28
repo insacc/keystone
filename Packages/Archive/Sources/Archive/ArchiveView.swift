@@ -94,9 +94,11 @@ private struct ArchiveRow: View {
 enum ArchiveSettingsText {
     static let allSpaces = "All Spaces"
     static let mixed = "Mixed"
+    static let caption = "Archive Today tabs after"
+    static let footer = "Idle Today tabs move to the archive. Pinned tabs, favorites, the open tab and tabs playing sound stay."
 }
 
-/// Settings › Archive: "Archive Today tabs after", for all spaces at once or per space.
+/// Settings › Profiles › Auto-Archive: "Archive Today tabs after", for all spaces at once or per space.
 struct ArchiveSettingsView: View {
     let tabs: TabManager
     let archiver: AutoArchiver
@@ -108,35 +110,40 @@ struct ArchiveSettingsView: View {
     }
 
     var body: some View {
-        Form {
-            Section {
-                if tabs.spaces.count > 1 {
-                    Picker(ArchiveSettingsText.allSpaces, selection: Binding(
-                        get: { sharedInterval },
-                        set: { interval in
-                            guard let interval else { return }
-                            Task { await archiver.setIntervalForAllSpaces(interval) }
-                        })) {
-                        if sharedInterval == nil {
-                            Text(ArchiveSettingsText.mixed).tag(ArchiveInterval?.none)
-                        }
-                        ForEach(ArchiveInterval.allCases) { Text($0.title).tag(Optional($0)) }
-                    }
+        let showsAllSpaces = tabs.spaces.count > 1
+        if showsAllSpaces {
+            Picker(selection: Binding(
+                get: { sharedInterval },
+                set: { interval in
+                    guard let interval else { return }
+                    Task { await archiver.setIntervalForAllSpaces(interval) }
+                })) {
+                if sharedInterval == nil {
+                    Text(ArchiveSettingsText.mixed).tag(ArchiveInterval?.none)
                 }
-                ForEach(tabs.spaces, id: \.id) { space in
-                    Picker(space.name, selection: Binding(
-                        get: { ArchiveInterval.closest(to: space.archiveAfterHours) },
-                        set: { interval in Task { await archiver.setInterval(interval, for: space.id) } })) {
-                        ForEach(ArchiveInterval.allCases) { Text($0.title).tag($0) }
-                    }
-                }
-            } header: {
-                Text("Archive Today tabs after")
-            } footer: {
-                Text("Idle Today tabs move to the archive. Pinned tabs, favorites, the open tab and tabs playing sound stay.")
-                    .font(.caption).foregroundStyle(.secondary)
+                ForEach(ArchiveInterval.allCases) { Text($0.title).tag(Optional($0)) }
+            } label: {
+                label(ArchiveSettingsText.allSpaces, showsCaption: true)
             }
         }
-        .formStyle(.grouped)
+        ForEach(tabs.spaces, id: \.id) { space in
+            Picker(selection: Binding(
+                get: { ArchiveInterval.closest(to: space.archiveAfterHours) },
+                set: { interval in Task { await archiver.setInterval(interval, for: space.id) } })) {
+                ForEach(ArchiveInterval.allCases) { Text($0.title).tag($0) }
+            } label: {
+                label(space.name, showsCaption: !showsAllSpaces)
+            }
+        }
+    }
+
+    /// The card's first row says what the times mean.
+    private func label(_ name: String, showsCaption: Bool) -> some View {
+        VStack(alignment: .leading, spacing: 1) {
+            Text(name).lineLimit(1)
+            if showsCaption {
+                Text(ArchiveSettingsText.caption).font(.caption).foregroundStyle(.secondary)
+            }
+        }
     }
 }

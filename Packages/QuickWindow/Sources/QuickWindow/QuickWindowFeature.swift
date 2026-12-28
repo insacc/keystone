@@ -75,8 +75,13 @@ final class QuickWindowComponents {
                                            menu: .file, menuGroup: 0) { [weak self] in
             self?.open(nil)
         })
-        registry.settingsPanes.register(SettingsPane(id: "links", title: "Links", icon: "link", order: 5) { [weak self] in
-            LinkSettingsView(components: self)
+        registry.settingsPanes.register(SettingsSection(id: "links", tab: .links, title: "Quick Window", icon: "macwindow",
+                                                        order: 10) { [weak self] in
+            QuickWindowLinkSettingsView(components: self)
+        })
+        registry.settingsPanes.register(SettingsSection(id: "peek", tab: .links, title: "Peek", icon: "eye",
+                                                        order: 20) { [weak self] in
+            PeekSettingsView(components: self)
         })
         Task { await loadSettings() }
     }
@@ -223,32 +228,35 @@ final class QuickWindowComponents {
     }
 }
 
-/// Settings → Links.
-struct LinkSettingsView: View {
+/// Settings › Links › Quick Window: where links from other apps open.
+struct QuickWindowLinkSettingsView: View {
     weak var components: QuickWindowComponents?
     @State private var target: ExternalLinkTarget = .quickWindow
+
+    var body: some View {
+        Picker("Open links from other apps in", selection: $target) {
+            Text("A Quick Window").tag(ExternalLinkTarget.quickWindow)
+            Text("The current space").tag(ExternalLinkTarget.currentSpace)
+            ForEach(components?.tabs.spaces ?? [], id: \.id) { space in
+                Text(space.name).tag(ExternalLinkTarget.space(space.id))
+            }
+        }
+        .onAppear { target = components?.target ?? .quickWindow }
+        .onChange(of: target) { components?.setTarget(target) }
+    }
+}
+
+/// Settings › Links › Peek.
+struct PeekSettingsView: View {
+    weak var components: QuickWindowComponents?
     @State private var peek = true
 
     var body: some View {
-        Form {
-            Picker("Open links from other apps in", selection: $target) {
-                Text("A Quick Window").tag(ExternalLinkTarget.quickWindow)
-                Text("The current space").tag(ExternalLinkTarget.currentSpace)
-                ForEach(components?.tabs.spaces ?? [], id: \.id) { space in
-                    Text(space.name).tag(ExternalLinkTarget.space(space.id))
-                }
-            }
-            Toggle("Peek links from pinned tabs and Favorites", isOn: $peek)
-            Text("A link to another site opens in a preview card over the page; Esc closes it. Shift-click peeks at any link.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
-        .formStyle(.grouped)
-        .onAppear {
-            target = components?.target ?? .quickWindow
-            peek = components?.peekEnabled ?? true
-        }
-        .onChange(of: target) { components?.setTarget(target) }
-        .onChange(of: peek) { components?.setPeekEnabled(peek) }
+        Toggle("Peek links from pinned tabs and Favorites", isOn: $peek)
+            .onAppear { peek = components?.peekEnabled ?? true }
+            .onChange(of: peek) { components?.setPeekEnabled(peek) }
+        Text("A link to another site opens in a preview card over the page; Esc closes it. Shift-click peeks at any link.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
     }
 }

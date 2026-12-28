@@ -10,6 +10,8 @@ import EngineKit
 final class SidebarActions {
     let tabs: TabManager
     var store: BrowserStore { tabs.store }
+    /// Called with the pinned URL of a tab dragged out of a live folder, and the folder.
+    var onLeaveLiveFolder: ((String, SidebarItemID) async -> Void)?
 
     init(tabs: TabManager) {
         self.tabs = tabs
@@ -31,6 +33,11 @@ final class SidebarActions {
             }
         } catch {
             NSLog("Sidebar: move failed: \(error)")
+            return
+        }
+        if item.kind == .tab, let key = item.pinnedURL, let parent = item.parentID, parent != destination.parent,
+           let folder = tabs.item(parent), FolderPayload.decode(folder).live != nil {
+            await onLeaveLiveFolder?(key, parent)
         }
     }
 
@@ -79,8 +86,13 @@ final class SidebarActions {
     }
 
     func setCollapsed(_ folder: SidebarItem, _ collapsed: Bool) async {
-        guard folder.kind == .folder, let payload = try? JSONText(FolderPayload(collapsed: collapsed)) else { return }
-        try? await store.setPayload(folder.id, payload)
+        guard folder.kind == .folder else { return }
+        // In one transaction: a live folder keeps its source here too, and may be refreshing.
+        try? await store.updateItem(folder.id) { item in
+            var payload = FolderPayload.decode(item)
+            payload.collapsed = collapsed
+            if let encoded = try? JSONText(payload) { item.payload = encoded }
+        }
     }
 
     /// Loads the pinned URL again in a pinned tab that wandered off.

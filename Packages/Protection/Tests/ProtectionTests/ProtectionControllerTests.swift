@@ -1,8 +1,10 @@
+import AppKit
 import AppShell
 import BrowserCore
 import EngineKit
 import Foundation
 @testable import Protection
+import SwiftUI
 import Testing
 
 @MainActor
@@ -45,6 +47,29 @@ private struct Harness {
     }
 }
 
+/// The blocked count is never cut off: in a narrow sidebar the address gives way instead.
+@MainActor
+@Test func shieldCountKeepsItsWidthInATightURLBar() async throws {
+    let harness = try await Harness()
+    defer { harness.cleanUp() }
+    let tab = try await harness.open("https://news.example/")
+    try await harness.finishLoading(tab)
+    let shield = try #require(harness.shell.registry.urlBarAccessories.accessories(in: .trailing)
+        .first { $0.id == "protection.shield" })
+    func width(offered: CGFloat) -> CGFloat {
+        NSHostingController(rootView: shield.makeView()).sizeThatFits(in: CGSize(width: offered, height: 36)).width
+    }
+    let iconOnly = width(offered: 500)
+    for _ in 0..<15 {
+        _ = harness.engine.filter(FilterRequest(url: URL(string: "https://ads.example/a.js")!, resourceType: .script,
+                                                initiator: "https://news.example/", tabID: tab.id))
+    }
+    #expect(harness.controller.blockedCount(for: tab) == 15)
+    let whole = width(offered: 500)
+    #expect(whole > iconOnly + 8, "the count shows")
+    #expect(width(offered: 20) == whole)
+}
+
 @MainActor
 @Test func installsTheFilterAndURLBarControls() async throws {
     let harness = try await Harness()
@@ -52,7 +77,7 @@ private struct Harness {
     let registry = harness.shell.registry
     #expect(registry.urlBarAccessories.accessories(in: .leading).map(\.id) == ["protection.siteControls"])
     #expect(registry.urlBarAccessories.accessories(in: .trailing).map(\.id) == ["protection.shield"])
-    #expect(registry.settingsPanes.panes.contains { $0.id == "protection" })
+    #expect(registry.settingsPanes.sections.contains { $0.id == "protection" && $0.tab == .general })
     #expect(registry.commands.command("protection.toggleSite") != nil)
 
     let tab = try await harness.open("https://news.example/")

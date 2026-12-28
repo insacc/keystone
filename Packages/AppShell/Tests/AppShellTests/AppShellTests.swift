@@ -1,6 +1,8 @@
 import AppKit
 @testable import AppShell
+import BrowserCore
 import DesignSystem
+import EngineKit
 import SwiftUI
 import Testing
 
@@ -31,12 +33,12 @@ private struct SampleFeature: KeystoneFeature {
     #expect(window.titlebarAppearsTransparent)
 }
 
-/// Settings: one toolbar tab per pane, no sidebar (and so no sidebar toggle).
+/// Settings: one toolbar tab per tab with sections, no sidebar (and so no sidebar toggle).
 @MainActor
 @Test func settingsShowOneToolbarTabPerPane() throws {
     let registry = SettingsPaneRegistry()
-    registry.register(SettingsPane(id: "general", title: "General", icon: "gearshape", order: 0) { Text("General") })
-    registry.register(SettingsPane(id: "links", title: "Links", icon: "link", order: 10) { Text("Links") })
+    registry.register(SettingsSection(id: "first", tab: .general, title: "First") { Text("First") })
+    registry.register(SettingsSection(id: "peek", tab: .links, title: "Peek") { Text("Peek") })
     let controller = SettingsWindowController(registry: registry)
     let window = try #require(controller.window)
     #expect(controller.tabs.tabStyle == .unspecified)
@@ -44,13 +46,80 @@ private struct SampleFeature: KeystoneFeature {
     #expect(window.toolbarStyle == .preference)
     #expect(window.title == "General")
     let identifiers = window.toolbar?.items.map(\.itemIdentifier) ?? []
+    #expect(identifiers.map(\.rawValue) == ["general", "links"])
     #expect(!identifiers.contains(.toggleSidebar))
     #expect(!identifiers.contains(.sidebarTrackingSeparator))
 
     controller.select(pane: "links")
     #expect(controller.tabs.selectedTabViewItemIndex == 1)
+    #expect(window.title == "Links")
     controller.select(pane: "unknown")
     #expect(controller.tabs.selectedTabViewItemIndex == 1)
+    // A tab without sections is not shown, so it cannot be selected either.
+    controller.select(pane: "advanced")
+    #expect(controller.tabs.selectedTabViewItemIndex == 1)
+}
+
+/// A section id opens its tab scrolled to the card, on a tab's first showing and after it.
+@MainActor
+@Test func settingsScrollToTheRequestedSection() async throws {
+    let registry = SettingsPaneRegistry()
+    registry.register(SettingsSection(id: "first", tab: .general, title: "First") { Text("First") })
+    for number in 0..<8 {
+        registry.register(SettingsSection(id: "card\(number)", tab: .advanced, title: "Card \(number)", order: number) {
+            ForEach(0..<5, id: \.self) { Text("Row \($0)") }
+        })
+    }
+    let controller = SettingsWindowController(registry: registry)
+    let window = try #require(controller.window)  // never ordered in, so nothing shows on screen
+    window.layoutIfNeeded()
+
+    func offset(after id: String) async throws -> CGFloat {
+        controller.select(pane: id)
+        for _ in 0..<100 where controller.selection.focusedSectionID != nil { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(controller.selection.focusedSectionID == nil, "\(id) was scrolled to")
+        try await Task.sleep(for: .milliseconds(100))
+        let content = try #require(controller.tabs.tabViewItems.last?.viewController?.view)
+        return try #require(scrollView(in: content)).contentView.bounds.minY
+    }
+    let fourth = try await offset(after: "card4")
+    #expect(controller.tabs.selectedTabViewItemIndex == 1)
+    #expect(fourth > 0)
+    let second = try await offset(after: "card2")
+    #expect(second > 0 && second < fourth)
+    controller.select(pane: "general")
+    #expect(controller.selection.focusedSectionID == nil, "a tab id does not scroll")
+    #expect(try await offset(after: "card4") == fourth)
+}
+
+@MainActor
+private func scrollView(in view: NSView) -> NSScrollView? {
+    (view as? NSScrollView) ?? view.subviews.lazy.compactMap { scrollView(in: $0) }.first
+}
+
+/// AppShell's own sections, and the ids the rest of the app opens Settings with.
+@MainActor
+@Test func builtInSettingsSectionsAreOnArcsTabs() throws {
+    let shell = Shell(store: try BrowserStore.inMemory(), engine: FakeEngine(),
+                      engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-appshell"))
+    let settings = shell.registry.settingsPanes
+    #expect(settings.sections(in: .general).map(\.id) == ["defaultBrowser", "profileSettingsHint"])
+    #expect(settings.sections(in: .profiles).map(\.id) == ["search"])
+    #expect(settings.sections(in: .advanced).map(\.id) == ["startup", "inactiveTabs"])
+}
+
+/// The callout hides while Keystone is the default, and comes back when that changes elsewhere.
+@MainActor
+@Test func defaultBrowserStatusFollowsActivation() {
+    var isDefault = false
+    let status = DefaultBrowserStatus { isDefault }
+    #expect(!status.isDefault)
+    isDefault = true
+    NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    #expect(status.isDefault)
+    isDefault = false
+    NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: nil)
+    #expect(!status.isDefault)
 }
 
 /// One card in every state: with a page, a crash notice, or nothing at all.

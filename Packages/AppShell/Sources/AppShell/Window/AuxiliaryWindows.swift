@@ -47,31 +47,31 @@ final class PopupWindowController: NSWindowController, NSWindowDelegate {
     }
 }
 
-/// Settings window, like Arc's: one toolbar tab (icon and title) per registered pane,
-/// the pane below. No sidebar, so no sidebar toggle in the title bar.
+/// Settings window, like Arc's: one toolbar tab (icon and title) per `SettingsTab`,
+/// the tab's cards below. No sidebar, so no sidebar toggle in the title bar.
 @MainActor
 final class SettingsWindowController: NSWindowController {
-    /// Wide enough for a dozen fixed-width toolbar tabs (`SettingsTabButton.size`)
-    /// without an overflow menu.
-    static let size = NSSize(width: 980, height: 520)
+    static let size = NSSize(width: 700, height: 620)
     let tabs = NSTabViewController()
-    private let panes: [SettingsPane]
-    private let selection: SettingsTabSelection
+    private let registry: SettingsPaneRegistry
+    private let shownTabs: [SettingsTab]
+    let selection: SettingsTabSelection
 
     init(registry: SettingsPaneRegistry) {
-        panes = registry.panes
-        selection = SettingsTabSelection(selectedID: registry.panes.first?.id ?? "")
+        self.registry = registry
+        shownTabs = registry.tabs
+        selection = SettingsTabSelection(selectedID: registry.tabs.first?.rawValue ?? "")
         // The window controller builds its own toolbar so every tab gets the same width.
         tabs.tabStyle = .unspecified
-        for pane in registry.panes {
-            let content = NSHostingController(rootView: SettingsPaneView(pane: pane))
+        for tab in shownTabs {
+            let content = NSHostingController(rootView: SettingsTabView(tab: tab, registry: registry, selection: selection))
             content.sizingOptions = []
             content.view.frame = NSRect(origin: .zero, size: Self.size)
-            content.title = pane.title  // the window shows the selected pane's title
+            content.title = tab.title  // the window shows the selected tab's title
             let item = NSTabViewItem(viewController: content)
-            item.label = pane.title
-            item.image = NSImage(systemSymbolName: pane.icon, accessibilityDescription: pane.title)
-            item.identifier = pane.id
+            item.label = tab.title
+            item.image = NSImage(systemSymbolName: tab.icon, accessibilityDescription: tab.title)
+            item.identifier = tab.rawValue
             tabs.addTabViewItem(item)
         }
         let window = NSWindow(contentViewController: tabs)
@@ -88,30 +88,33 @@ final class SettingsWindowController: NSWindowController {
         window.toolbarStyle = .preference  // centres the items
         window.setContentSize(Self.size)
         window.center()
-        if !panes.isEmpty { select(index: 0) }
+        if let first = shownTabs.first { select(tab: first) }
     }
 
     @available(*, unavailable)
     required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
-    /// Shows the pane with this id; an unknown id changes nothing.
+    /// Shows the tab with this id, or the tab holding the section with this id, scrolled
+    /// to that section. An unknown id changes nothing.
     func select(pane id: String) {
-        guard let index = panes.firstIndex(where: { $0.id == id }) else { return }
-        select(index: index)
+        guard let tab = registry.tab(for: id), shownTabs.contains(tab) else { return }
+        // Before the switch: a tab shown for the first time reads it in onAppear.
+        selection.focusedSectionID = SettingsTab(rawValue: id) == nil ? id : nil
+        select(tab: tab)
     }
 
-    private func select(index: Int) {
-        let pane = panes[index]
+    private func select(tab: SettingsTab) {
+        guard let index = shownTabs.firstIndex(of: tab) else { return }
         tabs.selectedTabViewItemIndex = index
-        selection.selectedID = pane.id
-        tabs.title = pane.title  // the window title follows the content view controller
-        window?.title = pane.title
+        selection.selectedID = tab.rawValue
+        tabs.title = tab.title  // the window title follows the content view controller
+        window?.title = tab.title
     }
 }
 
 extension SettingsWindowController: NSToolbarDelegate {
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        panes.map { NSToolbarItem.Identifier($0.id) }
+        shownTabs.map { NSToolbarItem.Identifier($0.rawValue) }
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -122,13 +125,13 @@ extension SettingsWindowController: NSToolbarDelegate {
 
     func toolbar(_ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
                  willBeInsertedIntoToolbar flag: Bool) -> NSToolbarItem? {
-        guard let pane = panes.first(where: { $0.id == identifier.rawValue }) else { return nil }
+        guard let tab = shownTabs.first(where: { $0.rawValue == identifier.rawValue }) else { return nil }
         let item = NSToolbarItem(itemIdentifier: identifier)
-        item.label = pane.title  // overflow menu and accessibility only (icon-only mode)
-        item.paletteLabel = pane.title
-        item.toolTip = pane.title
-        let button = SettingsTabButton(pane: pane, selection: selection) { [weak self] in
-            self?.select(pane: pane.id)
+        item.label = tab.title  // overflow menu and accessibility only (icon-only mode)
+        item.paletteLabel = tab.title
+        item.toolTip = tab.title
+        let button = SettingsTabButton(tab: tab, selection: selection) { [weak self] in
+            self?.select(pane: tab.rawValue)
         }
         let host = NSHostingView(rootView: button)
         host.frame = NSRect(origin: .zero, size: SettingsTabButton.size)
@@ -137,25 +140,66 @@ extension SettingsWindowController: NSToolbarDelegate {
     }
 }
 
-/// One pane, top-left aligned with even margins.
-struct SettingsPaneView: View {
-    let pane: SettingsPane
+/// One tab: its sections as cards in a scrolling column.
+struct SettingsTabView: View {
+    let tab: SettingsTab
+    let registry: SettingsPaneRegistry
+    let selection: SettingsTabSelection
 
     var body: some View {
-        // Panes are Forms or stacks that scroll themselves where they need to.
-        pane.makeView()
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .padding(24)
-            .frame(width: SettingsWindowController.size.width, height: SettingsWindowController.size.height)
+        ScrollViewReader { proxy in
+            Form {
+                ForEach(registry.sections(in: tab)) { section in
+                    Section {
+                        section.makeView()
+                    } header: {
+                        if let title = section.title {
+                            // The scroll target: an id on the Section itself is not one on macOS.
+                            SettingsSectionHeader(title: title, icon: section.icon).id(section.id)
+                        }
+                    } footer: {
+                        if let footer = section.footer {
+                            Text(footer).font(.caption).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+            .formStyle(.grouped)
+            .onAppear { scrollToFocusedSection(proxy) }
+            .onChange(of: selection.focusedSectionID) { scrollToFocusedSection(proxy) }
+        }
+        .frame(width: SettingsWindowController.size.width, height: SettingsWindowController.size.height)
+    }
+
+    /// Every tab shares the selection, so only the tab that has the section scrolls and clears it.
+    /// On the next turn, because onAppear runs before the form has a layout to scroll.
+    private func scrollToFocusedSection(_ proxy: ScrollViewProxy) {
+        Task {
+            guard let id = selection.focusedSectionID,
+                  registry.sections(in: tab).contains(where: { $0.id == id }) else { return }
+            proxy.scrollTo(id, anchor: .top)
+            selection.focusedSectionID = nil
+        }
     }
 }
 
-/// AppShell's own settings.
-struct GeneralSettingsView: View {
+/// General: where search, Auto-Archive and downloads went.
+struct ProfileSettingsHint: View {
+    let openProfiles: () -> Void
+
+    var body: some View {
+        HStack {
+            Text("Manage your default search engine, Auto-Archive, and downloads in Profile Settings.")
+                .foregroundStyle(.secondary)
+            Spacer()
+            Button("Profile Settings", action: openProfiles)
+        }
+    }
+}
+
+struct SearchEngineSettingsView: View {
     let tabs: TabManager
     @State private var searchTemplate = ""
-    @State private var idleMinutes = 30
-    @State private var startup = StartupBehaviour.restore
 
     private static let engines = [
         ("Google", "https://www.google.com/search?q=%s"),
@@ -165,42 +209,29 @@ struct GeneralSettingsView: View {
     ]
 
     var body: some View {
-        Form {
-            Section {
-                Picker("Search engine", selection: $searchTemplate) {
-                    ForEach(Self.engines, id: \.1) { Text($0.0).tag($0.1) }
-                    if !Self.engines.contains(where: { $0.1 == searchTemplate }) {
-                        Text("Custom").tag(searchTemplate)
-                    }
-                }
-                Picker("On launch", selection: $startup) {
-                    Text("Reopen the last tab").tag(StartupBehaviour.restore)
-                    Text("Start with a new tab").tag(StartupBehaviour.newTab)
-                }
-            }
-            Section {
-                Picker("Unload inactive tabs after", selection: $idleMinutes) {
-                    ForEach(IdleUnloadInterval.allCases) { Text($0.title).tag($0.rawValue) }
-                    if IdleUnloadInterval(rawValue: idleMinutes) == nil {
-                        Text(IdleUnloadInterval.customTitle(minutes: idleMinutes)).tag(idleMinutes)
-                    }
-                }
-            } footer: {
-                Text("""
-                Tabs you haven't used for this long, and that aren't playing sound, are unloaded to save memory. \
-                They reload when you open them.
-                """)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Section {
-                DefaultBrowserRow()
+        Picker("Search engine", selection: $searchTemplate) {
+            ForEach(Self.engines, id: \.1) { Text($0.0).tag($0.1) }
+            if !Self.engines.contains(where: { $0.1 == searchTemplate }) {
+                Text("Custom").tag(searchTemplate)
             }
         }
-        .formStyle(.grouped)
-        .onAppear {
-            searchTemplate = tabs.searchTemplate
-            idleMinutes = tabs.idleUnloadMinutes
+        .onAppear { searchTemplate = tabs.searchTemplate }
+        .onChange(of: searchTemplate) {
+            tabs.searchTemplate = searchTemplate
+            let value = searchTemplate
+            Task { try? await tabs.store.setSetting(SettingKeys.searchTemplate, to: value) }
+        }
+    }
+}
+
+struct StartupSettingsView: View {
+    let tabs: TabManager
+    @State private var startup = StartupBehaviour.restore
+
+    var body: some View {
+        Picker("When opening Keystone", selection: $startup) {
+            Text("Reopen the last tab").tag(StartupBehaviour.restore)
+            Text("Start with a new tab").tag(StartupBehaviour.newTab)
         }
         .task {
             startup = (try? await tabs.store.setting(SettingKeys.startup, as: String.self)) ?? StartupBehaviour.restore
@@ -209,11 +240,26 @@ struct GeneralSettingsView: View {
             let value = startup
             Task { try? await tabs.store.setSetting(SettingKeys.startup, to: value) }
         }
-        .onChange(of: searchTemplate) {
-            tabs.searchTemplate = searchTemplate
-            let value = searchTemplate
-            Task { try? await tabs.store.setSetting(SettingKeys.searchTemplate, to: value) }
+    }
+}
+
+struct InactiveTabsSettingsView: View {
+    let tabs: TabManager
+    @State private var idleMinutes = 30
+
+    static let footer = """
+    Tabs you haven't used for this long, and that aren't playing sound, are unloaded to save memory. \
+    They reload when you open them.
+    """
+
+    var body: some View {
+        Picker("Unload inactive tabs after", selection: $idleMinutes) {
+            ForEach(IdleUnloadInterval.allCases) { Text($0.title).tag($0.rawValue) }
+            if IdleUnloadInterval(rawValue: idleMinutes) == nil {
+                Text(IdleUnloadInterval.customTitle(minutes: idleMinutes)).tag(idleMinutes)
+            }
         }
+        .onAppear { idleMinutes = tabs.idleUnloadMinutes }
         .onChange(of: idleMinutes) {
             tabs.idleUnloadMinutes = idleMinutes
             let value = idleMinutes
