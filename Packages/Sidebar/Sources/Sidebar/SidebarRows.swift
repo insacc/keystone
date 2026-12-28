@@ -24,6 +24,8 @@ final class SidebarEntry: NSObject {
     }
 
     var isFolder: Bool { item?.kind == .folder }
+    /// A folder that fills itself from a feed or GitHub.
+    var isLiveFolder: Bool { isFolder && item.map { FolderPayload.decode($0).live != nil } ?? false }
     /// A split's tabs: shown inside its single row, not as children.
     var panes: [SidebarItem] = []
 
@@ -41,12 +43,14 @@ final class SidebarEntry: NSObject {
 }
 
 /// Folder state kept in the folder's payload.
-struct FolderPayload: Codable, Equatable {
+struct FolderPayload: Codable, Equatable, Sendable {
     var collapsed = false
+    /// Set for live folders only.
+    var live: LiveFolderPayload?
 
+    /// Through `JSONText`, whose dates are ISO 8601; a plain `JSONDecoder` fails on them.
     static func decode(_ item: SidebarItem) -> FolderPayload {
-        guard let raw = item.payload?.rawValue.data(using: .utf8) else { return FolderPayload() }
-        return (try? JSONDecoder().decode(FolderPayload.self, from: raw)) ?? FolderPayload()
+        (try? item.payload?.decode(FolderPayload.self)) ?? FolderPayload()
     }
 }
 
@@ -82,9 +86,11 @@ final class SidebarRows {
             let key = SidebarEntry.Key.item(node.item.id)
             let entry = cache[key] ?? SidebarEntry(key: key)
             // Only a stored change counts: updates that arrive before the store write
-            // must not undo the user's click.
+            // must not undo the user's click, and neither must a live folder's refresh state.
             if cache[key] == nil || entry.item?.payload != node.item.payload {
-                entry.isCollapsed = node.item.kind == .folder && FolderPayload.decode(node.item).collapsed
+                let isCollapsed = node.item.kind == .folder && FolderPayload.decode(node.item).collapsed
+                let wasCollapsed = cache[key]?.item.map { FolderPayload.decode($0).collapsed }
+                if isCollapsed != wasCollapsed { entry.isCollapsed = isCollapsed }
             }
             entry.item = node.item
             used[key] = entry
@@ -231,6 +237,7 @@ enum DropResolver {
                             dragged: SidebarEntry?) -> DropDestination? {
         if let parent {
             guard parent.isFolder, let folder = parent.item else { return nil }
+            if parent.isLiveFolder { return nil }  // its source decides what is in it, and the order
             if let dragged, rows.isWithin(parent, dragged) { return nil }  // into itself
             // Onto the folder: after everything in it. Between rows: `index` counts shown rows.
             let siblings = (index < 0 ? parent.children : parent.shownChildren).compactMap(\.itemID)

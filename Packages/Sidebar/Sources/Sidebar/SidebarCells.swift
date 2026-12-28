@@ -96,6 +96,8 @@ final class ItemCellView: NSTableCellView {
     var onClose: (() -> Void)?
     private var isHovered = false
     private var showsBackToPinned = false
+    /// The live folder this row shows (nil: any other row).
+    private var liveFolder: LiveFolderPayload?
 
     override init(frame: NSRect) {
         super.init(frame: frame)
@@ -140,6 +142,8 @@ final class ItemCellView: NSTableCellView {
         // Without an open editor the edit is over, however it ended.
         guard !title.isEditable || title.currentEditor() == nil else { return }
         title.isEditable = false
+        liveFolder = nil
+        toolTip = nil
         showTiles(item.titleOverride == nil)
         tiles.update(panes)
         title.stringValue = item.titleOverride ?? panes.map(\.title).joined(separator: " | ")
@@ -205,6 +209,17 @@ final class ItemCellView: NSTableCellView {
         close.isHidden = isFolder
         updateAccessories()
         setAccessibilityLabel(title.stringValue)
+        showLiveFolder(isFolder ? FolderPayload.decode(item).live : nil)
+    }
+
+    /// A live folder's own icon, status tooltip and label; clears the tooltip on other rows.
+    private func showLiveFolder(_ live: LiveFolderPayload?) {
+        liveFolder = live
+        toolTip = live?.statusText()
+        guard let live else { return }
+        icon.image = NSImage(systemSymbolName: live.symbolName, accessibilityDescription: nil)
+        icon.contentTintColor = live.lastError == nil ? .secondaryLabelColor : .systemOrange
+        setAccessibilityLabel(LiveFolderText.accessibilityLabel(title.stringValue))
     }
 
     /// Shows the speaker for a playing or muted tab; its label says what a click does.
@@ -217,6 +232,8 @@ final class ItemCellView: NSTableCellView {
 
     func setHovered(_ hovered: Bool) {
         isHovered = hovered
+        // "Updated 5 minutes ago" ages while the row is not redrawn.
+        if hovered, let liveFolder { toolTip = liveFolder.statusText() }
         backToPinned.isHidden = !(showsBackToPinned && hovered)
         Interaction.animate { close.animator().alphaValue = hovered ? 1 : 0 }
     }

@@ -24,7 +24,7 @@ public final class SidebarContainerView: NSView {
     private var lastActive: (item: SidebarItemID?, space: SpaceID?)
 
     /// `session` is the window's (the focused one's by default).
-    public init(shell: Shell, session: WindowSession? = nil) {
+    init(shell: Shell, session: WindowSession? = nil, liveFolders: LiveFolderController? = nil) {
         let session = session ?? shell.tabManager.currentSession
         self.shell = shell
         self.session = session
@@ -40,6 +40,8 @@ public final class SidebarContainerView: NSView {
         let newTab = { if !commands.perform("tab.new") { address.focus(newTab: true) } }
         outline.onNewTab = newTab
         outline.menuRegistry = shell.registry.sidebarItemMenu
+        outline.liveFolders = liveFolders
+        actions.onLeaveLiveFolder = { [weak liveFolders] key, folder in await liveFolders?.dismiss(key, in: folder) }
 
         let header = makeHeader(shell)
         let grid = Self.makeFavoritesGrid(favorites, shell: shell, actions: actions, session: session)
