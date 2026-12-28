@@ -2,7 +2,7 @@ import AppKit
 import BrowserCore
 import EngineKit
 
-/// The running browser: store, engine, TabManager, window and registries.
+/// The running browser: store, engine, TabManager, windows and registries.
 ///
 /// The app creates one at launch, installs features into `registry`, then calls
 /// `showWindow()`.
@@ -14,7 +14,10 @@ public final class Shell {
     public let registry: FeatureRegistry
     public let addressBar = AddressBarModel()
     public var overlays: OverlayHost { registry.overlays }
-    public private(set) var windowController: MainWindowController?
+    /// Open browser windows, oldest first.
+    private(set) var windowControllers: [MainWindowController] = []
+    /// The browser window commands act on: the one that was key last.
+    public var windowController: MainWindowController? { controller(of: tabManager.currentSession) }
     private var settingsController: SettingsWindowController?
     private var popups: [ObjectIdentifier: PopupWindowController] = [:]
     /// The store is loaded and the window is up.
@@ -37,8 +40,7 @@ public final class Shell {
     /// Loads state, opens the window and starts background housekeeping.
     public func showWindow() async {
         await tabManager.start()
-        let controller = MainWindowController(shell: self)
-        windowController = controller
+        let controller = addWindow(tabManager.primarySession)
         controller.showWindow(nil)
         controller.window?.makeKeyAndOrderFront(nil)
         tabManager.startHousekeeping()
@@ -50,6 +52,66 @@ public final class Shell {
         if tabManager.activeTab == nil, pending.isEmpty { registry.commands.perform("tab.new") }
     }
 
+    // MARK: Windows
+
+    /// Opens another browser window on the focused window's space, ready for a new tab.
+    public func newWindow() async {
+        let controller = addWindow(await tabManager.makeSession(showing: tabManager.activeSpaceID))
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+        windowBecameKey(controller)  // in the background no window becomes key by itself
+        registry.commands.perform("tab.new")
+    }
+
+    /// The controller of a session's window, not yet on screen.
+    func addWindow(_ session: WindowSession) -> MainWindowController {
+        let controller = MainWindowController(shell: self, session: session)
+        windowControllers.append(controller)
+        return controller
+    }
+
+    private func controller(of session: WindowSession) -> MainWindowController? {
+        windowControllers.first { $0.session === session } ?? windowControllers.first
+    }
+
+    /// Commands, the Library and overlays follow the browser window in use.
+    func windowBecameKey(_ controller: MainWindowController) {
+        guard let session = controller.session, let window = controller.window,
+              session !== tabManager.currentSession || overlays.window !== window else { return }
+        registry.library.close()
+        tabManager.makeCurrent(session)
+        attachOverlays(to: controller)
+    }
+
+    /// Whether the window may close. Closing the last one quits (after saving) instead.
+    func windowShouldClose(_ controller: MainWindowController) -> Bool {
+        guard windowControllers.count <= 1 else { return true }
+        quit()
+        return false
+    }
+
+    func windowWillClose(_ controller: MainWindowController) {
+        guard windowControllers.count > 1, let session = controller.session,
+              windowControllers.contains(where: { $0 === controller }) else { return }
+        if session === tabManager.currentSession { registry.library.close() }
+        let wasPrimary = session === tabManager.primarySession
+        windowControllers.removeAll { $0 === controller }
+        tabManager.removeSession(session)
+        if overlays.window === controller.window, let next = windowController { attachOverlays(to: next) }
+        // The oldest window left is the saved one from now on.
+        if wasPrimary { saveGeometry(of: tabManager.primarySession) }
+    }
+
+    func attachOverlays(to controller: MainWindowController) {
+        guard let window = controller.window else { return }
+        overlays.attach(to: window) { [weak root = controller.root] in root?.pageFrameInWindow ?? .zero }
+    }
+
+    private func saveGeometry(of session: WindowSession) {
+        guard let controller = controller(of: session), let frame = controller.window?.frame else { return }
+        tabManager.updateWindowGeometry(frame: frame, sidebarWidth: Double(controller.rememberedSidebarWidth))
+    }
+
     /// The main menu built from the command registry.
     public func rebuildMenu() {
         // No NSApplication yet (tests, early launch): nothing to rebuild.
@@ -59,7 +121,7 @@ public final class Shell {
 
     /// Saves pending state, then quits.
     public func quit() {
-        if let frame = windowController?.window?.frame {
+        if let frame = controller(of: tabManager.primarySession)?.window?.frame {
             tabManager.updateWindowGeometry(frame: frame, sidebarWidth: nil)
         }
         Task {
@@ -136,6 +198,9 @@ public final class Shell {
             Command(id: "tab.new", title: "New Tab", keywords: ["open"], shortcut: KeyboardShortcut("t"), menu: .file) {
                 address.focus(newTab: true)
             },
+            Command(id: "window.new", title: "New Window", shortcut: KeyboardShortcut("n"), menu: .file,
+                    isEnabled: { [weak self] in self?.isReady == true },
+                    action: { [weak self] in Task { await self?.newWindow() } }),
             Command(id: "tab.close", title: "Close Tab", shortcut: KeyboardShortcut("w"), menu: .file, menuGroup: 1,
                     isEnabled: { tabs.activeItemID != nil },
                     action: { Task { await tabs.closeActive() } }),

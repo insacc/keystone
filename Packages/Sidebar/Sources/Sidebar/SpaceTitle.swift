@@ -6,9 +6,12 @@ import SwiftUI
 /// The current space's icon and name above its pinned tabs, like Arc.
 struct SpaceTitle: View {
     let tabs: TabManager
+    /// The window it sits in; nil follows the focused one.
+    var session: WindowSession?
+    private var windowSession: WindowSession { session ?? tabs.currentSession }
 
     var body: some View {
-        if let space = tabs.activeSpace {
+        if let space = windowSession.activeSpace {
             HStack(spacing: 8) {
                 Self.icon(space.icon)
                     .frame(width: 16, height: 16)

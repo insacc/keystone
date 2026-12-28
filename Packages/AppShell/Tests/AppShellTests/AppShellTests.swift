@@ -290,6 +290,6 @@ private final class OwnCardsView: NSView, DrawsOwnPageCards {}
 @Test func registeredSidebarContentIsKept() {
     let registry = FeatureRegistry()
     let custom = NSView()
-    registry.sidebarContent.setContent { _ in custom }
+    registry.sidebarContent.setContent { _, _ in custom }
     #expect(registry.sidebarContent.makeContent != nil)
 }

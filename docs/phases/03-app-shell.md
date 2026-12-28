@@ -10,7 +10,7 @@
 - A crashed tab shows a native "This page crashed" notice with a Reload button.
 - The window frame and sidebar width are saved through `BrowserStore.windowState` and restored on launch.
   - A saved frame that no longer fits any screen is ignored.
-- Closing the window quits. `Shell.quit()` saves first. SIGTERM takes the same path.
+- Closing the last window quits. `Shell.quit()` saves first. SIGTERM takes the same path.
 
 **TabManager** (`@MainActor @Observable`)
 - Maps BrowserCore sidebar items to engine tabs.
@@ -110,9 +110,49 @@ Manual (needs a person at the keyboard):
 - Drag the sidebar divider, quit and relaunch: the width is kept.
 - Visit `chrome://crash` in a tab: the crash notice appears, and Reload recovers.
 
+## Multiple windows
+
+**What was built**
+- File › New Window (⌘N, `window.new`) opens another browser window: 22 pt right of and below the
+  focused one, same size and space, nothing selected, command bar open. Near a screen edge it is
+  kept inside the screen, so the offset can be smaller.
+- `WindowSession` holds what one window shows: space, contents, selected item, pages on screen.
+  `TabManager.sessions` lists them, and `currentSession` is the browser window that was key last.
+- `TabManager.activeItemID`, `activeSpaceID`, `contents` and the like answer for `currentSession`,
+  so commands and features act on the focused window. Views that draw a window read its session.
+- While `pageGroup` and `pageContent` closures run, those properties answer for the window being
+  drawn (`reading(_:_:)`). A split in a background window therefore keeps its panes.
+- A page is on screen in one window. Selecting its tab elsewhere moves the page (a split moves
+  whole); the first window shows "This tab is open in another window" with **Show Here**.
+- Switching space, or closing a tab, never picks a tab that another window is showing.
+- Links open in the window of the page they came from. A link dropped on a sidebar opens in that
+  sidebar's window, focused or not.
+- `OverlayHost` follows the focused window and dismisses what was open. The Library closes too.
+- Closing a window keeps its tabs. Closing the last one quits.
+- `primarySession` is the window saved for the next launch. When it closes, the oldest one left
+  takes over.
+- Idle unloading and archiving (the Archive feature's too) spare tabs selected in any window, and
+  focusing another window does not pop a playing video out.
+
+**Known limits**
+- The space theme is app-wide (`Palette`), so every window takes the focused window's colours.
+- Only the primary window is restored at relaunch.
+- Dragging a tab onto a window that shows another space does what the drop code did before.
+- URL bar accessories (site controls) in a background window describe the focused window's tab.
+- The notice stays when the other window moves on to another tab or closes; **Show Here** brings
+  the page back.
+- In a background window's split, the first click focuses the window, not the pane.
+
+**Manual test**
+1. ⌘N: the second window appears offset, with the command bar over it. Open a site.
+2. Open, pin, reorder and close tabs in one window; the other window's sidebar follows.
+3. Click window A's tab in window B: the page moves, A shows the notice. Click Show Here.
+4. Ctrl+2 in B: A keeps its space. Click A: its own space, tab and page are still there.
+5. ⌘T in B, then click A: the command bar closes. Open the Library in A, then click B: it closes.
+6. Close B (⇧⌘W): A is unchanged. Close A: Keystone quits. Relaunch: A's frame, space and tab.
+
 ## Left for later
 
-- Multiple windows. `Shell` holds one `MainWindowController`, and closing it quits.
 - Popups belong to no sidebar item, so closing their opener leaves them open.
 - Permission prompts, context menu and the address field are stand-ins. Phases 9 and 6 replace them, and Phase 5 replaces the sidebar.
 - Sleeping tabs show a fresh load when restored. A snapshot placeholder would be nicer.

@@ -7,6 +7,8 @@ import SwiftUI
 /// plain tab list, plus whatever modules registered in SidebarSectionRegistry.
 struct SidebarView: View {
     let tabs: TabManager
+    /// The window it sits in; actions go through `tabs`.
+    let session: WindowSession
     @Bindable var address: AddressBarModel
     let sections: SidebarSectionRegistry
     @FocusState private var addressFocused: Bool
@@ -24,18 +26,18 @@ struct SidebarView: View {
         .padding(.top, 36)  // traffic lights
         .padding(.bottom, 10)
         .onChange(of: address.focusRequest) { addressFocused = true }
-        .onChange(of: tabs.activeTab?.state.url) { if !addressFocused { syncAddress() } }
-        .onChange(of: tabs.activeItemID) { syncAddress() }
+        .onChange(of: session.activeTab?.state.url) { if !addressFocused { syncAddress() } }
+        .onChange(of: session.activeItemID) { syncAddress() }
     }
 
     private var navigationBar: some View {
         HStack(spacing: 4) {
             Spacer()
-            iconButton("chevron.left", "Back", enabled: tabs.activeTab?.state.canGoBack == true) { tabs.activeTab?.goBack() }
-            iconButton("chevron.right", "Forward", enabled: tabs.activeTab?.state.canGoForward == true) {
-                tabs.activeTab?.goForward()
+            iconButton("chevron.left", "Back", enabled: session.activeTab?.state.canGoBack == true) { session.activeTab?.goBack() }
+            iconButton("chevron.right", "Forward", enabled: session.activeTab?.state.canGoForward == true) {
+                session.activeTab?.goForward()
             }
-            iconButton("arrow.clockwise", "Reload", enabled: tabs.activeTab != nil) { tabs.activeTab?.reload() }
+            iconButton("arrow.clockwise", "Reload", enabled: session.activeTab != nil) { session.activeTab?.reload() }
         }
     }
 
@@ -60,8 +62,8 @@ struct SidebarView: View {
     private var tabList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 2) {
-                ForEach(tabs.contents.pinned) { node in row(node.item, depth: 0) }
-                if !tabs.contents.pinned.isEmpty { Divider().padding(.vertical, 4) }
+                ForEach(session.contents.pinned) { node in row(node.item, depth: 0) }
+                if !session.contents.pinned.isEmpty { Divider().padding(.vertical, 4) }
                 Button {
                     address.focus(newTab: true)
                 } label: {
@@ -70,14 +72,14 @@ struct SidebarView: View {
                         .padding(.horizontal, 6)
                 }
                 .buttonStyle(ChromeButtonStyle(cornerRadius: CornerRadius.row))
-                ForEach(tabs.contents.today) { node in row(node.item, depth: 0) }
+                ForEach(session.contents.today) { node in row(node.item, depth: 0) }
             }
         }
         .frame(maxHeight: .infinity)
     }
 
     private func row(_ item: SidebarItem, depth: Int) -> some View {
-        let isActive = item.id == tabs.activeItemID
+        let isActive = item.id == session.activeItemID
         let state = tabs.tabStates[item.id]
         return HStack(spacing: 6) {
             favicon(state)
@@ -124,6 +126,6 @@ struct SidebarView: View {
     }
 
     private func syncAddress() {
-        address.text = tabs.activeTab?.state.url?.absoluteString ?? ""
+        address.text = session.activeTab?.state.url?.absoluteString ?? ""
     }
 }

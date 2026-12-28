@@ -13,7 +13,8 @@ extension TabManager {
         guard idleUnloadMinutes > 0 else { return [] }
         let cutoff = now().addingTimeInterval(-Double(idleUnloadMinutes) * 60)
         var unloaded: [SidebarItemID] = []
-        for (id, tab) in liveTabs where id != activeItemID && !visibleItemIDs.contains(id)
+        let inUse = sessions.reduce(into: Set(sessions.compactMap(\.activeItemID))) { $0.formUnion($1.visibleItemIDs) }
+        for (id, tab) in liveTabs where !inUse.contains(id)
             && !tab.state.isUnloaded && !tab.state.isAudible {
             if (lastActivated[id] ?? .distantPast) < cutoff {
                 tab.unload()
@@ -25,15 +26,19 @@ extension TabManager {
 
     /// Items on screen count as used until they leave it, not only when opened.
     func markVisibleItemsActive() {
-        for id in visibleItemIDs where !closedItems.contains(id) {
+        for session in sessions { markVisibleItemsActive(in: session) }
+    }
+
+    func markVisibleItemsActive(in session: WindowSession) {
+        for id in session.visibleItemIDs where !closedItems.contains(id) {
             store.markActive(id, at: now())
         }
     }
 
-    /// Archives stale Today tabs (BrowserCore rules) except the active and audible
-    /// ones, and closes their engine tabs.
+    /// Archives stale Today tabs (BrowserCore rules) except audible ones and those
+    /// active in a window, and closes their engine tabs.
     public func archiveStaleTabs() async {
-        let keep = Set(liveTabs.filter { $0.key == activeItemID || $0.value.state.isAudible }.keys)
+        let keep = Set(liveTabs.filter { $0.value.state.isAudible }.keys).union(sessions.compactMap(\.activeItemID))
         guard (try? await store.archiveStaleTabs(at: now(), keeping: keep)) != nil else { return }
         for id in Array(liveTabs.keys) where !isFavoriteSession(id) {
             guard (try? await store.item(id)) == nil else { continue }
@@ -46,13 +51,15 @@ extension TabManager {
     /// Archives one item (a tab, or a folder with its tabs) and closes its engine
     /// tabs. The active item is replaced by a neighbour.
     public func archive(_ id: SidebarItemID, reason: ArchiveEntry.Reason) async {
-        if id == activeItemID {
-            if let next = neighbour(of: id) { await activate(next) } else { show(nil) }
+        let session = currentSession
+        if id == session.activeItemID {
+            if let next = neighbour(of: id, in: session) { await activate(next, in: session) } else { show(nil, in: session) }
         }
         let members = ((try? await store.items(in: item(id)?.spaceID ?? activeSpaceID ?? SpaceID(""))) ?? [])
             .filter { $0.id == id || $0.parentID == id }
         await store.flush()
         guard (try? await store.archive(id, reason: reason)) != nil else { return }
+        deselect(Set(members.map(\.id) + [id]), except: session)
         for member in members.map(\.id) + [id] {
             discardTab(member)
             itemsByID[member] = nil
@@ -128,11 +135,13 @@ extension TabManager {
     /// A page asked for a new tab: background tabs open right below the opener.
     func openRequested(_ url: URL, from opener: any EngineTab, disposition: NewTabDisposition,
                        userGesture: Bool = false) async {
+        // The opener's window, which need not be the focused one.
+        let session = itemID(for: opener).flatMap { self.session(showing: $0) } ?? currentSession
         // A feature (Air Traffic Control) may open it elsewhere.
         if eventHooks.newTab?(url, opener, disposition) == true { return }
         // Peek shows clicked links over the opener.
         if userGesture, eventHooks.peek?(url, opener, disposition) == true { return }
-        await openTab(url, placement: await placement(below: opener), activate: disposition != .background)
+        await openTab(url, placement: await placement(below: opener), activate: disposition != .background, in: session)
     }
 
     /// Opens the previous or next page of a tab's history in a background tab; the tab itself stays put.
@@ -155,7 +164,7 @@ extension TabManager {
             itemByTab[ObjectIdentifier(tab)] = nil
             tasks.removeValue(forKey: "tab-\(id)")?.cancel()
             tabStates[id] = nil
-            if activeItemID == id { activeTab = nil }
+            for session in sessions where session.activeItemID == id { session.activeTab = nil }
         }
         onTabClosed?(tab)
     }
@@ -172,6 +181,7 @@ extension TabManager {
     }
 
     func persistWindowState() {
+        copyPrimarySession()
         tasks["window-state"]?.cancel()
         tasks["window-state"] = Task { [weak self] in
             try? await Task.sleep(for: .milliseconds(300))
@@ -180,9 +190,16 @@ extension TabManager {
         }
     }
 
+    /// One window is saved: the primary one.
+    private func copyPrimarySession() {
+        windowState.activeSpaceID = primarySession.activeSpaceID
+        windowState.activeItemBySpace = primarySession.activeItemBySpace
+    }
+
     /// Saves everything pending now (call before quitting).
     public func saveNow() async {
         tasks["window-state"]?.cancel()
+        copyPrimarySession()
         try? await store.saveWindowState(windowState)
         markVisibleItemsActive()
         await store.flush()

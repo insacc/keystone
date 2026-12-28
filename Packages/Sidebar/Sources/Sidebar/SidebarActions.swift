@@ -34,13 +34,13 @@ final class SidebarActions {
         }
     }
 
-    /// A URL dropped from outside (a link, a page) becomes a tab at the destination.
-    func openDropped(_ url: URL, at destination: DropDestination) async {
-        guard let space = tabs.activeSpaceID else { return }
+    /// A URL dropped from outside (a link, a page) becomes a tab at the destination, shown in the
+    /// window it was dropped on. A drop does not focus that window, so `space` and `session` are its own.
+    func openDropped(_ url: URL, at destination: DropDestination, space: SpaceID, in session: WindowSession) async {
         guard let item = try? await store.createTab(in: space, url: url.absoluteString,
                                                     section: destination.section, parent: destination.parent,
                                                     placement: destination.placement) else { return }
-        await tabs.activate(item.id)
+        await tabs.activate(item.id, in: session)
     }
 
     func togglePinned(_ item: SidebarItem) async {

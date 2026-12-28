@@ -22,6 +22,7 @@ extension TabManager {
     /// uses the same profile; otherwise the page reloads in that profile.
     @discardableResult
     public func adopt(_ tab: any EngineTab, into space: SpaceID) async -> SidebarItemID? {
+        let session = currentSession
         let url = tab.state.url
         guard let item = try? await store.createTab(in: space, url: url?.absoluteString ?? "about:blank",
                                                     placement: .top) else { return nil }
@@ -34,12 +35,7 @@ extension TabManager {
         } else {
             tab.close()
         }
-        if space != activeSpaceID {
-            windowState.activeItemBySpace[space] = item.id
-            await switchToSpace(space)
-        } else {
-            await activate(item.id)
-        }
+        await activate(item.id, in: session)  // switches the window to `space` when needed
         return item.id
     }
 }

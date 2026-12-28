@@ -17,6 +17,9 @@ final class FavoritesModel {
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var dragObservers: [any NSObjectProtocol] = []
 
+    /// The window closed: its sidebar stops following the store.
+    deinit { task?.cancel() }
+
     func start(_ store: BrowserStore) {
         task?.cancel()
         task = Task { [weak self] in
@@ -57,6 +60,9 @@ struct FavoritesGrid: View {
     let tabs: TabManager
     let actions: SidebarActions
     var menuRegistry = SidebarItemMenuRegistry()
+    /// The window it sits in; nil follows the focused one.
+    var session: WindowSession?
+    private var windowSession: WindowSession { session ?? tabs.currentSession }
     @State private var isTargeted = false
 
     /// Arc's Favorites: short cards of a fixed height that share the row's width.
@@ -104,24 +110,28 @@ struct FavoritesGrid: View {
         .accessibilityIdentifier("favorites")
     }
 
+    /// The favorite's own page in this window's space.
+    private func pageID(of favorite: Favorite) -> SidebarItemID? {
+        tabs.favoriteSessionID(for: favorite.id, in: windowSession.activeSpaceID)
+    }
+
     /// Idle without a live page, even when selected: a page can close itself (`window.close()`).
     func tileState(_ favorite: Favorite) -> FavoriteTile.State {
-        guard let session = tabs.favoriteSessionID(for: favorite.id),
-              let page = tabs.tabStates[session] else { return .idle }
-        if tabs.activeItemID == session { return .active }
+        guard let pageID = pageID(of: favorite), let page = tabs.tabStates[pageID] else { return .idle }
+        if windowSession.activeItemID == pageID { return .active }
         return page.isUnloaded ? .idle : .loaded
     }
 
     /// The sound state of the favorite's own page; silent when it has none.
     func tileAudio(_ favorite: Favorite) -> TabAudio {
-        guard let session = tabs.favoriteSessionID(for: favorite.id) else { return .silent }
-        return TabAudio(tabs.tabStates[session])
+        guard let pageID = pageID(of: favorite) else { return .silent }
+        return TabAudio(tabs.tabStates[pageID])
     }
 
     /// Mutes or unmutes the page the tile's badge reflects, without switching tabs.
     private func toggleMute(_ favorite: Favorite) {
-        guard let session = tabs.favoriteSessionID(for: favorite.id) else { return }
-        actions.toggleMute(session)
+        guard let pageID = pageID(of: favorite) else { return }
+        actions.toggleMute(pageID)
     }
 
     private func menu(for favorite: Favorite) -> FavoriteMenu {
@@ -138,7 +148,7 @@ struct FavoritesGrid: View {
 
     /// The favicon of a tab showing this favorite's site: the active tab first, else any tab.
     private func liveTabState(_ favorite: Favorite) -> TabState? {
-        if let active = tabs.activeTab?.state, FavoriteMatching.matches(favorite, url: active.url),
+        if let active = windowSession.activeTab?.state, FavoriteMatching.matches(favorite, url: active.url),
            active.faviconData != nil { return active }
         return tabs.tabStates.values.first { $0.faviconData != nil && FavoriteMatching.matches(favorite, url: $0.url) }
     }

@@ -123,10 +123,10 @@ final class AutoArchiver {
 
     // REQUEST: docs/requests/08-archive.md (camera / microphone in use). Until
     // EngineKit reports capture, tabs using them are only protected while audible.
-    /// Tabs that must stay: the active one, audible ones.
+    /// Tabs that must stay: the active one in each window, audible ones.
     var protected: Set<SidebarItemID> {
         var ids = Set(tabs.tabStates.filter { $0.value.isAudible }.keys)
-        if let active = tabs.activeItemID { ids.insert(active) }
+        ids.formUnion(tabs.sessions.compactMap(\.activeItemID))
         return ids
     }
 
