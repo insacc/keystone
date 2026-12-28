@@ -5,11 +5,21 @@ import AppShell
 @MainActor
 public struct SidebarFeature: KeystoneFeature {
     public static let id = "sidebar"
+    static let newLiveFolderCommandID = "sidebar.newLiveFolder"
 
     public init() {}
 
     public func register(in registry: FeatureRegistry) {
-        registry.sidebarContent.setContent { shell, session in SidebarContainerView(shell: shell, session: session) }
+        let liveFolders = registry.shell.map(makeLiveFolders)
+        if let liveFolders { registry.keepAlive(liveFolders) }
+        registry.sidebarContent.setContent { [weak liveFolders] shell, session in
+            SidebarContainerView(shell: shell, session: session, liveFolders: liveFolders)
+        }
+        registry.commands.register(Command(id: Self.newLiveFolderCommandID, title: LiveFolderText.newLiveFolder,
+                                           keywords: ["rss", "atom", "feed", "github", "pull requests"],
+                                           menu: .file) { [weak liveFolders] in
+            liveFolders?.showNewFolderSheet()
+        })
         registry.commands.register(Command(id: "sidebar.newFolder", title: "New Folder", keywords: ["group"],
                                            // ⌥⌘N is New Quick Window (Phase 11).
                                            shortcut: KeyboardShortcut("n", modifiers: [.command, .option, .shift]),
@@ -23,5 +33,12 @@ public struct SidebarFeature: KeystoneFeature {
             let ids = tabs.contents.today.map(\.item.id)
             Task { await SidebarActions(tabs: tabs).clearToday(ids) }
         })
+    }
+
+    private func makeLiveFolders(_ shell: Shell) -> LiveFolderController {
+        let controller = LiveFolderController(tabs: shell.tabManager)
+        controller.window = { [weak shell] in shell?.windowController?.window }
+        controller.start()
+        return controller
     }
 }

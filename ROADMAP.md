@@ -10,7 +10,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 | [x] | 2 EngineKit (protocols + FakeEngine, CEF bridge, EngineKitDemo, integration test in check.sh) | `02-enginekit` | EngineKit |
 | [x] | 3 App shell and TabManager (window, TabManager, 5 registries, temp UI; Google sign-in left for manual check) | `03-app-shell` | AppShell, App |
 | [x] | 4 Data model and persistence (GRDB, BrowserStore, FTS5 history, ~96% coverage) | `04-data-model` | BrowserCore |
-| [x] | 5 Sidebar (outline with nested folders and drag and drop, favorites, Cmd-S hide and hover reveal; drag feel to confirm by hand) | `05-sidebar` | Sidebar |
+| [x] | 5 Sidebar (outline with nested folders and drag and drop, favorites, Cmd-S hide and hover reveal; drag feel to confirm by hand; live folders (RSS/Atom, GitHub pull requests)) | `05-sidebar` | Sidebar |
 | [x] | 6 Command bar and history (ranked grouped results, suggestions, History window, reopen/copy commands) | `06-command-bar` | CommandBar |
 | [x] | 7 Spaces and profiles (switcher, sheets, Ctrl+1-9 / ⌥⌘arrows / swipe, Move to Space, isolated profiles + Profiles pane) | `07-spaces` | Spaces |
 | [x] | 8 Auto-archive and archive (per-space interval, scheduler, archive window, ⇧⌘T across spaces, "Archived" in command bar) | `08-archive` | Archive |

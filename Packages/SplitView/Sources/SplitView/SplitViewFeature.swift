@@ -145,11 +145,18 @@ final class SplitViewComponents {
         return container
     }
 
-    /// A click in another pane focuses it (the URL bar and shortcuts follow).
+    /// A click in another pane focuses it (the URL bar and shortcuts follow). Any click
+    /// also clears leftover drop zones; one aimed at their panel is used up by that.
     private func watchClicks() {
-        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] event in
-            MainActor.assumeIsolated { self?.focusPane(at: event) }
-            return event
+        let clicks: NSEvent.EventTypeMask = [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        clickMonitor = NSEvent.addLocalMonitorForEvents(matching: clicks) { [weak self] event in
+            let swallow = MainActor.assumeIsolated { () -> Bool in
+                guard let self else { return false }
+                let hitStalePanel = self.dismissStaleDropZones(for: event)
+                self.focusPane(at: event)
+                return hitStalePanel
+            }
+            return swallow ? nil : event
         }
     }
 
@@ -177,6 +184,17 @@ final class SplitViewComponents {
         })
     }
 
+    /// A mouse-down can't happen during a sidebar drag (the button is held), so drop zones
+    /// still on screen at a click are left over from a drag whose end was never reported.
+    /// Returns true when the click was aimed at the leftover panel.
+    @discardableResult
+    func dismissStaleDropZones(for event: NSEvent) -> Bool {
+        guard let overlays, overlays.isShowing(Self.dropOverlayID) else { return false }
+        let hitPanel = event.window != nil && event.window === overlays.panel(Self.dropOverlayID)
+        overlays.hide(Self.dropOverlayID)
+        return hitPanel
+    }
+
     private func showDropZones(dragging: SidebarItemID?) {
         guard let overlays, let active = tabs.activeItemID, let dragging,
               tabs.item(dragging)?.kind == .tab else { return }
@@ -201,6 +219,11 @@ final class SplitViewComponents {
                     await controller.drop(id, on: active, edge: edge)
                 }
             }
+        }
+        // Only while the panel still shows these zones: a late end can't close a newer overlay.
+        zones.onDragEnded = { [weak overlays, weak zones] in
+            guard let overlays, let zones, overlays.panel(Self.dropOverlayID)?.contentView === zones else { return }
+            overlays.hide(Self.dropOverlayID)
         }
         overlays.showView(Self.dropOverlayID, view: zones, at: .page(CGRect(origin: .zero, size: size)),
                           options: .init(takesFocus: false, dismissOnOutsideClick: false, cornerRadius: CornerRadius.card,
