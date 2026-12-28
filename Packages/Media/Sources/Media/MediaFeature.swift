@@ -5,7 +5,7 @@ import EngineKit
 import SwiftUI
 
 /// Picture in Picture, the sidebar media card with Now Playing and media keys,
-/// and developer mode for local sites.
+/// developer mode for local sites, and a way out for pages whose media needs DRM.
 @MainActor
 public struct MediaFeature: KeystoneFeature {
     public static let id = "media"
@@ -31,6 +31,7 @@ final class MediaComponents {
     let pipTitle: PictureInPictureTitle
     let pipLiveSeek: PictureInPictureLiveSeek
     let devToolbar: DevToolbarModel
+    let protectedMedia: ProtectedMediaModel
     let nowPlaying: NowPlayingBridge
     private var appObservers: [any NSObjectProtocol] = []
 
@@ -43,6 +44,7 @@ final class MediaComponents {
         pipTitle = PictureInPictureTitle(tabs: tabs, center: center, pip: pip, titleMask: titleMask)
         pipLiveSeek = PictureInPictureLiveSeek(tabs: tabs, title: pipTitle, titleMask: titleMask)
         devToolbar = DevToolbarModel(tabs: tabs, overlays: overlays)
+        protectedMedia = ProtectedMediaModel(tabs: tabs)
         nowPlaying = NowPlayingBridge(media: center, publisher: publisher)
         center.onChange = { [weak nowPlaying] in nowPlaying?.update() }
     }
@@ -51,8 +53,14 @@ final class MediaComponents {
         registry.keepAlive(self)
         let hooks = tabs.eventHooks
         hooks.mediaSessionChanged = { [center] tab, session in center.sessionChanged(tab, session) }
-        hooks.consoleMessage = { [devToolbar] tab, message in devToolbar.consoleMessage(tab, message) }
-        hooks.tabClosed = { [center] tab in center.tabClosed(tab) }
+        hooks.consoleMessage = { [devToolbar, protectedMedia] tab, message in
+            devToolbar.consoleMessage(tab, message)
+            protectedMedia.consoleMessage(tab, message)
+        }
+        hooks.tabClosed = { [center, protectedMedia] tab in
+            center.tabClosed(tab)
+            protectedMedia.tabClosed(tab)
+        }
         hooks.activationRequested = { [weak self, weak shell = registry.shell] tab in
             Task { await self?.returnToTab(tab, shell: shell) }
         }
@@ -61,6 +69,10 @@ final class MediaComponents {
         // keepAlive above holds self; weak avoids a cycle through the registry.
         registry.sidebarSections.register(SidebarSection(id: "media.card", placement: .bottom, order: 90) { [weak self] in
             MediaCard(media: center, onClose: { id in Task { await self?.close(id) } })
+        })
+        let protectedMedia = protectedMedia
+        registry.urlBarAccessories.register(URLBarAccessory(id: "media.protectedMedia", placement: .trailing, order: 85) {
+            ProtectedMediaButton(model: protectedMedia)
         })
         let pip = pip
         let devToolbar = devToolbar
@@ -95,6 +107,7 @@ final class MediaComponents {
         let tabs = tabs
         let pip = pip
         let center = center
+        let protectedMedia = protectedMedia
         registry.commands.register(Command(id: "media.pictureInPicture", title: "Picture in Picture",
                                            keywords: ["pip", "pop out", "video"], menu: .view, menuGroup: 8,
                                            isEnabled: { tabs.activeTab?.state.hasVideoPlaying == true },
@@ -110,6 +123,11 @@ final class MediaComponents {
                                            keywords: ["music", "pause", "resume"],
                                            isEnabled: { center.current != nil },
                                            action: { if let id = center.current?.id { Task { await center.togglePlay(id) } } }))
+        registry.commands.register(Command(id: "media.openInSafari", title: "Open Page in Safari",
+                                           keywords: ["drm", "widevine", "netflix", "protected", "other browser"],
+                                           isEnabled: { protectedMedia.activeURLNeedsFallback != nil
+                                               && !protectedMedia.installedBrowsers().isEmpty },
+                                           action: { Task { await protectedMedia.openActiveInPrimary() } }))
     }
 
     private func observe() {
@@ -179,6 +197,7 @@ final class MediaComponents {
     func tabsChanged() async {
         center.refresh()
         devToolbar.update()
+        protectedMedia.update()
         await pip.activeTabChanged()
     }
 }

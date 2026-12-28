@@ -29,6 +29,7 @@ struct SidebarBottomBar: View {
                     guard let space = tabs.activeSpaceID else { return }
                     Task { await actions.newFolder(in: space) }
                 }
+                Button(LiveFolderText.newLiveFolder) { _ = registry.commands.perform(SidebarFeature.newLiveFolderCommandID) }
                 if registry.commands.command("note.new") != nil {
                     Button("New Note") { _ = registry.commands.perform("note.new") }
                 }

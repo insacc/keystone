@@ -11,6 +11,8 @@ final class DropZoneView: NSView {
         didSet { if hovered != oldValue { needsDisplay = true } }
     }
     var onDrop: ((SidebarItemID, SplitEdge) -> Void)?
+    /// Called when the drag session that reached these zones ends, dropped or not.
+    var onDragEnded: (() -> Void)?
     /// False when the dragged tab cannot split the page: the view still covers it,
     /// so the page does not load the dragged tab's URL.
     var acceptsDrops = true {
@@ -48,6 +50,11 @@ final class DropZoneView: NSView {
     }
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) { hovered = nil }
+
+    override func draggingEnded(_ sender: any NSDraggingInfo) {
+        hovered = nil
+        onDragEnded?()
+    }
 
     override func performDragOperation(_ sender: any NSDraggingInfo) -> Bool {
         defer { hovered = nil }

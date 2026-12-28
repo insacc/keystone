@@ -1,8 +1,10 @@
+import AppKit
 import AppShell
 import BrowserCore
 import EngineKit
 import Foundation
 @testable import Protection
+import SwiftUI
 import Testing
 
 @MainActor
@@ -43,6 +45,29 @@ private struct Harness {
         controller.stop()
         try? FileManager.default.removeItem(at: directory)
     }
+}
+
+/// The blocked count is never cut off: in a narrow sidebar the address gives way instead.
+@MainActor
+@Test func shieldCountKeepsItsWidthInATightURLBar() async throws {
+    let harness = try await Harness()
+    defer { harness.cleanUp() }
+    let tab = try await harness.open("https://news.example/")
+    try await harness.finishLoading(tab)
+    let shield = try #require(harness.shell.registry.urlBarAccessories.accessories(in: .trailing)
+        .first { $0.id == "protection.shield" })
+    func width(offered: CGFloat) -> CGFloat {
+        NSHostingController(rootView: shield.makeView()).sizeThatFits(in: CGSize(width: offered, height: 36)).width
+    }
+    let iconOnly = width(offered: 500)
+    for _ in 0..<15 {
+        _ = harness.engine.filter(FilterRequest(url: URL(string: "https://ads.example/a.js")!, resourceType: .script,
+                                                initiator: "https://news.example/", tabID: tab.id))
+    }
+    #expect(harness.controller.blockedCount(for: tab) == 15)
+    let whole = width(offered: 500)
+    #expect(whole > iconOnly + 8, "the count shows")
+    #expect(width(offered: 20) == whole)
 }
 
 @MainActor

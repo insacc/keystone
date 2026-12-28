@@ -32,6 +32,7 @@ final class Essentials {
     let downloads = DownloadsModel()
     let permissions: PermissionsController
     let switcher: TabSwitcher
+    let shortcutsEditor: ShortcutsEditor
     var contextMenu: PageContextMenu
     /// The sidebar was visible before a page went full screen.
     private var fullscreen: (enteredWindowFullScreen: Bool, sidebarWasHidden: Bool)?
@@ -45,6 +46,7 @@ final class Essentials {
         zoom = ZoomController(tabs: shell.tabManager, toaster: toaster)
         permissions = PermissionsController(store: shell.store, overlays: shell.overlays)
         switcher = TabSwitcher(tabs: shell.tabManager)
+        shortcutsEditor = ShortcutsEditor(commands: registry.commands, shortcuts: registry.shortcuts, store: shell.store)
         contextMenu = PageContextMenu(tabs: shell.tabManager, toaster: toaster)
     }
 
@@ -92,12 +94,13 @@ final class Essentials {
             SitePermissionsView(controller: permissions)
         })
         registry.settingsPanes.register(SettingsSection(id: "shortcuts", tab: .shortcuts, title: "Shortcuts",
-                                                        icon: "keyboard", order: 0) { [registry] in
-            ShortcutsSettingsView(registry: registry)
+                                                        icon: "keyboard", order: 0) { [shortcutsEditor] in
+            ShortcutsSectionView(editor: shortcutsEditor)
         })
     }
 
     private func loadSettings() async {
+        await shortcutsEditor.load()
         if let path = try? await tabs.store.setting(DownloadsModel.folderKey, as: String.self) {
             downloads.folder = URL(fileURLWithPath: path, isDirectory: true)
         }

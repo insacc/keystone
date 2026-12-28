@@ -92,7 +92,20 @@ Hiding: ⌘S (`sidebar.toggle`, in AppShell) collapses the sidebar and the page 
 - Swiping sideways over it does not switch spaces.
 - Arc's Media, Easels and Boosts have no equivalent here; Notes stands in for Easels. History keeps its own window (⌘Y).
 
-Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Quick Window in Phase 11) and `sidebar.clearToday`.
+Commands: `sidebar.newFolder` (⌥⇧⌘N; ⌥⌘N went to Quick Window in Phase 11), `sidebar.newLiveFolder` and `sidebar.clearToday`.
+
+### Live folders
+
+A live folder is a Pinned folder that fills itself from an outside source, as in Arc. Create one with "New Live Folder…" in the "+" menu, the tab list's empty-area menu, the File menu or the command bar.
+
+- **Sources**: an RSS or Atom feed (one tab per entry), or a public GitHub repository's open pull requests (one tab each, titled "#12 Title").
+- **Limits**: the first 25 entries, feeds up to 5 MB, https only. `http://` addresses are upgraded, because the app has no App Transport Security exception. GitHub allows 60 requests an hour without signing in.
+- **Refreshing**: 10 seconds after launch and every minute, folders whose last attempt is at least 30 minutes old refresh. "Refresh" in the folder's menu does it now. A failed refresh keeps the tabs, turns the icon into an orange triangle and shows the reason in the tooltip and menu.
+- **Matching**: an entry's link is its tab's `pinnedURL`. A refresh adds, removes, retitles and reorders tabs. It never touches names the user gave, splits made from entries, or tabs that are open; an open tab whose entry is gone goes at the first refresh after it is closed.
+- **Other tabs in the folder**: closing a split's pane, or separating a split, can leave a tab in the folder that the source never listed. The folder records the tabs it added (`LiveFolderPayload.added`, item id to entry link), and a refresh only deletes, retitles or reorders those.
+- **Dismissing**: "Remove from Folder", or dragging a tab out, keeps that entry from coming back while the source still lists it. Nothing can be dropped into a live folder.
+- **Storage**: the source and refresh state are in the folder's payload (`FolderPayload.live`), next to `collapsed`. Always change that payload inside one `updateItem` transaction, and decode it with `FolderPayload.decode`: a plain `JSONDecoder` fails on its dates.
+- **Code**: `LiveFolderSource.swift` (types, input parsing, strings), `LiveFolderFetcher.swift` (download and parsing), `LiveFolderController.swift` (schedule and store changes), `LiveFolderSheet.swift`.
 
 ## How to test
 
@@ -116,6 +129,7 @@ The tests cover:
 - folder collapse state, and which rows a collapsed folder keeps (nested folders, splits, drops, clicks, arrow keys, accessibility);
 - everything surviving a restart (on-disk database);
 - the container filling the outline from TabManager;
+- live folders: reading addresses, RSS, Atom and GitHub answers and every error; creating, refreshing, scheduling, removing, dragging out, refused drops, menus and the sheet (with a fake loader, so without network);
 - the Library taking the sidebar's place, and closing on Escape or when another tab or space is shown.
 
 The Library's registry, widths and hidden-sidebar behaviour are tested in AppShell (`LibraryTests.swift`).
@@ -130,6 +144,12 @@ Manual checks:
 - Play sound in a tab (a `<video>`, a detached `new Audio(url).play()`, or an `OscillatorNode` on `ctx.destination`): the row's speaker appears within about a second and hides after pausing or `ctx.suspend()`. Click it, right-click › Mute, or use ⌃⌘M: every indicator (row, favorite badge, media card, menu) shows the same state.
 - Visit four pages in one tab and hold Back: the three earlier pages are listed. Keep holding, drag to the last one and release; Forward then leads through the others. Repeat with Escape (nothing changes), with a quick click (one page back), in the sidebar revealed at the window's edge, and in a pinned tab with a page on another site (it loads in the tab, not in a Peek).
 - Visit pages A, B and C in one Today tab and ⌘-click Back: B opens in a background tab directly below, and the tab stays selected on C with Back and Forward enabled as before. Go back to B and ⌘-click Forward: C opens the same way. A plain click and ⌘[ / ⌘] still navigate in place, and ⌘-clicking a disabled button does nothing.
+- Live folders (launch with `KEYSTONE_DATA_DIR` set to a scratch directory):
+  - "+" › New Live Folder…, enter `https://github.com/swiftlang/swift/releases.atom`: a folder with the releases appears at the bottom of Pinned. A feed served by `python3 -m http.server` does not work, because it is plain http.
+  - Choose GitHub Pull Requests and enter `swiftlang/swift`: 25 tabs titled "#number title" appear.
+  - Turn Wi-Fi off and choose Refresh in the folder's menu: its tabs stay, the icon becomes an orange triangle, and the tooltip says why. Turn it on and refresh: both return to normal.
+  - Drag a tab onto the folder: no drop indicator. Drag one of its tabs out to Pinned and refresh: it is not added again.
+  - Collapse the folder, quit and relaunch: it is still collapsed and still refreshes.
 - ⌘S hides the sidebar; moving the pointer to the left edge reveals it, and it hides again when the pointer leaves.
 - Row animations (launch with `KEYSTONE_DATA_DIR` set to a scratch directory, open 6 Today tabs):
   - Close a middle tab with its ✕: the row fades out over about 0.2 s and the rows below slide up, with no jump. The row now under the pointer shows its hover state and ✕ without moving the mouse.
@@ -155,6 +175,7 @@ The app was smoke-tested here: it launched with the new sidebar, loaded two site
   - Move to (another profile): Keystone's favorites are shared by every space;
   - Show Unread Badge and Show Time to Next Meeting, on some sites only;
   - Open in Split View for a favorite whose tab is closed, or for its own page: Split View's entry needs a tab stored in the sidebar.
+- Live folders: private repositories and GitHub sign-in, other sources (GitHub issues, Linear), finding a feed from a web page's address, and unread badges. Unpinning an entry's tab, adding it to Favorites or moving it to another space does not dismiss the entry, so the next refresh adds it again.
 - Favorites cannot be reordered by dragging yet; insert-before on drop works.
 - Sound detection runs as a page script in each frame that the DevTools on-new-document script reaches. Cross-origin iframes that run out of process (YouTube or Spotify embeds) are not reached, so their audio is not shown. Mute still works on those tabs, because it silences the whole browser. Fixing it needs `Target.setAutoAttach` or a renderer-side injection in EngineKit.
 - A Web Audio context that is running and connected to its destination counts as playing even when it outputs silence.

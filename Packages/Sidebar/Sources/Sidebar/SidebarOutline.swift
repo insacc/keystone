@@ -25,6 +25,8 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
     var onNewTab: (() -> Void)?
     /// Context-menu entries from other features.
     var menuRegistry: SidebarItemMenuRegistry?
+    /// Creates and refreshes live folders, for the context menu.
+    weak var liveFolders: LiveFolderController?
     /// Set while the outline is made to match the model, so that is not taken for a click.
     var isApplyingExpansion = false
     /// Set from the start of a drag from this list until it ends.
@@ -92,7 +94,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         outlineView.onDropTargetEnded = { [weak self] in self?.dragDidEnd() }
     }
 
-    private let menuBuilder = SidebarMenuBuilder()
+    let menuBuilder = SidebarMenuBuilder()
 
     /// Every window's list: the favicon cache reports to one closure, and all of them show icons.
     private static let openLists = NSHashTable<SidebarOutline>.weakObjects()
