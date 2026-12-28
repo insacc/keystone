@@ -55,7 +55,8 @@ unload, default browser).
   `register(in:)`).
 - `FeatureRegistry`: the installed features and every registry they use:
   - `commands` (`CommandRegistry`): `Command`s by id, with ranked `search(_:)`
-    for the command bar.
+    for the command bar. The user's custom shortcuts (`setShortcut`,
+    `setShortcutOverrides`) live here and are applied on every `register`.
   - `shortcuts` (`ShortcutRegistry`): builds the main menu from commands that
     have a `menu`, and reports `conflicts`.
   - `settingsPanes` (`SettingsPaneRegistry`): one toolbar tab per pane in Settings.

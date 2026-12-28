@@ -30,7 +30,25 @@ public struct KeyboardShortcut: Hashable, Sendable, CustomStringConvertible {
         if modifiers.contains(.option) { text += "⌥" }
         if modifiers.contains(.shift) { text += "⇧" }
         if modifiers.contains(.command) { text += "⌘" }
-        return text + key.uppercased()
+        return text + (Self.keySymbols[key] ?? key.uppercased())
+    }
+
+    /// How keys without a printable character are shown.
+    private static let keySymbols: [String: String] = [
+        "\t": "⇥",
+        "\r": "↩",
+        "\u{8}": "⌫",
+        "\u{7f}": "⌫",
+        " ": "Space",
+        functionKey(NSDeleteFunctionKey): "⌦",
+        functionKey(NSLeftArrowFunctionKey): "←",
+        functionKey(NSRightArrowFunctionKey): "→",
+        functionKey(NSUpArrowFunctionKey): "↑",
+        functionKey(NSDownArrowFunctionKey): "↓",
+    ]
+
+    private static func functionKey(_ code: Int) -> String {
+        String(Character(UnicodeScalar(UInt16(code))!))
     }
 }
 
@@ -94,11 +112,19 @@ public final class CommandRegistry {
     public private(set) var commands: [Command] = []
     /// Called after every change (the menu bar rebuilds itself).
     public var onChange: (() -> Void)?
+    /// The user's shortcut choices by command id (Settings › Shortcuts).
+    /// A `.some(nil)` value means "no shortcut". Kept for ids not registered (yet).
+    public private(set) var shortcutOverrides: [String: KeyboardShortcut?] = [:]
+    /// The shortcut each command was registered with, by id.
+    private var defaultShortcuts: [String: KeyboardShortcut?] = [:]
 
     public init() {}
 
-    /// Adds or replaces (same id) a command.
+    /// Adds or replaces (same id) a command. The user's shortcut for it, if any, wins.
     public func register(_ command: Command) {
+        var command = command
+        defaultShortcuts.updateValue(command.shortcut, forKey: command.id)
+        if let custom = shortcutOverrides[command.id] { command.shortcut = custom }
         if let index = commands.firstIndex(where: { $0.id == command.id }) {
             commands[index] = command
         } else {
@@ -109,11 +135,59 @@ public final class CommandRegistry {
 
     public func unregister(_ id: String) {
         commands.removeAll { $0.id == id }
+        defaultShortcuts.removeValue(forKey: id)
         onChange?()
     }
 
     public func command(_ id: String) -> Command? {
         commands.first { $0.id == id }
+    }
+
+    // MARK: Custom shortcuts
+
+    /// The shortcut the command was registered with.
+    public func defaultShortcut(for id: String) -> KeyboardShortcut? {
+        defaultShortcuts[id].flatMap { $0 }
+    }
+
+    public func isShortcutCustomized(_ id: String) -> Bool {
+        shortcutOverrides[id] != nil
+    }
+
+    /// Sets the command's shortcut; nil removes it. Choosing the default drops the override.
+    public func setShortcut(_ shortcut: KeyboardShortcut?, for id: String) {
+        if let original = defaultShortcuts[id], original == shortcut {
+            shortcutOverrides.removeValue(forKey: id)
+        } else {
+            // Not the subscript: assigning nil there would delete the key.
+            shortcutOverrides.updateValue(shortcut, forKey: id)
+        }
+        applyShortcuts()
+    }
+
+    /// Puts the command's default shortcut back.
+    public func resetShortcut(for id: String) {
+        shortcutOverrides.removeValue(forKey: id)
+        applyShortcuts()
+    }
+
+    public func resetAllShortcuts() {
+        setShortcutOverrides([:])
+    }
+
+    /// Replaces every override (e.g. loaded from disk) and applies them to registered commands.
+    public func setShortcutOverrides(_ overrides: [String: KeyboardShortcut?]) {
+        shortcutOverrides = overrides
+        applyShortcuts()
+    }
+
+    /// Gives every command its override, or else its default, then reports one change.
+    private func applyShortcuts() {
+        for index in commands.indices {
+            let id = commands[index].id
+            commands[index].shortcut = shortcutOverrides[id] ?? defaultShortcut(for: id)
+        }
+        onChange?()
     }
 
     /// Runs a command if it exists and is enabled. Returns whether it ran.

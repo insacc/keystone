@@ -40,7 +40,8 @@ tab shortcuts.
   - the sidebar section `essentials.downloads` (bottom bar) and the Library
     section `downloads`;
   - settings panes `downloads`, `permissions` ("Site Permissions") and
-    `shortcuts` (lists every shortcut and flags conflicts);
+    `shortcuts` (edits the menu commands' shortcuts, saved under the setting
+    `shortcuts.overrides`, and flags conflicts);
   - the `TabEventHooks` `contextMenu`, `permission`, `downloadDestination`,
     `downloadUpdated` and `fullscreenChanged`.
 - `FindModel` / `FindBarView`: find in page.
@@ -50,6 +51,8 @@ tab shortcuts.
 - `PageContextMenu`: builds the right-click `NSMenu` from `ContextMenuParams`.
 - `PermissionsController`: prompts and remembered decisions (setting
   `essentials.sitePermissions`).
+- `ShortcutsEditor`, `ShortcutRecorder`, `StoredShortcutOverride`: the Shortcuts
+  pane's model, its key capture and the saved form.
 - `TabSwitcher`: the numbered, recent and pin shortcuts.
 - `Toaster`: short messages over the page's top-right corner.
 
