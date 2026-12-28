@@ -20,13 +20,14 @@ public struct ExtrasFeature: KeystoneFeature {
 }
 
 enum Funding {
+    static let paymentURL = URL(string: "https://buy.stripe.com/fZu5kEaikeInaE22mM4AU00")!
+
     @MainActor
-    static func register(in registry: FeatureRegistry, tabs: TabManager, profile: URL? = nil) {
-        guard let profile else { return }
+    static func register(in registry: FeatureRegistry, tabs: TabManager) {
         registry.commands.register(Command(id: "help.support", title: "Buy Me a Coffee",
                                            keywords: ["support", "donate", "sponsor", "fund", "tip"],
                                            menu: .help, menuGroup: 1) {
-            Task { _ = await tabs.openTab(profile) }
+            Task { _ = await tabs.openTab(paymentURL) }
         })
     }
 }

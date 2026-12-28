@@ -7,6 +7,8 @@ Windows. Web pages are rendered by Chromium, through the
 
 Keystone is open source under the [Mozilla Public License 2.0](LICENSE).
 
+[Buy me a coffee](https://buy.stripe.com/fZu5kEaikeInaE22mM4AU00) to support ongoing development of Keystone.
+
 ![Keystone with its sidebar: Favorites, pinned tabs in a folder, and today's tabs](docs/images/sidebar.png)
 
 ## Looking for an Arc alternative?

@@ -161,24 +161,18 @@ private func report(email: String = "", screenshot: Data? = nil) -> FeedbackRepo
 }
 
 @MainActor
-@Test func fundingIsHiddenWithoutAPaymentURL() async throws {
+@Test func fundingOpensStripeInANewTab() async throws {
     let harness = try await Harness()
     Funding.register(in: harness.registry, tabs: harness.tabs)
-    #expect(harness.registry.commands.command("help.support") == nil)
-}
-
-@MainActor
-@Test func fundingOpensTheProfileInANewTab() async throws {
-    let harness = try await Harness()
-    let profile = try #require(URL(string: "https://example.org/coffee"))
-    Funding.register(in: harness.registry, tabs: harness.tabs, profile: profile)
     let command = try #require(harness.registry.commands.command("help.support"))
     #expect(command.menu == .help)
     #expect(command.title == "Buy Me a Coffee")
     let count = harness.tabs.contents.today.count
     #expect(harness.registry.commands.perform(command.id))
-    await waitFor { harness.tabs.contents.today.count > count }
-    #expect(harness.tabs.contents.today.last?.item.currentURL == profile.absoluteString)
+    let expected = "https://buy.stripe.com/fZu5kEaikeInaE22mM4AU00"
+    await waitFor { harness.tabs.contents.today.last?.item.currentURL == expected }
+    #expect(harness.tabs.contents.today.count == count + 1)
+    #expect(harness.tabs.contents.today.last?.item.currentURL == expected)
 }
 
 // MARK: Open-source licenses
