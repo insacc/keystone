@@ -160,6 +160,27 @@ private func report(email: String = "", screenshot: Data? = nil) -> FeedbackRepo
     #expect(opened().contains("github.com/insacc/keystone/issues/new"))
 }
 
+@MainActor
+@Test func fundingIsHiddenWithoutAPaymentURL() async throws {
+    let harness = try await Harness()
+    Funding.register(in: harness.registry, tabs: harness.tabs)
+    #expect(harness.registry.commands.command("help.support") == nil)
+}
+
+@MainActor
+@Test func fundingOpensTheProfileInANewTab() async throws {
+    let harness = try await Harness()
+    let profile = try #require(URL(string: "https://example.org/coffee"))
+    Funding.register(in: harness.registry, tabs: harness.tabs, profile: profile)
+    let command = try #require(harness.registry.commands.command("help.support"))
+    #expect(command.menu == .help)
+    #expect(command.title == "Buy Me a Coffee")
+    let count = harness.tabs.contents.today.count
+    #expect(harness.registry.commands.perform(command.id))
+    await waitFor { harness.tabs.contents.today.count > count }
+    #expect(harness.tabs.contents.today.last?.item.currentURL == profile.absoluteString)
+}
+
 // MARK: Open-source licenses
 
 @MainActor

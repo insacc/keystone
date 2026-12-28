@@ -14,7 +14,20 @@ public struct ExtrasFeature: KeystoneFeature {
         guard let shell = registry.shell else { return }
         NotesComponents(tabs: shell.tabManager).install(in: registry)
         Feedback.register(in: registry, tabs: shell.tabManager)
+        Funding.register(in: registry, tabs: shell.tabManager)
         Acknowledgements.register(in: registry, tabs: shell.tabManager)
+    }
+}
+
+enum Funding {
+    @MainActor
+    static func register(in registry: FeatureRegistry, tabs: TabManager, profile: URL? = nil) {
+        guard let profile else { return }
+        registry.commands.register(Command(id: "help.support", title: "Buy Me a Coffee",
+                                           keywords: ["support", "donate", "sponsor", "fund", "tip"],
+                                           menu: .help, menuGroup: 1) {
+            Task { _ = await tabs.openTab(profile) }
+        })
     }
 }
 
