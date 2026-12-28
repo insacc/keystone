@@ -61,7 +61,7 @@ private func session(_ title: String, playing: Bool = true) -> MediaSessionInfo 
     let harness = try await Harness()
     let registry = harness.shell.registry
     #expect(registry.sidebarSections.sections(in: .bottom).contains { $0.id == "media.card" })
-    #expect(registry.settingsPanes.panes.contains { $0.id == "media" })
+    #expect(registry.settingsPanes.sections.contains { $0.id == "media" && $0.tab == .advanced })
     for id in ["media.pictureInPicture", "media.autoPiPSite", "media.playPause"] {
         #expect(registry.commands.command(id) != nil, "\(id)")
     }

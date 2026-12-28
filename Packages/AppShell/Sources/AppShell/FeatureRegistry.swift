@@ -21,7 +21,7 @@ public protocol KeystoneFeature {
 /// public func register(in registry: FeatureRegistry) {
 ///     registry.commands.register(Command(id: "archive.show", title: "Show Archive", menu: .history) { … })
 ///     registry.sidebarSections.register(SidebarSection(id: "archive", placement: .bottomBar) { ArchiveButton() })
-///     registry.settingsPanes.register(SettingsPane(id: "archive", title: "Archive", icon: "archivebox") { … })
+///     registry.settingsPanes.register(SettingsSection(id: "archive", tab: .profiles, title: "Auto-Archive") { … })
 /// }
 /// ```
 ///

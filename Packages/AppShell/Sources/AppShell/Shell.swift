@@ -161,7 +161,8 @@ public final class Shell {
         (NSApp as NSApplication?)?.activate()
     }
 
-    /// Opens Settings, on the pane with this id when given (else wherever it was).
+    /// Opens Settings on the tab with this id, or scrolled to the section with this id
+    /// (else wherever it was).
     public func showSettings(pane: String? = nil) {
         if settingsController == nil { settingsController = SettingsWindowController(registry: registry.settingsPanes) }
         if let pane { settingsController?.select(pane: pane) }
@@ -237,8 +238,24 @@ public final class Shell {
 
     private func registerBuiltInSettings() {
         let tabs = tabManager
-        registry.settingsPanes.register(SettingsPane(id: "general", title: "General", icon: "gearshape", order: 0) {
-            GeneralSettingsView(tabs: tabs)
+        let settings = registry.settingsPanes
+        let defaultBrowser = DefaultBrowserStatus()
+        settings.register(SettingsSection(id: "defaultBrowser", tab: .general, order: 0) {
+            DefaultBrowserCallout(status: defaultBrowser)
+        })
+        settings.register(SettingsSection(id: "profileSettingsHint", tab: .general, order: 1) { [weak self] in
+            ProfileSettingsHint { self?.showSettings(pane: SettingsTab.profiles.rawValue) }
+        })
+        settings.register(SettingsSection(id: "search", tab: .profiles, title: "Default Search Engine",
+                                          icon: "magnifyingglass", order: 10) {
+            SearchEngineSettingsView(tabs: tabs)
+        })
+        settings.register(SettingsSection(id: "startup", tab: .advanced, title: "Startup", icon: "power", order: 0) {
+            StartupSettingsView(tabs: tabs)
+        })
+        settings.register(SettingsSection(id: "inactiveTabs", tab: .advanced, title: "Inactive Tabs", icon: "moon.zzz",
+                                          order: 10, footer: InactiveTabsSettingsView.footer) {
+            InactiveTabsSettingsView(tabs: tabs)
         })
     }
 }

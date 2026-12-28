@@ -77,7 +77,7 @@ private struct Harness {
     let registry = harness.shell.registry
     #expect(registry.urlBarAccessories.accessories(in: .leading).map(\.id) == ["protection.siteControls"])
     #expect(registry.urlBarAccessories.accessories(in: .trailing).map(\.id) == ["protection.shield"])
-    #expect(registry.settingsPanes.panes.contains { $0.id == "protection" })
+    #expect(registry.settingsPanes.sections.contains { $0.id == "protection" && $0.tab == .general })
     #expect(registry.commands.command("protection.toggleSite") != nil)
 
     let tab = try await harness.open("https://news.example/")

@@ -208,44 +208,46 @@ struct SiteControlsView: View {
     }
 }
 
+/// Settings › General › Content Blocking.
 struct ProtectionSettingsView: View {
     let protection: ProtectionController
 
     var body: some View {
-        Form {
-            Section("Content blocking") {
-                Toggle("Block ads and trackers", isOn: Binding(
-                    get: { protection.isEnabled },
-                    set: { wanted in Task { await protection.setEnabled(wanted) } }))
-                LabeledContent("Filter lists", value: "EasyList, EasyPrivacy")
-                LabeledContent("Rules") { Text(protection.status.filterCount.formatted()) }
-                LabeledContent("Updated") {
-                    HStack {
-                        Text(protection.status.updatedAt?.formatted(.relative(presentation: .named)) ?? "Never")
-                        Button(protection.isUpdating ? "Updating…" : "Update Now") {
-                            Task { await protection.updateNow() }
-                        }
-                        .disabled(protection.isUpdating)
-                    }
+        Toggle("Block ads and trackers", isOn: Binding(
+            get: { protection.isEnabled },
+            set: { wanted in Task { await protection.setEnabled(wanted) } }))
+        LabeledContent("Filter lists", value: "EasyList, EasyPrivacy")
+        LabeledContent("Rules") { Text(protection.status.filterCount.formatted()) }
+        LabeledContent("Updated") {
+            HStack {
+                Text(protection.status.updatedAt?.formatted(.relative(presentation: .named)) ?? "Never")
+                Button(protection.isUpdating ? "Updating…" : "Update Now") {
+                    Task { await protection.updateNow() }
                 }
-                if let error = protection.status.lastError {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                }
-            }
-            Section("Sites where blocking is off") {
-                if protection.allowlist.isEmpty {
-                    Text("None. Turn blocking off for a site from the shield in the URL bar.")
-                        .foregroundStyle(.secondary)
-                }
-                ForEach(protection.allowlist.sorted(), id: \.self) { site in
-                    HStack {
-                        Text(site)
-                        Spacer()
-                        Button("Remove") { Task { await protection.setBlocking(true, for: site) } }
-                    }
-                }
+                .disabled(protection.isUpdating)
             }
         }
-        .formStyle(.grouped)
+        if let error = protection.status.lastError {
+            Text(error).font(.caption).foregroundStyle(.red)
+        }
+    }
+}
+
+/// Settings › General › Sites Where Blocking Is Off.
+struct AllowlistSettingsView: View {
+    let protection: ProtectionController
+
+    var body: some View {
+        if protection.allowlist.isEmpty {
+            Text("None. Turn blocking off for a site from the shield in the URL bar.")
+                .foregroundStyle(.secondary)
+        }
+        ForEach(protection.allowlist.sorted(), id: \.self) { site in
+            HStack {
+                Text(site).lineLimit(1)
+                Spacer()
+                Button("Remove") { Task { await protection.setBlocking(true, for: site) } }
+            }
+        }
     }
 }

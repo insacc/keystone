@@ -100,34 +100,34 @@ struct MediaCard: View {
     }
 }
 
-struct MediaSettingsView: View {
+/// Settings › Advanced › Picture in Picture.
+struct PictureInPictureSettingsView: View {
     let pip: AutoPictureInPicture
+
+    var body: some View {
+        Toggle("Pop out playing videos when I switch tabs or apps", isOn: Binding(
+            get: { pip.isEnabled }, set: { wanted in Task { await pip.setEnabled(wanted) } }))
+        if pip.exceptions.isEmpty {
+            Text("Never on: none. Use \u{201C}Turn Off Auto Picture in Picture for This Site\u{201D} in the command bar.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        ForEach(pip.exceptions.sorted(), id: \.self) { site in
+            HStack {
+                Text(site).lineLimit(1)
+                Spacer()
+                Button("Remove") { Task { await pip.setException(false, for: site) } }
+            }
+        }
+    }
+}
+
+/// Settings › Advanced › Developer.
+struct DeveloperSettingsView: View {
     let devToolbar: DevToolbarModel
 
     var body: some View {
-        Form {
-            Section("Picture in Picture") {
-                Toggle("Pop out playing videos when I switch tabs or apps", isOn: Binding(
-                    get: { pip.isEnabled }, set: { wanted in Task { await pip.setEnabled(wanted) } }))
-                if !pip.exceptions.isEmpty {
-                    ForEach(pip.exceptions.sorted(), id: \.self) { site in
-                        HStack {
-                            Text(site)
-                            Spacer()
-                            Button("Remove") { Task { await pip.setException(false, for: site) } }
-                        }
-                    }
-                } else {
-                    Text("Never on: none. Use \u{201C}Turn Off Auto Picture in Picture for This Site\u{201D} in the command bar.")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Section("Developer") {
-                Toggle("Show the developer toolbar on localhost and .local sites", isOn: Binding(
-                    get: { devToolbar.isEnabled }, set: { wanted in Task { await devToolbar.setEnabled(wanted) } }))
-            }
-        }
-        .formStyle(.grouped)
+        Toggle("Show the developer toolbar on localhost and .local sites", isOn: Binding(
+            get: { devToolbar.isEnabled }, set: { wanted in Task { await devToolbar.setEnabled(wanted) } }))
     }
 }
