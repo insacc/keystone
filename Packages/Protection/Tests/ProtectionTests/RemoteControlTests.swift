@@ -105,6 +105,6 @@ struct RemoteControlTests {
     let controller = RemoteControlController(store: RemoteControlStore(dataDirectory: directory), runningPort: 9222)
     ProtectionFeature.installRemoteControl(controller, shell: shell)
     #expect(shell.registry.commands.command("remoteControl.show")?.title == "Remote Control…")
-    #expect(shell.registry.settingsPanes.panes.contains { $0.id == "remoteControl" })
+    #expect(shell.registry.settingsPanes.sections.contains { $0.id == "remoteControl" && $0.tab == .advanced })
     #expect(shell.registry.urlBarAccessories.accessories(in: .trailing).map(\.id) == ["protection.remoteControl"])
 }

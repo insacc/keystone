@@ -3,9 +3,9 @@ import EngineKit
 import SwiftUI
 
 /// Ad and tracker blocking (adblock-rust with EasyList and EasyPrivacy), the
-/// URL bar's site controls and shield, and the Content Blocking settings pane.
+/// URL bar's site controls and shield, and the Content Blocking settings.
 ///
-/// Also Chrome extensions: the Extensions settings pane installs them from the
+/// Also Chrome extensions: the Extensions settings card installs them from the
 /// Chrome Web Store, and `ExtensionLibrary` hands them to Chromium at the next
 /// launch. On a Web Store detail page the URL bar shows an "Add to Keystone"
 /// button, since the store's own "Add to Chrome" stays disabled in Keystone.
@@ -24,7 +24,7 @@ public struct ProtectionFeature: KeystoneFeature {
     private let dataDirectory: URL?
 
     /// `dataDirectory` is where extensions are kept; without it there is no
-    /// Extensions command or settings pane.
+    /// Extensions command or settings card.
     public init(dataDirectory: URL? = nil) {
         listsDirectory = nil
         fetch = nil
@@ -60,9 +60,15 @@ public struct ProtectionFeature: KeystoneFeature {
                                            keywords: ["claude", "claude code", "devtools", "mcp", "automation"]) { [weak shell] in
             shell?.showSettings(pane: "remoteControl")
         })
-        registry.settingsPanes.register(SettingsPane(id: "remoteControl", title: "Remote Control",
-                                                     icon: "dot.radiowaves.left.and.right", order: 27) {
+        registry.settingsPanes.register(SettingsSection(id: "remoteControl", tab: .advanced, title: "Remote Control",
+                                                        icon: "dot.radiowaves.left.and.right", order: 40,
+                                                        footer: RemoteControlSettingsView.footer) {
             RemoteControlSettingsView(controller: remoteControl)
+        })
+        registry.settingsPanes.register(SettingsSection(id: "remoteControl.setup", tab: .advanced,
+                                                        title: "Set Up Claude Code", icon: "terminal", order: 41,
+                                                        footer: RemoteControlSetupView.footer) {
+            RemoteControlSetupView(controller: remoteControl)
         })
         registry.urlBarAccessories.register(URLBarAccessory(id: "protection.remoteControl", placement: .trailing,
                                                             order: 90) { [weak shell] in
@@ -77,8 +83,9 @@ public struct ProtectionFeature: KeystoneFeature {
                                            menu: .app) { [weak shell] in
             shell?.showSettings(pane: "extensions")
         })
-        registry.settingsPanes.register(SettingsPane(id: "extensions", title: "Extensions",
-                                                     icon: "puzzlepiece.extension", order: 26) { [weak shell] in
+        registry.settingsPanes.register(SettingsSection(id: "extensions", tab: .advanced, title: "Extensions",
+                                                        icon: "puzzlepiece.extension", order: 30,
+                                                        footer: ExtensionsSettingsView.footer) { [weak shell] in
             ExtensionsSettingsView(controller: extensions, browseWebStore: {
                 guard let shell else { return }
                 Task { await shell.tabManager.openTab(ExtensionPackage.webStoreURL) }
@@ -103,9 +110,14 @@ public struct ProtectionFeature: KeystoneFeature {
         registry.urlBarAccessories.register(URLBarAccessory(id: "protection.shield", placement: .trailing) {
             ShieldBadge(protection: controller, tabs: tabs, commands: commands)
         })
-        registry.settingsPanes.register(SettingsPane(id: "protection", title: "Content Blocking",
-                                                     icon: "shield.lefthalf.filled", order: 25) {
+        registry.settingsPanes.register(SettingsSection(id: "protection", tab: .general, title: "Content Blocking",
+                                                        icon: "shield.lefthalf.filled", order: 10) {
             ProtectionSettingsView(protection: controller)
+        })
+        registry.settingsPanes.register(SettingsSection(id: "protection.allowlist", tab: .general,
+                                                        title: "Sites Where Blocking Is Off", icon: "shield.slash",
+                                                        order: 11) {
+            AllowlistSettingsView(protection: controller)
         })
         registry.commands.register(Command(id: "protection.toggleSite", title: "Toggle Ad Blocking for This Site",
                                            keywords: ["adblock", "shield", "trackers"], menu: .view, menuGroup: 7,

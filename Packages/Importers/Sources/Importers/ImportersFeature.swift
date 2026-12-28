@@ -28,9 +28,9 @@ final class ImportComponents {
 
     func install(in registry: FeatureRegistry) {
         registry.keepAlive(self)
-        registry.settingsPanes.register(SettingsPane(id: "import", title: "Import", icon: "square.and.arrow.down",
-                                                     order: 8) { [self] in
-            ImportView(controller: controller)
+        registry.settingsPanes.register(SettingsSection(id: "import", tab: .general, title: "Import",
+                                                        icon: "square.and.arrow.down", order: 20) { [weak self] in
+            ImportSettingsRow { self?.showWindow() }
         })
         registry.commands.register(Command(id: "import.browser", title: "Import from Another Browser…",
                                            keywords: ["import", "arc", "zen", "chrome", "migrate", "bookmarks"],

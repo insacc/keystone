@@ -64,8 +64,13 @@ final class MediaComponents {
         })
         let pip = pip
         let devToolbar = devToolbar
-        registry.settingsPanes.register(SettingsPane(id: "media", title: "Media", icon: "play.rectangle", order: 40) {
-            MediaSettingsView(pip: pip, devToolbar: devToolbar)
+        registry.settingsPanes.register(SettingsSection(id: "media", tab: .advanced, title: "Picture in Picture", icon: "pip",
+                                                        order: 20) {
+            PictureInPictureSettingsView(pip: pip)
+        })
+        registry.settingsPanes.register(SettingsSection(id: "developer", tab: .advanced, title: "Developer", icon: "hammer",
+                                                        order: 50) {
+            DeveloperSettingsView(devToolbar: devToolbar)
         })
         registerCommands(in: registry)
         observe()

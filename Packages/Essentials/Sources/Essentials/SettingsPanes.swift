@@ -2,30 +2,24 @@ import AppKit
 import AppShell
 import SwiftUI
 
+/// Settings › Profiles › Downloads.
 struct DownloadsSettingsView: View {
     let model: DownloadsModel
     let save: (URL) -> Void
     @State private var folder: URL?
 
+    static let footer = "Downloaded files are marked as coming from the internet, so macOS checks them when first opened."
+
     var body: some View {
-        Form {
-            Section {
-                LabeledContent("Save downloads to") {
-                    HStack {
-                        Image(nsImage: NSWorkspace.shared.icon(forFile: (folder ?? model.folder).path))
-                            .resizable()
-                            .frame(width: 16, height: 16)
-                        Text((folder ?? model.folder).lastPathComponent)
-                        Button("Change…") { choose() }
-                    }
-                }
-            } footer: {
-                Text("Downloaded files are marked as coming from the internet, so macOS checks them when first opened.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+        LabeledContent("Save downloads to") {
+            HStack {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: (folder ?? model.folder).path))
+                    .resizable()
+                    .frame(width: 16, height: 16)
+                Text((folder ?? model.folder).lastPathComponent).lineLimit(1)
+                Button("Change…") { choose() }
             }
         }
-        .formStyle(.grouped)
     }
 
     private func choose() {
@@ -41,67 +35,78 @@ struct DownloadsSettingsView: View {
     }
 }
 
-struct ShortcutsSettingsView: View {
-    let registry: FeatureRegistry
+/// One command and its shortcut in Settings › Shortcuts.
+struct ShortcutRow: Identifiable, Equatable {
+    var id: String
+    var title: String
+    var shortcut: String
 
-    private struct Row: Identifiable {
-        var id: String
-        var title: String
-        var shortcut: String
-    }
-
-    private var rows: [Row] {
-        registry.commands.commands
+    /// Commands that have a shortcut, by title; `query` matches the title or the shortcut, in any case.
+    @MainActor
+    static func rows(for commands: [Command], matching query: String = "") -> [ShortcutRow] {
+        let query = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return commands
             .compactMap { command in
-                command.shortcut.map { Row(id: command.id, title: command.title, shortcut: $0.description) }
+                command.shortcut.map { ShortcutRow(id: command.id, title: command.title, shortcut: $0.description) }
+            }
+            .filter { row in
+                query.isEmpty || row.title.localizedCaseInsensitiveContains(query)
+                    || row.shortcut.localizedCaseInsensitiveContains(query)
             }
             .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
     }
+}
+
+/// Settings › Shortcuts: every command with a shortcut, and a search field.
+struct ShortcutsSettingsView: View {
+    let registry: FeatureRegistry
+    @State private var query = ""
+
+    private static let prompt = "Type a feature name or shortcut"
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Table(rows) {
-                TableColumn("Command", value: \.title)
-                TableColumn("Shortcut") { row in Text(row.shortcut).font(.body.monospaced()) }
-                    .width(110)
-            }
-            let conflicts = registry.shortcuts.conflicts
-            if !conflicts.isEmpty {
-                Label("\(conflicts.count) shortcut conflict(s): \(conflicts.keys.map(\.description).joined(separator: ", "))",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-            }
+        let rows = ShortcutRow.rows(for: registry.commands.commands, matching: query)
+        let conflicts = registry.shortcuts.conflicts
+        TextField(Self.prompt, text: $query, prompt: Text(Self.prompt))
+            .labelsHidden()
+        if rows.isEmpty {
+            Text("No shortcut matches \u{201C}\(query)\u{201D}.").foregroundStyle(.secondary)
         }
-        .padding(20)
+        ForEach(rows) { row in
+            LabeledContent(row.title) { Text(row.shortcut).font(.body.monospaced()) }
+        }
+        if !conflicts.isEmpty {
+            Label("\(conflicts.count) shortcut conflict(s): \(conflicts.keys.map(\.description).joined(separator: ", "))",
+                  systemImage: "exclamationmark.triangle")
+                .foregroundStyle(.orange)
+        }
     }
 }
 
+/// Settings › Profiles › Privacy and Security: remembered site permissions.
 struct SitePermissionsView: View {
     let controller: PermissionsController
 
     var body: some View {
-        Form {
-            Section {
-                if controller.remembered.isEmpty {
-                    Text("No site has asked for a permission yet.").foregroundStyle(.secondary)
+        if controller.remembered.isEmpty {
+            // Before the saved decisions are loaded the list is empty, so this row loads them.
+            Text("No site has asked for a permission yet.")
+                .foregroundStyle(.secondary)
+                .task { await controller.load() }
+        }
+        ForEach(controller.remembered) { entry in
+            HStack {
+                Image(systemName: PermissionsController.icon(for: entry.kind))
+                    .frame(width: 18)
+                VStack(alignment: .leading) {
+                    Text(URL(string: entry.origin)?.host() ?? entry.origin).lineLimit(1)
+                    Text(PermissionsController.title(for: entry.kind)).font(.caption).foregroundStyle(.secondary)
                 }
-                ForEach(controller.remembered) { entry in
-                    HStack {
-                        Image(systemName: PermissionsController.icon(for: entry.kind))
-                            .frame(width: 18)
-                        VStack(alignment: .leading) {
-                            Text(URL(string: entry.origin)?.host() ?? entry.origin)
-                            Text(PermissionsController.title(for: entry.kind)).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer()
-                        Text(entry.decision == .allow ? "Allowed" : "Blocked")
-                            .foregroundStyle(entry.decision == .allow ? .green : .red)
-                        Button("Forget") { Task { await controller.forget(entry) } }
-                    }
-                }
+                Spacer()
+                Text(entry.decision == .allow ? "Allowed" : "Blocked")
+                    .foregroundStyle(entry.decision == .allow ? .green : .red)
+                Button("Forget") { Task { await controller.forget(entry) } }
             }
         }
-        .formStyle(.grouped)
-        .task { await controller.load() }
     }
 }

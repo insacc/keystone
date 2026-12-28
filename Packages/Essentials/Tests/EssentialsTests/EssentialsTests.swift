@@ -74,9 +74,24 @@ struct Harness {
     for title in ["Find…", "Zoom In", "Print…", "Export as PDF…", "Pin / Unpin Tab", "Next Recent Tab"] {
         #expect(titles.contains(title), "\(title) is in the menu bar")
     }
-    let panes = harness.shell.registry.settingsPanes.panes.map(\.id)
-    #expect(panes.contains("downloads") && panes.contains("shortcuts") && panes.contains("permissions"))
+    let sections = harness.shell.registry.settingsPanes.sections
+    #expect(sections.contains { $0.id == "downloads" && $0.tab == .profiles })
+    #expect(sections.contains { $0.id == "permissions" && $0.tab == .profiles })
+    #expect(sections.contains { $0.id == "shortcuts" && $0.tab == .shortcuts })
     harness.tabs.stop()
+}
+
+@MainActor
+@Test func shortcutSearchMatchesTitleOrShortcutInAnyCase() {
+    let commands = [
+        Command(id: "find", title: "Find…", shortcut: KeyboardShortcut("f")) {},
+        Command(id: "copy", title: "Copy URL", shortcut: KeyboardShortcut("c", modifiers: [.command, .shift])) {},
+        Command(id: "plain", title: "Find Nothing") {},
+    ]
+    #expect(ShortcutRow.rows(for: commands).map(\.id) == ["copy", "find"], "only commands with a shortcut, by title")
+    #expect(ShortcutRow.rows(for: commands, matching: "FIND").map(\.id) == ["find"])
+    #expect(ShortcutRow.rows(for: commands, matching: "⌘c").map(\.id) == ["copy"])
+    #expect(ShortcutRow.rows(for: commands, matching: "zzz").isEmpty)
 }
 
 // MARK: Find

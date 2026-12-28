@@ -33,9 +33,9 @@ final class RoutingComponents {
         self.registry = registry
         controller.install(router: registry.externalLinks)
         let controller = controller
-        registry.settingsPanes.register(SettingsPane(id: "routing", title: "Air Traffic Control", icon: "airplane",
-                                                     order: 6) { [self] in
-            _ = self  // the pane keeps these components (and the space commands) alive
+        registry.settingsPanes.register(SettingsSection(id: "routing", tab: .links, title: "Air Traffic Control",
+                                                        icon: "airplane", order: 0) { [self] in
+            _ = self  // the section keeps these components (and the space commands) alive
             return RoutingSettingsView(controller: controller)
         })
         updateSpaceCommands()

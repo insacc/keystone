@@ -64,7 +64,8 @@ final class SpacesComponents {
         registry.library.register(LibrarySection(id: "spaces", title: SpacesLibraryText.title, icon: "square.stack", order: 30) {
             SpacesLibraryView(controller: controller, open: open, edit: edit, delete: delete, create: create)
         })
-        registry.settingsPanes.register(SettingsPane(id: "profiles", title: "Profiles", icon: "person.2", order: 30) {
+        registry.settingsPanes.register(SettingsSection(id: "profiles", tab: .profiles, title: "Profiles", icon: "person.2",
+                                                        order: 0, footer: ProfilesSettingsView.footer) {
             ProfilesSettingsView(controller: controller, confirmDelete: deleteProfile)
         })
         registerCommands(in: registry)

@@ -38,7 +38,7 @@ private struct Harness {
     let harness = try await Harness()
     let registry = harness.shell.registry
     #expect(registry.sidebarSections.sections(in: .bottomBar).contains { $0.id == "spaces.switcher" })
-    #expect(registry.settingsPanes.panes.contains { $0.id == "profiles" })
+    #expect(registry.settingsPanes.sections.contains { $0.id == "profiles" && $0.tab == .profiles })
     for id in ["space.new", "space.edit", "space.delete", "space.next", "space.previous", "space.switch.1", "space.switch.9"] {
         #expect(registry.commands.command(id) != nil, "\(id)")
     }

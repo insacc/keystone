@@ -18,7 +18,7 @@
     a background tab.
   - Switching tabs shows and hides views. Nothing reloads.
 - Inactive, silent tabs are unloaded after `idleUnloadMinutes` (default 30). They restore on activation.
-  - The setting key is `appshell.idleUnloadMinutes`. It is also in Settings → General.
+  - The setting key is `appshell.idleUnloadMinutes`. It is also in Settings → Advanced.
 - Every 10 minutes it archives stale Today tabs using BrowserCore's per-space rules. The active tab and audible tabs are kept.
 - Keeps BrowserCore up to date:
   - URL, title and favicon go through the batched `updateTab`.
@@ -48,7 +48,7 @@
   - groups with separators;
   - `trailingGroup` places a command after the standard trailing items;
   - `conflicts` reports duplicate shortcuts.
-- `SettingsPaneRegistry`: a Settings window with one toolbar tab per pane (SwiftUI content). General is built in.
+- `SettingsPaneRegistry`: a Settings window with five fixed tabs; features register sections (cards) on them. See "Settings redesign" below.
 - `SidebarSectionRegistry`: top, bottom and bottom-bar contributions.
 - `SidebarContentRegistry`: the Sidebar feature supplies the whole sidebar view. Without it, the window uses the built-in list.
 - Sidebar hiding (added with Phase 5):
@@ -61,6 +61,21 @@
   - Optional focus.
   - Dismissed by Escape or an outside click.
   - Follows the window when it moves or resizes.
+
+**Settings redesign**
+- The tabs and grouping follow Arc's Settings. `SettingsTab` fixes the five tabs; a `SettingsSection` is one card on a tab, and its content is the card's rows.
+- `Shell.showSettings(pane:)` takes a tab id, or a section id to scroll to that card.
+- Arc's Account, Max and Icon tabs have no counterpart here.
+
+| Tab | Sections, in order (id) |
+|---|---|
+| General | default-browser callout (`defaultBrowser`, only while it isn't the default), Profile Settings hint (`profileSettingsHint`), Content Blocking (`protection`), Sites Where Blocking Is Off (`protection.allowlist`), Import (`import`) |
+| Profiles | Profiles (`profiles`), Default Search Engine (`search`), Auto-Archive (`archive`), Downloads (`downloads`), Privacy and Security (`permissions`) |
+| Links | Air Traffic Control (`routing`), Quick Window (`links`), Peek (`peek`) |
+| Shortcuts | Shortcuts (`shortcuts`) |
+| Advanced | Startup (`startup`), Inactive Tabs (`inactiveTabs`), Picture in Picture (`media`), Extensions (`extensions`), Remote Control (`remoteControl`), Set Up Claude Code (`remoteControl.setup`), Developer (`developer`) |
+
+To test: `cd Packages/AppShell && swift test`, then `make build && KEYSTONE_UI_TOUR_STEPS=settings scripts/ui-tour.sh` for a capture of General. By hand: open Settings with ⌘,, visit each tab, then run "Remote Control…" and "Extensions…" from the command bar; each opens Advanced scrolled to its card.
 
 **Temporary UI** (until Phase 5 and Phase 6)
 - A SwiftUI sidebar with back, forward and reload buttons, an address field, and a plain list of pinned and Today tabs (favicon, title, audio icon, close).

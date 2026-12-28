@@ -6,7 +6,7 @@ import EngineKit
 import SwiftUI
 
 /// Browser essentials: find, zoom, downloads, page context menus, permission
-/// prompts, full screen, print, file opening, settings panes and Arc's shortcuts.
+/// prompts, full screen, print, file opening, settings and Arc's shortcuts.
 @MainActor
 public struct EssentialsFeature: KeystoneFeature {
     public static let id = "essentials"
@@ -80,18 +80,19 @@ final class Essentials {
                                                  icon: "arrow.down.circle", order: 10) {
             DownloadsLibraryView(model: downloads)
         })
-        registry.settingsPanes.register(SettingsPane(id: "downloads", title: "Downloads", icon: "arrow.down.circle",
-                                                     order: 20) { [downloads, tabs] in
+        registry.settingsPanes.register(SettingsSection(id: "downloads", tab: .profiles, title: "Downloads",
+                                                        icon: "arrow.down.circle", order: 30,
+                                                        footer: DownloadsSettingsView.footer) { [downloads, tabs] in
             DownloadsSettingsView(model: downloads) { url in
                 Task { try? await tabs.store.setSetting(DownloadsModel.folderKey, to: url.path) }
             }
         })
-        registry.settingsPanes.register(SettingsPane(id: "permissions", title: "Site Permissions", icon: "hand.raised",
-                                                     order: 30) { [permissions] in
+        registry.settingsPanes.register(SettingsSection(id: "permissions", tab: .profiles, title: "Privacy and Security",
+                                                        icon: "hand.raised", order: 40) { [permissions] in
             SitePermissionsView(controller: permissions)
         })
-        registry.settingsPanes.register(SettingsPane(id: "shortcuts", title: "Shortcuts", icon: "keyboard",
-                                                     order: 90) { [registry] in
+        registry.settingsPanes.register(SettingsSection(id: "shortcuts", tab: .shortcuts, title: "Shortcuts",
+                                                        icon: "keyboard", order: 0) { [registry] in
             ShortcutsSettingsView(registry: registry)
         })
     }

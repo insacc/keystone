@@ -98,7 +98,7 @@ installs each feature into `shell.registry`. From `register(in:)` a feature uses
 - `registry.commands`: `Command(id:title:keywords:shortcut:menu:action:)`. Feeds
   the command bar and, when `menu` is set, the menu bar (`registry.shortcuts`
   builds the NSMenu, so every shortcut is a menu item).
-- `registry.settingsPanes`: a SwiftUI pane in the Settings window.
+- `registry.settingsPanes`: a card (section) on one of the five Settings tabs.
 - `registry.sidebarSections`: a SwiftUI section above or below the tabs, or a
   bottom-bar button.
 - `registry.overlays`: `OverlayHost.show(_:at:content:)` puts SwiftUI in a child

@@ -1,10 +1,13 @@
 import Observation
 import SwiftUI
 
-/// Which Settings pane is showing; the toolbar tabs draw their selected state from it.
+/// Which Settings tab is showing; the toolbar tabs draw their selected state from it.
 @MainActor @Observable
 final class SettingsTabSelection {
     var selectedID: String
+    /// A section to scroll to; its tab clears this once it has.
+    var focusedSectionID: String?
+
     init(selectedID: String) { self.selectedID = selectedID }
 }
 
@@ -13,19 +16,19 @@ final class SettingsTabSelection {
 struct SettingsTabButton: View {
     static let size = CGSize(width: 70, height: 54)
 
-    let pane: SettingsPane
+    let tab: SettingsTab
     let selection: SettingsTabSelection
     let action: () -> Void
 
     var body: some View {
-        let isSelected = selection.selectedID == pane.id
+        let isSelected = selection.selectedID == tab.rawValue
         Button(action: action) {
             VStack(spacing: 3) {
-                Image(systemName: pane.icon)
+                Image(systemName: tab.icon)
                     .font(.system(size: 17))
                     .frame(height: 22)
                     .foregroundStyle(isSelected ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
-                Text(pane.title)
+                Text(tab.title)
                     .font(.system(size: 11))
                     .lineLimit(2)
                     .multilineTextAlignment(.center)
@@ -41,7 +44,7 @@ struct SettingsTabButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(pane.title)
+        .accessibilityLabel(tab.title)
         .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }

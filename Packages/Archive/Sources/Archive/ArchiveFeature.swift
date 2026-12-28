@@ -49,7 +49,8 @@ final class ArchiveComponents {
                                            }))
         let tabs = tabs
         let archiver = archiver
-        registry.settingsPanes.register(SettingsPane(id: "archive", title: "Archive", icon: "archivebox", order: 35) {
+        registry.settingsPanes.register(SettingsSection(id: "archive", tab: .profiles, title: "Auto-Archive", icon: "archivebox",
+                                                        order: 20, footer: ArchiveSettingsText.footer) {
             ArchiveSettingsView(tabs: tabs, archiver: archiver)
         })
         registry.commandBarProviders.register(CommandBarProvider(id: "archive", title: "Archived", order: 10) { [weak self] in

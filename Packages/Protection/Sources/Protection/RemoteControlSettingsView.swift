@@ -2,7 +2,7 @@ import AppKit
 import DesignSystem
 import SwiftUI
 
-/// Settings › Remote Control: lets Claude Code drive Keystone through the
+/// Settings › Advanced › Remote Control: lets Claude Code drive Keystone through the
 /// Chrome DevTools protocol, with the risk spelled out before it goes on.
 struct RemoteControlSettingsView: View {
     let controller: RemoteControlController
@@ -28,77 +28,83 @@ struct RemoteControlSettingsView: View {
         return "Off."
     }
 
+    static let footer = """
+    Uses the Chrome DevTools protocol, reachable only from this Mac (127.0.0.1). The \
+    Claude extension can't control Keystone's tabs; use Claude Code with the setup below instead.
+    """
+
     var body: some View {
-        Form {
-            Section {
-                Label {
-                    Text("""
-                    While remote control is on, any app on this Mac can read and control every \
-                    page you're signed in to, without asking. Turn it on only while you use it, \
-                    and only if you trust the software you run.
-                    """)
-                } icon: {
-                    Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
-                }
-                Toggle("Allow Claude Code to control Keystone", isOn: enabledBinding)
-                    .toggleStyle(.switch)
-                HStack {
-                    Text("Port")
-                    TextField("Port", text: $portText, prompt: Text(verbatim: "\(RemoteControlSettings.defaultPort)"))
-                        .labelsHidden()
-                        .frame(width: 80)
-                        .onSubmit(applyPort)
-                    Button("Apply", action: applyPort)
-                        .disabled(Int(portText) == settings.port)
-                    if settings.port != RemoteControlSettings.defaultPort {
-                        Button("Use \(String(RemoteControlSettings.defaultPort))") {
-                            controller.resetPort()
-                            portText = String(settings.port)
-                        }
-                    }
-                }
-                if let error = controller.errorMessage {
-                    Text(error).font(.caption).foregroundStyle(.red)
-                }
-                Text(statusText).foregroundStyle(.secondary)
-                if controller.needsRestart {
-                    Label("Quit and reopen Keystone to apply your changes.", systemImage: "arrow.clockwise")
-                }
-            } header: {
-                Text("Remote control")
-            } footer: {
-                Text("""
-                Uses the Chrome DevTools protocol, reachable only from this Mac (127.0.0.1). The \
-                Claude extension can't control Keystone's tabs; use Claude Code with the setup below instead.
-                """)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            }
-            Section {
-                snippet(RemoteControlSettings.claudeCodeCommand(port: settings.port), title: "Claude Code (Terminal)")
-                snippet(RemoteControlSettings.mcpConfiguration(port: settings.port), title: "Other MCP clients (JSON)")
-            } header: {
-                Text("Set up Claude Code")
-            } footer: {
-                Text("""
-                Run the command once, in Terminal (Node.js is required). Then ask Claude Code to \
-                open, read or click through pages; it works in the tabs Keystone has open.
-                """)
-                .font(.callout)
-                .foregroundStyle(.secondary)
-            }
-        }
-        .formStyle(.grouped)
-        .onAppear { portText = String(settings.port) }
-        .alert("Turn on remote control?", isPresented: $confirmingEnable) {
-            Button("Turn On", role: .destructive) { controller.setEnabled(true) }
-            Button("Cancel", role: .cancel) {}
-        } message: {
+        Label {
             Text("""
-            Any app on this Mac will be able to control Keystone and read your signed-in pages \
-            until you turn this off. It takes effect the next time Keystone opens.
+            While remote control is on, any app on this Mac can read and control every \
+            page you're signed in to, without asking. Turn it on only while you use it, \
+            and only if you trust the software you run.
             """)
+        } icon: {
+            Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange)
         }
+        enableToggle
+        HStack {
+            Text("Port")
+            TextField("Port", text: $portText, prompt: Text(verbatim: "\(RemoteControlSettings.defaultPort)"))
+                .labelsHidden()
+                .frame(width: 80)
+                .onSubmit(applyPort)
+            Button("Apply", action: applyPort)
+                .disabled(Int(portText) == settings.port)
+            if settings.port != RemoteControlSettings.defaultPort {
+                Button("Use \(String(RemoteControlSettings.defaultPort))") {
+                    controller.resetPort()
+                    portText = String(settings.port)
+                }
+            }
+        }
+        if let error = controller.errorMessage {
+            Text(error).font(.caption).foregroundStyle(.red)
+        }
+        Text(statusText).foregroundStyle(.secondary)
+        if controller.needsRestart {
+            Label("Quit and reopen Keystone to apply your changes.", systemImage: "arrow.clockwise")
+        }
+    }
+
+    /// Carries the alert and onAppear: on the whole body they would run once per row.
+    private var enableToggle: some View {
+        Toggle("Allow Claude Code to control Keystone", isOn: enabledBinding)
+            .toggleStyle(.switch)
+            .onAppear { portText = String(settings.port) }
+            .alert("Turn on remote control?", isPresented: $confirmingEnable) {
+                Button("Turn On", role: .destructive) { controller.setEnabled(true) }
+                Button("Cancel", role: .cancel) {}
+            } message: {
+                Text("""
+                Any app on this Mac will be able to control Keystone and read your signed-in pages \
+                until you turn this off. It takes effect the next time Keystone opens.
+                """)
+            }
+    }
+
+    private func applyPort() {
+        let trimmed = portText.trimmingCharacters(in: .whitespacesAndNewlines)
+        // Not a number: -1 is out of range, so the controller shows the allowed range.
+        let port = Int(trimmed) ?? -1
+        if controller.setPort(port) { portText = String(port) }
+    }
+}
+
+/// Settings › Advanced › Set Up Claude Code: what to paste into Claude Code or another MCP client.
+struct RemoteControlSetupView: View {
+    let controller: RemoteControlController
+
+    static let footer = """
+    Run the command once, in Terminal (Node.js is required). Then ask Claude Code to \
+    open, read or click through pages; it works in the tabs Keystone has open.
+    """
+
+    var body: some View {
+        let port = controller.settings.port
+        snippet(RemoteControlSettings.claudeCodeCommand(port: port), title: "Claude Code (Terminal)")
+        snippet(RemoteControlSettings.mcpConfiguration(port: port), title: "Other MCP clients (JSON)")
     }
 
     private func snippet(_ text: String, title: String) -> some View {
@@ -119,13 +125,6 @@ struct RemoteControlSettingsView: View {
                 .padding(6)
                 .background(.quaternary, in: RoundedRectangle(cornerRadius: 4))
         }
-    }
-
-    private func applyPort() {
-        let trimmed = portText.trimmingCharacters(in: .whitespacesAndNewlines)
-        // Not a number: -1 is out of range, so the controller shows the allowed range.
-        let port = Int(trimmed) ?? -1
-        if controller.setPort(port) { portText = String(port) }
     }
 }
 
