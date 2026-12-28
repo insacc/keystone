@@ -41,41 +41,6 @@ struct DownloadsSettingsView: View {
     }
 }
 
-struct ShortcutsSettingsView: View {
-    let registry: FeatureRegistry
-
-    private struct Row: Identifiable {
-        var id: String
-        var title: String
-        var shortcut: String
-    }
-
-    private var rows: [Row] {
-        registry.commands.commands
-            .compactMap { command in
-                command.shortcut.map { Row(id: command.id, title: command.title, shortcut: $0.description) }
-            }
-            .sorted { $0.title.localizedCaseInsensitiveCompare($1.title) == .orderedAscending }
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Table(rows) {
-                TableColumn("Command", value: \.title)
-                TableColumn("Shortcut") { row in Text(row.shortcut).font(.body.monospaced()) }
-                    .width(110)
-            }
-            let conflicts = registry.shortcuts.conflicts
-            if !conflicts.isEmpty {
-                Label("\(conflicts.count) shortcut conflict(s): \(conflicts.keys.map(\.description).joined(separator: ", "))",
-                      systemImage: "exclamationmark.triangle")
-                    .foregroundStyle(.orange)
-            }
-        }
-        .padding(20)
-    }
-}
-
 struct SitePermissionsView: View {
     let controller: PermissionsController
 
