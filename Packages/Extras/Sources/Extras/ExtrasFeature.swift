@@ -15,6 +15,8 @@ public struct ExtrasFeature: KeystoneFeature {
         NotesComponents(tabs: shell.tabManager).install(in: registry)
         Feedback.register(in: registry, tabs: shell.tabManager)
         Funding.register(in: registry, tabs: shell.tabManager)
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
+        Changelog(shell: shell, version: version).install(in: registry)
         Acknowledgements.register(in: registry, tabs: shell.tabManager)
     }
 }
