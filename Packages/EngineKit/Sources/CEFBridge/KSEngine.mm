@@ -14,9 +14,11 @@
 
 #include "include/cef_app.h"
 #include "include/cef_application_mac.h"
+#include "include/cef_client.h"
 #include "include/cef_command_line.h"
 #include "include/cef_cookie.h"
 #include "include/cef_id_mappers.h"
+#include "include/cef_life_span_handler.h"
 #include "include/cef_request_context_handler.h"
 #include "include/cef_resource_bundle.h"
 #include "include/cef_version_info.h"
@@ -225,6 +227,18 @@ void DisableBlinkFeature(CefRefPtr<CefCommandLine> command_line, const std::stri
     AppendToListSwitch(command_line, "disable-blink-features", feature);
 }
 
+/// Without a default client, extension windows block shutdown until closed by hand.
+/// Leave DoClose to Chromium: unlike Keystone's tabs, it owns these windows.
+class ChromiumWindowClient : public CefClient, public CefLifeSpanHandler {
+ public:
+    CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
+    void OnAfterCreated(CefRefPtr<CefBrowser> browser) override { ks::RegisterBrowser(browser); }
+    void OnBeforeClose(CefRefPtr<CefBrowser> browser) override { ks::UnregisterBrowser(browser); }
+
+ private:
+    IMPLEMENT_REFCOUNTING(ChromiumWindowClient);
+};
+
 class KSApp : public CefApp, public CefBrowserProcessHandler {
  public:
     /// `extension_paths`: comma-separated folders, empty for none.
@@ -232,6 +246,8 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
         : mock_keychain_(mock_keychain), extension_paths_(std::move(extension_paths)) {}
 
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
+
+    CefRefPtr<CefClient> GetDefaultClient() override { return default_client_; }
 
     void OnBeforeCommandLineProcessing(const CefString &process_type,
                                        CefRefPtr<CefCommandLine> command_line) override {
@@ -264,6 +280,7 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
  private:
     bool mock_keychain_;
     std::string extension_paths_;
+    CefRefPtr<CefClient> default_client_ = new ChromiumWindowClient();
     IMPLEMENT_REFCOUNTING(KSApp);
 };
 
@@ -343,6 +360,8 @@ static void (^g_will_quit_handler)(void) = nil;
     g_quitting = true;
     NSLog(@"EngineKit: quitting with %zu browsers open.", g_browsers.size());
     ExitIfShutdownNotFinishedAfter(kQuitDeadlineSeconds, @"within 20 s of the quit request");
+    // Closing the pages leaves a gray window; hide it before any browser closes.
+    for (NSWindow *window in [NSApp.windows copy]) [window orderOut:nil];
     if (g_browsers.empty()) {
         EndMessageLoop();
         return;

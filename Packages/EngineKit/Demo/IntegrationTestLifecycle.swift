@@ -1,7 +1,7 @@
 import EngineKitCEF
 import Foundation
 
-/// Downloads, cookies, media, unload/restore and close: run last, the final check closes the tab.
+/// Run last: close the demo tab and leave the extension window open for quit.
 extension IntegrationTest {
     func lifecycle() async {
         await check("downloads complete to the chosen folder") {
@@ -42,6 +42,33 @@ extension IntegrationTest {
             try await waitFor("restored") { tab.browserID != 0 && !tab.state.isLoading && tab.state.title == "EngineKit Fixture" }
             try expect(tab.view === view, "view identity")
         }
+        await checkShutdown()
+    }
+
+    private func checkQuitDeadline(_ name: String, extraArguments: [String] = []) async {
+        await check(name) {
+            let probe = Process()
+            probe.executableURL = try required(Bundle.main.executableURL)
+            probe.arguments = ["--integration-test", QuitDeadline.probeArgument] + extraArguments
+            let output = Pipe()
+            probe.standardOutput = output
+            let started = ContinuousClock.now
+            try probe.run()
+            defer { if probe.isRunning { probe.terminate() } }
+            try await waitFor("quit deadline probe", timeout: .seconds(6)) { !probe.isRunning }
+            let elapsed = started.duration(to: .now)
+            try expect(elapsed >= .seconds(4) && elapsed < .seconds(5), "elapsed: \(elapsed)")
+            try expect(probe.terminationReason == .exit && probe.terminationStatus == 1, "exit: \(probe.terminationStatus)")
+            let data = output.fileHandleForReading.readDataToEndOfFile()
+            let message = try required(String(data: data, encoding: .utf8))
+            try expect(message.contains("integration: FAIL quit stalled"), "missing stall diagnostic")
+        }
+    }
+
+    private func checkShutdown() async {
+        await checkQuitDeadline("a stalled quit exits with status 1 after four seconds")
+        await checkQuitDeadline("a failed check exits with status 1 even when teardown stalls",
+                                extraArguments: [QuitDeadline.failedRunArgument])
         await check("close finishes the tab") {
             var closed = false
             events.onClose = { if $0 === tab { closed = true } }
@@ -49,6 +76,9 @@ extension IntegrationTest {
             tab.close()
             try await waitFor("tabDidClose") { closed }
             for await _ in stream {}
+        }
+        await check("a window opened by an extension is tracked") {
+            try await waitFor("extension browser") { app.engine.liveBrowserCount >= 1 }
         }
     }
 }
