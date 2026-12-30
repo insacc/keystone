@@ -152,7 +152,16 @@ extension CEFTab: KSBrowserViewDelegate {
     }
 
     public func browserView(_ view: KSBrowserView, wantsExternalURL url: String) {
-        guard let target = URL(string: url), target.scheme != nil, !isAskingToOpenExternalApp else { return }
+        guard let target = URL(string: url), let scheme = target.scheme?.lowercased() else { return }
+        // Pages probe for apps with private schemes (TikTok tries bytedance:), often without a
+        // click. Like Chrome, only log it: an alert would blame the user for the page's guess.
+        guard let appName = ExternalApps.appName(for: target) else {
+            delegate?.tab(self, consoleMessage: ConsoleMessage(
+                level: .warning, message: "Did not open \(scheme): link: no app on this Mac opens it",
+                source: url, line: 0))
+            return
+        }
+        guard !isAskingToOpenExternalApp else { return }
         guard let window = view.window, window.isVisible else {
             delegate?.tab(self, consoleMessage: ConsoleMessage(
                 level: .warning, message: "Did not open \(target.scheme ?? "")-link: the tab is not on screen",
@@ -161,7 +170,7 @@ extension CEFTab: KSBrowserViewDelegate {
         }
         isAskingToOpenExternalApp = true
         Task {
-            await ExternalApps.open(target, requestedBy: state.url?.host(), in: window)
+            await ExternalApps.open(target, with: appName, requestedBy: state.url?.host(), in: window)
             isAskingToOpenExternalApp = false
         }
     }
