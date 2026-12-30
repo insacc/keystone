@@ -23,6 +23,7 @@ struct IntegrationTest {
         await backHistory()
         await aacPlayback()
         await navigation()
+        await externalLinks()
         await popupsAndDialogs()
         await lifecycle()
         log("integration: \(results.passes) passed, \(results.failures.count) failed")
@@ -182,19 +183,6 @@ struct IntegrationTest {
             try await waitFor("cancelled load report") { aborted.value }
             try expect(tab.state.url == before, "navigated away")
         }
-        await check("a link to another app's scheme keeps the page and asks on a sheet") {
-            let before = try required(tab.state.url)
-            let window = try required(app.window)
-            // No app handles this scheme, so the sheet is "No app can open this link" and nothing launches.
-            _ = try await tab.executeJavaScript("location.href = 'keystone-no-such-scheme://x'", userGesture: true)
-            try await waitFor("open-in-app sheet") { window.attachedSheet != nil }
-            let sheet = try required(window.attachedSheet)
-            try expect(tab.state.url == before, "address became \(String(describing: tab.state.url))")
-            try expect(try await tab.executeJavaScript("document.title") as? String == "EngineKit Fixture",
-                       "page replaced")
-            window.endSheet(sheet, returnCode: .alertFirstButtonReturn)
-            try await waitFor("sheet dismissed") { window.attachedSheet == nil }
-        }
         await check("a page that fails to load takes over the address and icon") {
             let before = try required(tab.state.url)
             let failed = URL(string: "https://failed.invalid/page")!
@@ -246,6 +234,61 @@ struct IntegrationTest {
     }
 
     var engine: CEFEngine { app.engine }
+}
+
+// MARK: - External links
+
+extension IntegrationTest {
+    private func externalLinks() async {
+        let target = "keystone-no-such-scheme://x"
+        await check("unhandled iframe warns without a sheet") {
+            try await checkUnhandledLink("""
+                const probe = document.createElement('iframe');
+                probe.src = '\(target)';
+                document.body.append(probe);
+                """, userGesture: false)
+        }
+        await check("unhandled click warns without a sheet and keeps the page") {
+            try await checkUnhandledLink("location.href = '\(target)'", userGesture: true)
+        }
+        await check("mailto prompts after unhandled links and Cancel keeps the page") {
+            let before = try required(tab.state.url)
+            let window = try required(app.window)
+            try expect(window.attachedSheet == nil, "unexpected sheet before mailto")
+            _ = try await tab.executeJavaScript("location.href = 'mailto:a@example.com'", userGesture: true)
+            try await waitFor("open-in-app sheet") { window.attachedSheet != nil }
+            let sheet = try required(window.attachedSheet)
+            let addressWhileAsking = tab.state.url
+            window.endSheet(sheet, returnCode: .alertSecondButtonReturn)
+            try await waitFor("sheet dismissed") { window.attachedSheet == nil }
+            try expect(addressWhileAsking == before, "address changed while asking")
+            try await expectFixture(at: before)
+        }
+    }
+
+    private func checkUnhandledLink(_ script: String, userGesture: Bool) async throws {
+        let before = try required(tab.state.url)
+        let window = try required(app.window)
+        let warned = Flag()
+        events.onConsole = { message in
+            if message.level == .warning, message.message.contains("keystone-no-such-scheme:"),
+               message.message.contains("no app on this Mac opens it") {
+                warned.set()
+            }
+        }
+        defer { events.onConsole = nil }
+        _ = try await tab.executeJavaScript(script, userGesture: userGesture)
+        try await waitFor("missing app warning") { warned.value }
+        try await expectFixture(at: before)
+        try expect(window.attachedSheet == nil, "unexpected sheet for unhandled link")
+    }
+
+    private func expectFixture(at address: URL) async throws {
+        try expect(tab.state.url == address, "address changed")
+        try expect(tab.state.title == "EngineKit Fixture", "title changed")
+        let marker = try await tab.executeJavaScript("document.getElementById('marker').textContent")
+        try expect(marker as? String == "ready", "fixture content replaced")
+    }
 }
 
 // MARK: - Media
