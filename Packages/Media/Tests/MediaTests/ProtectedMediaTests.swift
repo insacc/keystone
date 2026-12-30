@@ -52,15 +52,62 @@ private func watchCount(_ tab: FakeTab) -> Int {
         "https://www.netflix.com/browse", "https://netflix.com/", "HTTPS://WWW.NETFLIX.COM/", "https://www.disneyplus.com",
         "https://open.spotify.com", "https://www.primevideo.com", "https://www.amazon.com/gp/video/storefront",
         "https://www.amazon.co.uk/gp/video", "https://tv.apple.com/show",
+        "https://listen.tidal.com/", "https://listen.tidal.com/album/123", "https://tidal.com", "https://tidal.com/",
+        "https://tidal.com?source=player", "https://tidal.com/#player", "HTTPS://TIDAL.COM/?source=listen#player",
     ]
     for page in protected { #expect(ProtectedMediaModel.isKnownProtectedSite(URL(string: page)), "\(page)") }
     let others = [
         "https://www.spotify.com", "https://spotify.com/", "https://www.amazon.com/", "https://www.amazon.com/dp/gp/video",
         "https://www.youtube.com", "https://en.wikipedia.org", "https://notnetflix.com/", "https://netflix.com.example.org/",
         "https://www.apple.com/", "https://climax.com/", "http://www.netflix.com/", "file:///netflix.com/", "about:blank",
+        "https://tidal.com/pricing", "https://tidal.com/about/", "https://www.tidal.com/", "https://support.tidal.com/",
+        "http://tidal.com/", "https://nottidal.com/", "https://tidal.com.example.org/",
     ]
     for page in others { #expect(!ProtectedMediaModel.isKnownProtectedSite(URL(string: page)), "\(page)") }
     #expect(!ProtectedMediaModel.isKnownProtectedSite(nil))
+}
+
+@MainActor
+@Test func tidalRedirectKeepsButtonAndOpensDestination() async throws {
+    let harness = try await Harness()
+    defer { harness.tabs.stop() }
+    let model = harness.media.protectedMedia
+    let applications = FakeApplications(model)
+    let (identifier, tab) = try await harness.open("https://listen.tidal.com/")
+    try await harness.settle(identifier) { !$0.isLoading && $0.url?.host() == "listen.tidal.com" }
+    #expect(try showsButton(harness))
+
+    // Model the redirect by loading its destination in the same engine tab.
+    let destination = try #require(URL(string: "https://tidal.com/"))
+    tab.load(destination)
+    try await harness.settle(identifier) { !$0.isLoading && $0.url == destination }
+    #expect(try showsButton(harness))
+    await model.openActiveInPrimary()
+    #expect(applications.opened.map(\.page) == [destination.absoluteString])
+    #expect(applications.opened.first?.app == safariURL)
+    #expect(tab.state.url == destination)
+}
+
+@MainActor
+@Test func tidalRootShowsButtonOnlyWithInstalledBrowser() async throws {
+    let harness = try await Harness()
+    defer { harness.tabs.stop() }
+    let applications = FakeApplications(harness.media.protectedMedia)
+    let (identifier, _) = try await harness.open("https://tidal.com/")
+    try await harness.settle(identifier) { !$0.isLoading && $0.url != nil }
+    #expect(try showsButton(harness))
+    applications.installed = [:]
+    #expect(try !showsButton(harness))
+}
+
+@MainActor
+@Test func tidalMarketingPageHidesButtonWithoutDRMRejection() async throws {
+    let harness = try await Harness()
+    defer { harness.tabs.stop() }
+    _ = FakeApplications(harness.media.protectedMedia)
+    let (identifier, _) = try await harness.open("https://tidal.com/pricing")
+    try await harness.settle(identifier) { !$0.isLoading && $0.url != nil }
+    #expect(try !showsButton(harness))
 }
 
 @MainActor

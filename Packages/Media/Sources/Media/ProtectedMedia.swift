@@ -66,6 +66,10 @@ final class ProtectedMediaModel {
     nonisolated static func isKnownProtectedSite(_ url: URL?) -> Bool {
         guard let url, url.scheme?.lowercased() == "https", let host = url.host()?.lowercased() else { return false }
         func matches(_ domain: String) -> Bool { host == domain || host.hasSuffix("." + domain) }
+        if host == "tidal.com" {
+            let path = url.path()
+            return path.isEmpty || path == "/"
+        }
         return knownDomains.contains(where: matches)
             || knownPathPrefixes.contains { matches($0.domain) && url.path().hasPrefix($0.prefix) }
     }
