@@ -107,6 +107,55 @@ else
   scripts/engine-test.sh
 fi
 
+# Exercise the same built app and capture script used for visual review. Never inherit
+# a visible run, a step filter, a URL or a persistent profile from the caller.
+testHiddenTour() (
+  unset KEYSTONE_UI_TOUR_SHOW KEYSTONE_UI_TOUR_STEPS KEYSTONE_UI_TOUR_OPEN KEYSTONE_UI_TOUR_DATA
+  unset KEYSTONE_UI_TOUR KEYSTONE_UI_TOUR_HIDDEN
+  output=$(mktemp -d "$ROOT/build/tour.XXXXXXXX")
+  echo "Tour artifacts: $output"
+  testCompleteHiddenTour() {
+    KEYSTONE_POLICY_PROBE=find scripts/ui-tour.sh "$output/full"
+    completed=("$output/full/"*.done)
+    [[ -f "$output/full/finished" && ${#completed[@]} -eq 23 ]] || fail "incomplete tour"
+    [[ ! -s "$output/full/hidden-violations.txt" ]] || fail "hidden tour violations"
+  }
+  testFindAccessoryPolicy() {
+    [[ -f "$output/full/06-find.done" ]] && grep -q 'policy probe: 06-find accessory' "$output/full/app.log" \
+      || fail "Find did not retain accessory policy"
+    # The browser and its child panel must both be offered for capture.
+    [[ $(wc -w < "$output/full/06-find.ready") -ge 2 ]] || fail "missing Find panel"
+  }
+  testCompleteHiddenTour
+  testFindAccessoryPolicy
+
+  # The probe above also confirms this is a probe-enabled Debug binary before
+  # trying non-hidden configurations. Both exit before launching the browser.
+  app=build/DerivedData/Build/Products/Debug/Keystone.app/Contents/MacOS/Keystone
+  testUnprotectedPolicy() {
+    KEYSTONE_POLICY_PROBE=unprotected KEYSTONE_DATA_DIR="$output/profile" "$app" >"$output/$1.log" 2>&1
+    grep -q 'policy probe: prohibited' "$output/$1.log" || fail "$1 policy overridden"
+  }
+  testUnprotectedPolicy normal
+  KEYSTONE_UI_TOUR="$output/visible" KEYSTONE_UI_TOUR_SHOW=1 KEYSTONE_UI_TOUR_HIDDEN= testUnprotectedPolicy visible
+
+  testHiddenViolationExit() {
+    status=0
+    KEYSTONE_POLICY_PROBE=violation KEYSTONE_UI_TOUR_STEPS=sidebar,pinned-active \
+      scripts/ui-tour.sh "$output/negative" || status=$?
+    [[ $status == 1 && -f "$output/negative/finished" ]] || fail "expected completed tour with exit 1"
+    grep -Fxq '02-pinned-active: activation policy is not accessory' "$output/negative/hidden-violations.txt" \
+      || fail "missing activation policy violation"
+  }
+  testHiddenViolationExit
+  rm -rf "$output"
+)
+
+if [[ "${KEYSTONE_SKIP_ENGINE_TEST:-0}" != 1 ]]; then
+  stage "Hidden UI tour integration test"
+  testHiddenTour
+fi
+
 # 4. Package tests ------------------------------------------------------------
 stage "Package tests"
 failed=()
