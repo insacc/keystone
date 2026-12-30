@@ -3,16 +3,8 @@ import AppKit
 /// Links whose scheme belongs to another app (claude:, zoommtg:, mailto:…).
 @MainActor
 enum ExternalApps {
-    /// Asks on `window`'s sheet, then hands `url` to its app. `site` is the requesting page's host.
-    static func open(_ url: URL, requestedBy site: String?, in window: NSWindow) async {
-        guard let name = appName(for: url) else {
-            let alert = NSAlert()
-            alert.messageText = "No app can open this link"
-            alert.informativeText = "Nothing on this Mac opens “\(url.scheme?.lowercased() ?? ""):” links."
-            alert.addButton(withTitle: "OK")
-            _ = await alert.beginSheetModal(for: window)
-            return
-        }
+    /// Asks on `window`'s sheet, then hands `url` to the app called `name`. `site` is the requesting page's host.
+    static func open(_ url: URL, with name: String, requestedBy site: String?, in window: NSWindow) async {
         let alert = NSAlert()
         alert.messageText = "Open “\(name)”?"
         alert.informativeText = site.map { "\($0) wants to open this link in \(name)." }

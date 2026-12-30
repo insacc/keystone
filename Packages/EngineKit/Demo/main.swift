@@ -9,15 +9,28 @@ import EngineKitCEF
 let arguments = CommandLine.arguments
 let integration = arguments.contains("--integration-test")
 
+// Exercise a blocked main thread in isolation, before creating any windows or starting CEF.
+if integration && arguments.contains(QuitDeadline.probeArgument) {
+    QuitDeadline.arm()
+    if arguments.contains(QuitDeadline.failedRunArgument) {
+        // The loop returned with a failed check, then CEF teardown blocked.
+        QuitDeadline.disarmOnSuccess(exitCode: 1)
+    }
+    Thread.sleep(forTimeInterval: 5)
+    _exit(0)
+}
+
 CEFEngine.bootstrapApplication()
 let engine = CEFEngine.shared
 let storage = integration
     ? FileManager.default.temporaryDirectory.appendingPathComponent("EngineKitDemo-\(ProcessInfo.processInfo.processIdentifier)")
     : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
         .appendingPathComponent("EngineKitDemo")
+var extensionPaths: [URL] = []
 do {
+    if integration { extensionPaths.append(try makeWindowExtension()) }
     try engine.start(EngineConfig(rootStorageURL: storage, userAgentProduct: "EngineKitDemo/0.1",
-                                  useMockKeychain: true))
+                                  useMockKeychain: true, extensionPaths: extensionPaths))
 } catch EngineError.startFailed(let code) where code > 0 {
     exit(code)  // not the browser process (should not happen: helpers have their own main)
 } catch {
@@ -29,6 +42,9 @@ let delegate = DemoAppDelegate(engine: engine, storage: storage, integration: in
 NSApp.delegate = delegate
 NSApp.setActivationPolicy(.regular)
 engine.runMessageLoop()
+if integration { QuitDeadline.disarmOnSuccess(exitCode: delegate.exitCode) }
 engine.finishShutdown()
-if integration { try? FileManager.default.removeItem(at: storage) }
+if integration {
+    for folder in extensionPaths + [storage] { try? FileManager.default.removeItem(at: folder) }
+}
 exit(delegate.exitCode)
