@@ -25,6 +25,10 @@ enum HiddenTour {
 
     /// Replaces the AppKit methods that order, level or activate. Does nothing unless hidden.
     static func install() {
+        #if DEBUG
+        let probe = integrationProbe()
+        defer { probe?() }
+        #endif
         guard isEnabled else { return }
         let windowHooks: [(String, (IMP, Selector) -> Any)] = [
             ("setLevel:", setLevelHook),
@@ -46,6 +50,8 @@ enum HiddenTour {
             let selector = NSSelectorFromString(name)
             replace(requiredMethod(NSApplication.self, selector), selector, with: activateHook)
         }
+        let policySelector = NSSelectorFromString("setActivationPolicy:")
+        replace(requiredMethod(NSApplication.self, policySelector), policySelector, with: setActivationPolicyHook)
         let runningSelector = NSSelectorFromString("activateWithOptions:")
         if let method = class_getInstanceMethod(NSRunningApplication.self, runningSelector) {
             replace(method, runningSelector, with: runningApplicationActivateHook)
@@ -66,6 +72,50 @@ enum HiddenTour {
         return problems
     }
 
+    #if DEBUG
+    // scripts/check.sh runs each case in a fresh process because installation is permanent.
+    private enum Probe: String {
+        case unprotected, find, violation
+    }
+
+    private static func integrationProbe() -> (() -> Void)? {
+        guard let value = ProcessInfo.processInfo.environment["KEYSTONE_POLICY_PROBE"],
+              let probe = Probe(rawValue: value) else { return nil }
+        let selector = NSSelectorFromString("setActivationPolicy:")
+        let method = requiredMethod(NSApplication.self, selector)
+        let original = unsafeBitCast(method_getImplementation(method), to: ActivationPolicyIMP.self)
+        return {
+            // A non-accessory request that cannot show a Dock icon or activate the app.
+            if probe == .unprotected {
+                let application = NSApplication.shared
+                guard application.setActivationPolicy(.prohibited), application.activationPolicy() == .prohibited else {
+                    exit(1)
+                }
+                print("policy probe: prohibited")
+                exit(0) // Before CEF or any windows, even for the visible-tour configuration.
+            }
+            guard isEnabled, let folder = UITour.folder else { exit(1) }
+            Task { @MainActor in
+                let marker = probe == .find ? "06-find.ready" : "01-sidebar.done"
+                let path = folder.appendingPathComponent(marker).path
+                while !FileManager.default.fileExists(atPath: path) {
+                    try? await Task.sleep(for: .milliseconds(50))
+                }
+                if probe == .violation {
+                    // Bypass the hook once between steps. The next real validation must catch it.
+                    guard original(NSApp, selector, NSApplication.ActivationPolicy.prohibited.rawValue) else { exit(1) }
+                } else {
+                    // Check the settled Find state, then exercise a late change even if AppKit
+                    // didn't happen to request one on this OS version.
+                    guard NSApp.activationPolicy() == .accessory, NSApp.setActivationPolicy(.prohibited),
+                          NSApp.activationPolicy() == .accessory else { exit(1) }
+                    print("policy probe: 06-find accessory")
+                }
+            }
+        }
+    }
+    #endif
+
     // MARK: - Replacements
 
     private typealias VoidIMP = @convention(c) (NSWindow, Selector) -> Void
@@ -73,6 +123,7 @@ enum HiddenTour {
     private typealias BoolIMP = @convention(c) (NSWindow, Selector, Bool) -> Void
     private typealias OrderIMP = @convention(c) (NSWindow, Selector, Int, Int) -> Void
     private typealias ChildIMP = @convention(c) (NSWindow, Selector, NSWindow, Int) -> Void
+    private typealias ActivationPolicyIMP = @convention(c) (NSApplication, Selector, Int) -> Bool
     private typealias ActivateIMP = @convention(c) (NSRunningApplication, Selector, UInt) -> Bool
 
     /// Window level, mouse pass-through and Spaces behaviour of a hidden window.
@@ -137,6 +188,15 @@ enum HiddenTour {
                 reportedActivation = true
                 FileHandle.standardError.write(Data("hidden tour: blocked activation\n".utf8))
             }
+        }
+        return block
+    }
+
+    /// Focus requests can change the activation policy even after startup.
+    private nonisolated static func setActivationPolicyHook(_ original: IMP, _ selector: Selector) -> Any {
+        let call = unsafeBitCast(original, to: ActivationPolicyIMP.self)
+        let block: @convention(block) (NSApplication, Int) -> Bool = { application, _ in
+            call(application, selector, NSApplication.ActivationPolicy.accessory.rawValue)
         }
         return block
     }

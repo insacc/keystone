@@ -34,6 +34,10 @@ OUT=$(cd "$OUT" && pwd)
 HIDDEN=1
 [[ "${KEYSTONE_UI_TOUR_SHOW:-}" == 1 ]] && HIDDEN=
 
+# Only the automated policy probes need silent playback.
+audioArgs=()
+[[ -n "${KEYSTONE_POLICY_PROBE:-}" ]] && audioArgs=(--mute-audio)
+
 # The tour never comes to the front, so its windows are covered: by the desktop
 # picture in hidden mode, by other windows in show mode. Chromium stops drawing pages
 # in covered windows; --disable-backgrounding-occluded-windows keeps it drawing, or
@@ -43,7 +47,7 @@ HIDDEN=1
 # after an earlier copy was killed and blocks launch until someone answers it.
 KEYSTONE_DATA_DIR="$DATA" KEYSTONE_UI_TOUR="$OUT" KEYSTONE_UI_TOUR_HIDDEN="$HIDDEN" "$APP/Contents/MacOS/Keystone" \
     -ApplePersistenceIgnoreState YES \
-    --disable-backgrounding-occluded-windows >"$OUT/app.log" 2>&1 &
+    "${audioArgs[@]}" --disable-backgrounding-occluded-windows >"$OUT/app.log" 2>&1 &
 PID=$!
 echo $PID > "$OUT/tour.pid"
 trap 'rm -f "$OUT/tour.pid"' EXIT
