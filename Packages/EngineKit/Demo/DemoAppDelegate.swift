@@ -52,7 +52,12 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
             Task {
                 let passed = await IntegrationTest(app: self).run()
                 exitCode = passed ? 0 : 1
+                QuitDeadline.arm()
                 NSApp.terminate(nil)
+                if NSApp.windows.contains(where: \.isVisible) {
+                    log("integration: FAIL windows visible while quitting")
+                    exitCode = 1
+                }
             }
         }
     }

@@ -35,6 +35,15 @@
   `Page.captureScreenshot`); audible/video state comes from an injected media
   monitor reporting through tokenised console messages.
 
+**Quit**
+
+`KSApp` supplies a default CEF client so Chromium-created browsers (including
+extension windows) join the same registry as tabs. Chromium still owns their
+native close handling. After saving state and DevTools preferences, quit hides
+all windows before closing browsers, so the empty page area never shows.
+Browsers created during quit close immediately. The last-resort exit remains:
+5 seconds after requesting loop exit or 20 seconds from quit, whichever comes first.
+
 **Docked DevTools (⌥⌘I)**
 
 CEF has no docked DevTools (its `ShowDevTools` into a client view hits a fatal
@@ -115,6 +124,17 @@ Extensions, video detection + picture-in-picture,
 unload/restore with view identity, close finishing the state stream. Verified
 by hand: Keystone.app and EngineKitDemo launch and quit cleanly (exit 0), and
 renderer helpers run with `--seatbelt-client` (sandboxed).
+
+The integration run loads a temporary extension that opens a popup. After the
+fixture tab closes, the popup must still count as a live browser. Quit must hide
+all windows synchronously and return from the message loop within 4 seconds
+(excluding `CefShutdown`). A separate demo process stalls its main thread to
+verify the deadline logs the failure and exits 1 before the production fallback.
+
+Manual quit check: open several tabs, quit with ⌘Q or from the Dock and check
+that all windows disappear immediately without a gray page. Reopen Keystone
+and verify the same tabs return and the selected page loads. Check Restart to
+Update once both the fixed version and its successor are available.
 
 Manual (needs a person): right-click menu, camera/mic prompt, HTTP auth, file
 upload panel, fullscreen video, printing, and DevTools: ⌥⌘I opens it docked
