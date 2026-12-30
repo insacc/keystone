@@ -14,7 +14,9 @@ struct PictureInPictureTitleView: View {
     let model: PictureInPictureTitleModel
 
     var body: some View {
-        Button(action: model.open) {
+        Button {
+            model.open()
+        } label: {
             HStack(spacing: 6) {
                 if let favicon = model.favicon {
                     Image(nsImage: favicon).resizable().scaledToFit().frame(width: 14, height: 14)

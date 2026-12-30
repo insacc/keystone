@@ -7,7 +7,7 @@ import SwiftUI
 /// top-left corner; clicking it goes back to the tab. Chromium owns that window and draws its
 /// controls itself, so this is a native child panel placed with Chromium's accessibility frames.
 /// Clicking the panel activates Keystone, as a click on Chromium's own window does.
-/// If the label or the tab can't be found, nothing is shown and Chromium's own label stays.
+/// If the label or tab can't be found, only the band covering Chromium's label is shown.
 @MainActor
 final class PictureInPictureTitle {
     private static let tickInterval: TimeInterval = 0.1
@@ -30,7 +30,7 @@ final class PictureInPictureTitle {
     var onOpen: (SidebarItemID) -> Void = { _ in }
 
     let model = PictureInPictureTitleModel()
-    private var panelStorage: NSPanel?
+    private(set) var panelStorage: NSPanel?
     private weak var window: NSWindow?
     private(set) var itemID: SidebarItemID?
     private var faviconData: Data?
@@ -106,16 +106,14 @@ final class PictureInPictureTitle {
         return panel
     }
 
-    private func attach(to window: NSWindow) {
+    func attach(to window: NSWindow) {
         if window === self.window {
             layout()
             return
         }
         detach()
         self.window = window
-        model.open = { [weak self] in self?.openTab() }
         window.addChildWindow(panel, ordered: .above)
-        panel.orderOut(nil)
         let timer = Timer(timeInterval: Self.tickInterval, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated { self?.tick() }
         }
@@ -123,7 +121,7 @@ final class PictureInPictureTitle {
         self.timer = timer
     }
 
-    private func detach() {
+    func detach() {
         timer?.invalidate()
         timer = nil
         identifying?.cancel()
@@ -179,6 +177,7 @@ final class PictureInPictureTitle {
             }
             if found == nil, pip.poppedOut.count == 1 { found = pip.poppedOut.first }
             itemID = found
+            if let found { setTarget(found) }
             layout()
         }
     }
@@ -247,52 +246,35 @@ final class PictureInPictureTitle {
         setShown(titleMask.isMaskVisible && hasFrame && cachedLabelSize != nil && currentTitle() != nil)
     }
 
-    /// Fades the panel in or out with the same timing as PictureInPictureTitleMask's band. A hidden
-    /// panel is click-through, then ordered out once its fade ends.
-    private func setShown(_ shown: Bool) {
-        guard shown != isShown, let panel = panelStorage else { return }
+    /// A hidden panel stays attached but click-through: ordering a child window out detaches it
+    /// from the floating window, which then covers it when raised.
+    func setShown(_ shown: Bool) {
+        guard shown != isShown, let window, let panel = panelStorage else { return }
         isShown = shown
-        let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
-        if shown {
-            panel.orderFront(nil)
-            panel.ignoresMouseEvents = false
-            if reduceMotion {
-                panel.alphaValue = 1
-                return
-            }
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = PictureInPictureTitleMask.fadeDuration
-                context.timingFunction = CAMediaTimingFunction(name: .linear)
-                panel.animator().alphaValue = 1
-            }
+        if shown, panel.parent !== window { window.addChildWindow(panel, ordered: .above) }
+        panel.ignoresMouseEvents = !shown
+        let alpha: CGFloat = shown ? 1 : 0
+        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
+            panel.alphaValue = alpha
             return
         }
-        panel.ignoresMouseEvents = true
-        if reduceMotion {
-            panel.alphaValue = 0
-            panel.orderOut(nil)
-            return
-        }
-        NSAnimationContext.runAnimationGroup({ context in
+        NSAnimationContext.runAnimationGroup { context in
             context.duration = PictureInPictureTitleMask.fadeDuration
             context.timingFunction = CAMediaTimingFunction(name: .linear)
-            panel.animator().alphaValue = 0
-        }, completionHandler: { [weak self] in
-            MainActor.assumeIsolated {
-                // Shown again during the fade: keep it ordered in.
-                guard let self, !self.isShown else { return }
-                panel.orderOut(nil)
-            }
-        })
+            panel.animator().alphaValue = alpha
+        }
     }
 
-    private func openTab() {
-        guard let id = itemID else { return }
+    /// The click keeps its tab even if picture-in-picture ends between press and release.
+    func setTarget(_ id: SidebarItemID) {
+        model.open = { [weak self] in self?.openTab(id) }
+    }
+
+    private func openTab(_ id: SidebarItemID) {
         onOpen(id)
         isShown = false
         panelStorage?.ignoresMouseEvents = true
         panelStorage?.alphaValue = 0
-        panelStorage?.orderOut(nil)
     }
 }
 
