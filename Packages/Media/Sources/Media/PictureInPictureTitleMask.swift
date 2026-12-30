@@ -3,7 +3,7 @@ import QuartzCore
 
 /// Covers the site icon and title Chromium draws at the top-left of the floating video window
 /// while its controls are up. CEF has no setting for them, so a borderless child panel sits over
-/// that strip and fades in and out with Chromium's controls. The buttons on the right stay visible.
+/// that strip throughout Chromium's control fades. The buttons on the right stay visible.
 ///
 /// The geometry and timing are Chromium's (`video_overlay_window_views.cc`,
 /// `overlay_controls_fade_animation.cc`); recheck them whenever `cef.version` changes.
@@ -16,13 +16,14 @@ final class PictureInPictureTitleMask: NSResponder {
     private static let autoHideDelay: Duration = .milliseconds(2500)
 
     private weak var pipWindow: NSWindow?
-    private var panel: NSPanel?
+    private(set) var panel: NSPanel?
+    private var fadeOutTask: Task<Void, Never>?
     private var trackingArea: NSTrackingArea?
     private var hideTask: Task<Void, Never>?
     private var observers: [any NSObjectProtocol] = []
     private var clickMonitor: Any?
     private(set) var isMaskVisible = false
-    /// Called whenever the band starts showing or hiding, in the same run-loop turn as its fade.
+    /// Tracks the controls immediately, before the band's delayed fade-out.
     var onVisibilityChange: (Bool) -> Void = { _ in }
     /// Fades the band out towards its inner edge (the right one, or the left one in RTL).
     private let horizontalMask = CAGradientLayer()
@@ -64,7 +65,7 @@ final class PictureInPictureTitleMask: NSResponder {
 
     // MARK: - Attaching
 
-    private func attach(to window: NSWindow) {
+    func attach(to window: NSWindow) {
         if pipWindow === window, panel != nil {
             layout()
             return
@@ -105,7 +106,9 @@ final class PictureInPictureTitleMask: NSResponder {
         layout()
     }
 
-    private func detach() {
+    func detach() {
+        fadeOutTask?.cancel()
+        fadeOutTask = nil
         hideTask?.cancel()
         hideTask = nil
         if let trackingArea {
@@ -225,29 +228,38 @@ final class PictureInPictureTitleMask: NSResponder {
 
     /// True when the pointer is over another shown, clickable panel attached to the floating window
     /// (the video title). Hidden or click-through panels don't count.
-    private func pointerIsOverSiblingPanel() -> Bool {
+    func pointerIsOverSiblingPanel(at mouse: NSPoint = NSEvent.mouseLocation) -> Bool {
         guard let pipWindow else { return false }
-        let mouse = NSEvent.mouseLocation
         return pipWindow.childWindows?.contains { child in
             child !== panel && child.isVisible && !child.ignoresMouseEvents && child.frame.contains(mouse)
         } ?? false
     }
 
+    /// Stay opaque throughout Chromium's fades so its title never shows through Keystone's.
     private func setMaskVisible(_ visible: Bool) {
-        guard let panel, visible != isMaskVisible else { return }
+        guard panel != nil, visible != isMaskVisible else { return }
         isMaskVisible = visible
-        let alpha: CGFloat = visible ? 1 : 0
-        if NSWorkspace.shared.accessibilityDisplayShouldReduceMotion {
-            panel.alphaValue = alpha
-            onVisibilityChange(visible)
-            return
+        fadeOutTask?.cancel()
+        fadeOutTask = nil
+        if visible {
+            setBandAlpha(1, duration: 0)
+        } else {
+            fadeOutTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(Self.fadeDuration))
+                guard let self, !Task.isCancelled else { return }
+                let reduceMotion = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+                self.setBandAlpha(0, duration: reduceMotion ? 0 : Self.fadeDuration)
+            }
         }
-        NSAnimationContext.runAnimationGroup { context in
-            context.duration = Self.fadeDuration
-            context.timingFunction = CAMediaTimingFunction(name: .linear)
-            panel.animator().alphaValue = alpha
-        }
-        // Same run-loop turn, so the title's fade lands in the same Core Animation transaction.
         onVisibilityChange(visible)
+    }
+
+    /// Use the animator even when instant, so it replaces a fade still running.
+    private func setBandAlpha(_ alpha: CGFloat, duration: TimeInterval) {
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = duration
+            context.timingFunction = CAMediaTimingFunction(name: .linear)
+            panel?.animator().alphaValue = alpha
+        }
     }
 }
