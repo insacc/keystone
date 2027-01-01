@@ -180,14 +180,63 @@ struct ExtensionManifest {
 
     /// The name, looked up in the default locale when it is a `__MSG_key__` placeholder.
     var displayName: String? {
-        guard let name = values["name"] as? String, !name.isEmpty else { return nil }
+        localized(values["name"])
+    }
+
+    private func localized(_ value: Any?) -> String? {
+        guard let name = (value as? String)?.trimmingCharacters(in: .whitespacesAndNewlines), !name.isEmpty else { return nil }
         guard let placeholder = name.wholeMatch(of: /__MSG_(.+)__/) else { return name }
         guard let locale = values["default_locale"] as? String,
-              let messages = Self.readObject(folder.appendingPathComponent("_locales/\(locale)/messages.json")) else { return nil }
+              let file = resource("_locales/\(locale)/messages.json"),
+              let messages = Self.readObject(file) else { return nil }
         let key = placeholder.1.lowercased()
         let entry = messages.first { $0.key.lowercased() == key }?.value as? [String: Any]
-        guard let message = entry?["message"] as? String, !message.isEmpty else { return nil }
-        return message
+        let message = (entry?["message"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines)
+        return message?.isEmpty == false ? message : nil
+    }
+
+    func action(for item: InstalledExtension) -> ExtensionAction? {
+        guard let action = values["action"] as? [String: Any] else { return nil }
+        return ExtensionAction(id: item.id, title: localized(action["default_title"]) ?? item.name,
+                               icon: icon(action["default_icon"]) ?? icon(values["icons"]),
+                               popup: popup(action["default_popup"], id: item.id))
+    }
+
+    private func popup(_ declaration: Any?, id: String) -> ExtensionAction.Popup {
+        guard let declaration else { return .none }
+        guard let path = declaration as? String else { return .unavailable }
+        guard !path.isEmpty else { return .none }
+        guard var parts = URLComponents(string: path), resource(path) != nil else { return .unavailable }
+        parts.scheme = "chrome-extension"
+        parts.host = id
+        if !parts.path.hasPrefix("/") { parts.percentEncodedPath = "/" + parts.percentEncodedPath }
+        guard let url = parts.url else { return .unavailable }
+        return .page(url)
+    }
+
+    private func icon(_ declaration: Any?) -> Data? {
+        if let path = declaration as? String, let file = resource(path) { return try? Data(contentsOf: file) }
+        guard let sizes = declaration as? [String: String] else { return nil }
+        // Prefer 32 pixels, then the next larger image, then the largest smaller one.
+        let pixels = sizes.keys.compactMap { Int($0) }.filter { $0 > 0 }.sorted()
+        for size in pixels.filter({ $0 >= 32 }) + pixels.filter({ $0 < 32 }).reversed() {
+            if let path = sizes[String(size)], let file = resource(path), let data = try? Data(contentsOf: file) {
+                return data
+            }
+        }
+        return nil
+    }
+
+    private func resource(_ reference: String) -> URL? {
+        guard let parts = URLComponents(string: reference), parts.scheme == nil, parts.host == nil,
+              !reference.hasPrefix("//"), let path = parts.percentEncodedPath.removingPercentEncoding,
+              !path.contains("\\"), !path.contains("\0"), !path.contains(":"), !path.contains("%"),
+              !path.hasPrefix("//"), !path.split(separator: "/").contains("..") else { return nil }
+        let root = folder.resolvingSymlinksInPath()
+        let file = root.appendingPathComponent(path).resolvingSymlinksInPath()
+        guard file.path.hasPrefix(root.path + "/"),
+              (try? file.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true else { return nil }
+        return file
     }
 
     /// Chrome allows comments in these files, hence JSON5.

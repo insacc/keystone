@@ -251,6 +251,132 @@ private struct FailedInstall {
     #expect(library.load() == [item])
 }
 
+// MARK: Actions
+
+private let sample = InstalledExtension(id: extensionID, name: "Installed", version: "1", isEnabled: true)
+
+private func actionManifest(_ action: String = "{}", version: String = "1") -> String {
+    """
+    { // comments in manifests are allowed
+      "manifest_version": 3, "name": "Installed", "version": "\(version)", "default_locale": "en",
+      "action": \(action) }
+    """
+}
+
+private func writeManifest(_ text: String, in folder: URL) throws -> ExtensionManifest {
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    try Data(text.utf8).write(to: folder.appendingPathComponent("manifest.json"))
+    return try ExtensionManifest(folder: folder)
+}
+
+@MainActor
+@Test func launchActionsAreOrderedUniqueAndEligible() async throws {
+    let harness = try ExtensionsHarness()
+    defer { harness.cleanUp() }
+    let library = harness.library
+    func item(_ letter: String, enabled: Bool = true) -> InstalledExtension {
+        InstalledExtension(id: String(repeating: letter, count: 32), name: letter, version: "1", isEnabled: enabled)
+    }
+    let disabled = item("a", enabled: false)
+    let missing = item("b")
+    let malformed = item("c")
+    let background = item("d")
+    let last = item("e")
+    for entry in [disabled, sample, last, malformed] {
+        _ = try writeManifest(actionManifest(), in: library.folder(for: entry))
+    }
+    try Data("{".utf8).write(to: library.folder(for: malformed).appendingPathComponent("manifest.json"))
+    let noAction = actionManifest().replacingOccurrences(of: "\"action\"", with: "\"background\"")
+    _ = try writeManifest(noAction, in: library.folder(for: background))
+    try library.save([disabled, missing, sample, malformed, background, sample, last])
+    _ = library.prepareForLaunch()
+    let controller = harness.controller(downloading: nil)
+    await controller.discovery?.value
+    #expect(controller.actions.map(\.id) == [sample.id, last.id])
+    #expect(controller.actions.first?.popup == ExtensionAction.Popup.none)
+    let comma = ExtensionLibrary(dataDirectory: harness.directory.appendingPathComponent("a,b"))
+    _ = try writeManifest(actionManifest(), in: comma.folder(for: sample))
+    #expect(ExtensionAction.discover(in: comma, snapshot: [sample]).isEmpty)
+}
+
+@Test func localizedTitleAndPopupOrigin() throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let locale = directory.appendingPathComponent("_locales/en")
+    try FileManager.default.createDirectory(at: locale, withIntermediateDirectories: true)
+    let messages = #"{"TITLE":{"message":"Localized"}}"#
+    try Data(messages.utf8).write(to: locale.appendingPathComponent("messages.json"))
+    try Data().write(to: directory.appendingPathComponent("panel 1.html"))
+    let path = "panel%201.html?key=a%26b#section"
+    let declaration = #"{"default_title":"__MSG_title__","default_popup":"\#(path)"}"#
+    let metadata = try writeManifest(actionManifest(declaration), in: directory)
+    let action = try #require(metadata.action(for: sample))
+    #expect(action.title == "Localized")
+    #expect(action.popup == .page(URL(string: "chrome-extension://\(extensionID)/\(path)")!))
+}
+
+@Test func unusableTitlesUseInstalledName() throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    for declaration in ["{}", #"{"default_title":"  "}"#, #"{"default_title":"__MSG_missing__"}"#] {
+        let manifest = actionManifest(declaration).replacingOccurrences(of: "Installed", with: "Manifest name")
+        let metadata = try writeManifest(manifest, in: directory)
+        #expect(metadata.action(for: sample)?.title == sample.name)
+    }
+}
+
+@Test func actionsRejectUnsafeResources() throws {
+    let directory = try temporaryDirectory()
+    defer { try? FileManager.default.removeItem(at: directory) }
+    let folder = directory.appendingPathComponent("version")
+    try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+    let outside = directory.appendingPathComponent("outside")
+    try Data([1]).write(to: outside)
+    try FileManager.default.createSymbolicLink(at: folder.appendingPathComponent("link"), withDestinationURL: outside)
+    try Data([2]).write(to: folder.appendingPathComponent("inside"))
+    let paths = ["../outside", "%2e%2e/outside", "link", "missing", "https://example.org/inside", "//host/inside", outside.absoluteString]
+    for path in paths {
+        let declaration = #"{"default_popup":"\#(path)","default_icon":"\#(path)"}"#
+        let metadata = try writeManifest(actionManifest(declaration), in: folder)
+        let action = try #require(metadata.action(for: sample))
+        #expect(action.popup == .unavailable)
+        #expect(action.icon == nil)
+    }
+    try Data([3]).write(to: folder.appendingPathComponent("small"))
+    let icons = #"{"default_icon":{"16":"small","32":"inside"}}"#
+    let metadata = try writeManifest(actionManifest(icons), in: folder)
+    #expect(metadata.action(for: sample)?.icon == Data([2]))
+}
+
+@MainActor
+@Test func actionChangesWaitForRestart() async throws {
+    let harness = try ExtensionsHarness()
+    defer { harness.cleanUp() }
+    let install = harness.controller(downloading: try package(["manifest.json": actionManifest()]))
+    #expect(await install.add(extensionID))
+    await install.discovery?.value
+    #expect(install.actions.isEmpty)
+    let update = actionManifest(#"{"default_title":"New"}"#, version: "2")
+    let running = harness.controller(downloading: try package(["manifest.json": update]))
+    await running.discovery?.value
+    #expect(running.actions.map(\.title) == [sample.name])
+    running.setEnabled(false, for: sample)
+    #expect(running.actions.map(\.title) == [sample.name])
+    let disabled = harness.controller(downloading: nil)
+    await disabled.discovery?.value
+    #expect(disabled.actions.isEmpty)
+    #expect(await running.add(extensionID))
+    #expect(running.actions.map(\.title) == [sample.name])
+    let updated = harness.controller(downloading: nil)
+    await updated.discovery?.value
+    #expect(updated.actions.map(\.title) == ["New"])
+    updated.remove(sample)
+    #expect(updated.actions.map(\.title) == ["New"])
+    let removed = harness.controller(downloading: nil)
+    await removed.discovery?.value
+    #expect(removed.actions.isEmpty)
+}
+
 // MARK: Feature
 
 @MainActor

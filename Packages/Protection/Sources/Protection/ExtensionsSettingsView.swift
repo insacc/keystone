@@ -17,8 +17,8 @@ struct ExtensionsSettingsView: View {
     }
 
     static let footer = """
-    Extensions run in every profile and can read the pages you visit. Toolbar buttons and \
-    popups aren't supported yet. To update an extension, add it again.
+    Extensions run in every profile and can read the pages you visit. Some toolbar actions and \
+    popups may not work. To update an extension, add it again.
     """
 
     var body: some View {

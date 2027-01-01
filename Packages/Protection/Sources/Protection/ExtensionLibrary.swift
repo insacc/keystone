@@ -55,8 +55,15 @@ public struct ExtensionLibrary: Sendable {
             return []
         }
         deleteUnlistedFolders(keeping: extensions)
-        let folders = extensions.filter(\.isEnabled).map(folder(for:)).filter {
-            FileManager.default.fileExists(atPath: $0.appendingPathComponent("manifest.json").path)
+        return eligible(extensions).map(folder(for:))
+    }
+
+    func eligible(_ extensions: [InstalledExtension]) -> [InstalledExtension] {
+        let folders = extensions.filter { item in
+            guard item.isEnabled, item.id.wholeMatch(of: /[a-p]{32}/) != nil,
+                  item.version.wholeMatch(of: /[0-9]+(\.[0-9]+){0,3}/) != nil else { return false }
+            let manifest = folder(for: item).appendingPathComponent("manifest.json")
+            return FileManager.default.fileExists(atPath: manifest.path)
         }
         // Chromium takes the folders as one comma-separated list, with no way to escape a comma.
         if !folders.isEmpty, directory.path.contains(",") {
