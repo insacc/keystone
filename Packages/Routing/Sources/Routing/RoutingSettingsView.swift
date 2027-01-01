@@ -5,8 +5,14 @@ import SwiftUI
 /// in-app routing option, as one row of the card.
 struct RoutingSettingsView: View {
     let controller: RoutingController
-    @State private var editing: RouteRule?
-    @State private var isNew = false
+
+    private struct RuleEditorItem: Identifiable {
+        let rule: RouteRule
+        let isNew: Bool
+        var id: RoutingRuleID { rule.id }
+    }
+
+    @State private var editing: RuleEditorItem?
     @State private var testURL = ""
 
     private var spaces: [Space] { controller.tabs.spaces }
@@ -30,9 +36,9 @@ struct RoutingSettingsView: View {
             }
             HStack {
                 Button("Add Rule…") {
-                    isNew = true
-                    editing = RouteRule(match: .domain, pattern: "",
-                                        space: controller.tabs.activeSpaceID ?? spaces.first?.id ?? SpaceID(""))
+                    let rule = RouteRule(match: .domain, pattern: "",
+                                         space: controller.tabs.activeSpaceID ?? spaces.first?.id ?? SpaceID(""))
+                    editing = RuleEditorItem(rule: rule, isNew: true)
                 }
                 .disabled(spaces.isEmpty)
                 Spacer()
@@ -43,14 +49,17 @@ struct RoutingSettingsView: View {
                 set: { controller.setRoutesInApp($0) }))
         }
         .padding(.vertical, 4)
-        .sheet(item: $editing) { rule in
-            RuleEditor(rule: rule, spaces: spaces, isNew: isNew) { saved in
-                Task {
-                    if isNew { await controller.add(saved) } else { await controller.update(saved) }
-                }
-                editing = nil
-            } cancel: {
-                editing = nil
+        .sheet(item: $editing) { item in
+            editor(for: item.rule, isNew: item.isNew) { editing = nil }
+        }
+    }
+
+    func editor(for rule: RouteRule, isNew: Bool, dismiss: @escaping () -> Void) -> RuleEditor {
+        RuleEditor(rule: rule, spaces: spaces, isNew: isNew) { saved in
+            defer { dismiss() }
+            guard let saved else { return nil }
+            return Task {
+                if isNew { await controller.add(saved) } else { await controller.update(saved) }
             }
         }
     }
@@ -70,8 +79,7 @@ struct RoutingSettingsView: View {
             }
             Spacer()
             Button("Edit") {
-                isNew = false
-                editing = rule
+                editing = RuleEditorItem(rule: rule, isNew: false)
             }
             .controlSize(.small)
             Button(role: .destructive) {
@@ -109,8 +117,13 @@ struct RuleEditor: View {
     @State var rule: RouteRule
     let spaces: [Space]
     let isNew: Bool
-    let save: (RouteRule) -> Void
-    let cancel: () -> Void
+    let finish: (RouteRule?) -> Task<Void, Never>?
+
+    @discardableResult
+    func save(_ saved: RouteRule) -> Task<Void, Never>? { finish(saved) }
+
+    @discardableResult
+    func cancel() -> Task<Void, Never>? { finish(nil) }
 
     var body: some View {
         Form {
@@ -132,7 +145,7 @@ struct RuleEditor: View {
             }
             HStack {
                 Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+                Button("Cancel") { cancel() }.keyboardShortcut(.cancelAction)
                 Button(isNew ? "Add" : "Save") { save(rule) }
                     .keyboardShortcut(.defaultAction)
                     .disabled(!rule.isValid)

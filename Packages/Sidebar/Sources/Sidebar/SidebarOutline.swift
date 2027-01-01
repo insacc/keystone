@@ -56,6 +56,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         column.resizingMask = .autoresizingMask
         outlineView.addTableColumn(column)
         outlineView.outlineTableColumn = column
+        outlineView.autoresizesOutlineColumn = false
         outlineView.headerView = nil
         outlineView.rowHeight = Self.rowHeight
         outlineView.indentationPerLevel = 14
