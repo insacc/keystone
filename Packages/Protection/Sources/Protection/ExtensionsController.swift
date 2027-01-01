@@ -10,6 +10,8 @@ final class ExtensionsController {
     private(set) var isInstalling = false
     private(set) var errorMessage: String?
 
+    private(set) var actions: [ExtensionAction] = []
+    private(set) var discovery: Task<Void, Never>?
     private let library: ExtensionLibrary
     private let package: ExtensionPackage
     /// Enabled versions by id when the app started: what Chromium is running.
@@ -21,6 +23,10 @@ final class ExtensionsController {
         let saved = library.load()
         extensions = saved
         running = Self.enabledVersions(saved)
+        discovery = Task { [weak self] in
+            let loaded = await Task.detached { ExtensionAction.discover(in: library, snapshot: saved) }.value
+            self?.actions = loaded
+        }
     }
 
     /// The saved list differs from what Chromium loaded at launch.

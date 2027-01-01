@@ -34,7 +34,8 @@
   - The package signature is not verified: authenticity rests on HTTPS to Google.
   - The download address is not a documented public API.
 - `ExtensionLibrary` keeps `<data directory>/Extensions`: `extensions.json` plus `<id>/<version>` folders. `prepareForLaunch()` is the only code that deletes installed files, because Chromium uses them while the app runs. `main.swift` calls it before the engine starts.
-- `ExtensionsController`: the pane's state.
+- `ExtensionsController` reads localized actions and icons off the main actor from the enabled launch snapshot. The URL bar shows the first action and a menu for the rest. Changes wait for restart.
+- `ExtensionPopupController` hosts a validated `chrome-extension://` popup in a detached browser in the current space, checks its origin and runtime ID, and sizes a child panel up to 800 × 600. It does not navigate the active tab.
 - **"Add to Keystone" in the URL bar** (`WebStoreButton`) on Web Store detail pages. The store's own "Add to Chrome" button stays disabled because Keystone's tabs have no `chrome.webstorePrivate`, so the store shows "Switch to Chrome". The button installs through `ExtensionsController.add(_:)`, shows "Adding…" and then "Added" (which opens Settings › Extensions), and shows a popover with the reason when the install fails. The labels are short ("Add", "Adding…", "Added") so they fit the sidebar's URL bar at its default width; the button keeps its full width (the URL field shrinks instead), so a label is never cut to "Ad…". The tooltip ("Install this extension in Keystone") and the accessibility label ("Add extension to Keystone") carry the full wording. The label is a plain icon-and-text HStack like the shield's; a `ViewThatFits` inside the button label hid the button from the accessibility tree and dropped "Added" to icon-only.
 - EngineKit: `EngineConfig.extensionPaths`. AppShell: `Shell.showSettings(pane:)`.
 
@@ -88,12 +89,18 @@ Manual acceptance (real window):
 7. Remove it and reopen: `<data directory>/Extensions` has no folder for it.
 8. Open `https://chromewebstore.google.com/detail/dark-reader/eimadpbcbfnmbkopoojfekhnkhdbieeh`. At the default sidebar width the URL bar shows "Add" in full (not "Ad…"), and Accessibility Inspector lists an "Add extension to Keystone" button in the URL bar. Click it: it shows "Adding…", then "Added" (with its text, not just a checkmark). Settings › Extensions lists Dark Reader with the restart message. Reopen the page with Dark Reader already installed: it shows "Added" right away.
 
+9. Restart with two extensions declaring actions. Check the first icon and tooltip, overflow menu, and declared popup interaction in a small window. Confirm the page and sidebar tabs stay unchanged. Try Escape, outside click, repeated activation, switching spaces, and closing the owning window. Check that missing popups and click-only actions explain their limitations. Disable both and restart: no buttons or extra spacing remain.
+
 ## Left for later
 
-- Extensions: toolbar buttons and popups, automatic updates, unpacked folders, the store's own "Add to Chrome" button (Keystone shows its own button in the URL bar instead), and a different set per profile.
+- Extensions: native action clicks, dynamic popups, active-tab integration, automatic updates, unpacked folders, the store's own "Add to Chrome" button (Keystone shows its own button in the URL bar instead), and a different set per profile.
 - Extensions: `chrome.tabs.query` finds no tabs, and data an extension stored in a profile stays after it is removed.
 - Scriptlet injection (`+js(...)` rules) and procedural cosmetic filters. These need adblock-rust's resources (uBlock's resources.json) and a document-start script hook in EngineKit.
 - Cosmetic CSS is inserted after the URL is known, so a brief flash of ad containers is possible on slow pages. A document-start style hook in EngineKit would fix it.
 - Certificate details in site controls need an EngineKit API for the page's SSL status.
 
-No requests filed in this phase. The URL bar accessory registry was added directly on the Phase 3 branch, which owns AppShell's registries.
+Native action dispatch requested in `docs/requests/14-protection.md`. The URL bar accessory registry was added directly on the Phase 3 branch, which owns AppShell's registries.
+
+Popup integration tests live in `ExtensionPopupTests.swift` because `ExtensionsTests.swift`
+already has 393 lines and merging them exceeds SwiftLint’s strict 400-line limit.
+They attach an offscreen owner to exercise real child panels during dismissal and resize.
