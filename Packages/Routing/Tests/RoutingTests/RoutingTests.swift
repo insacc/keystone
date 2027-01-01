@@ -120,6 +120,79 @@ private func waitFor(_ condition: () -> Bool) async {
     tabs.stop()
 }
 
+// The existing routing tests call the controller directly. The three editor acceptance
+// criteria require exercising Add, Save and Cancel through the sheet's actual callbacks.
+@MainActor
+private func withRuleEditor(_ test: @MainActor (RoutingSettingsView, RouteRule) async throws -> Void) async throws {
+    let store = try BrowserStore.inMemory()
+    let tabs = TabManager(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-route"))
+    await tabs.start()
+    defer { tabs.stop() }
+    let space = try #require(tabs.activeSpaceID)
+    let controller = RoutingController(tabs: tabs)
+    controller.install(router: ExternalLinkRouter())
+    defer { controller.stop() }
+    try await test(RoutingSettingsView(controller: controller), RouteRule(match: .domain, pattern: "", space: space))
+}
+
+@MainActor
+@Test func confirmingAddStoresExactlyOneRule() async throws {
+    try await withRuleEditor { view, draft in
+        var dismissed = false
+        let editor = view.editor(for: draft, isNew: true) { dismissed = true }
+        #expect(editor.isNew)
+        var saved = draft
+        saved.pattern = "example.com"
+        let persistence = try #require(editor.save(saved))
+        #expect(dismissed)
+        await persistence.value
+        let rows = try await view.controller.store.routingRules()
+        try #require(rows.count == 1)
+        saved.id = rows[0].id
+        #expect(RouteRule.decode(rows[0]) == saved)
+    }
+}
+
+@MainActor
+@Test func confirmingSaveUpdatesWithoutDuplicating() async throws {
+    try await withRuleEditor { view, draft in
+        var original = draft
+        original.pattern = "example.com"
+        original.id = try #require(await view.controller.add(original))
+        var dismissed = false
+        let editor = view.editor(for: original, isNew: false) { dismissed = true }
+        #expect(!editor.isNew)
+        var changed = original
+        changed.pattern = "changed.example.com"
+        let persistence = try #require(editor.save(changed))
+        #expect(dismissed)
+        await persistence.value
+        let rows = try await view.controller.store.routingRules()
+        try #require(rows.count == 1)
+        #expect(RouteRule.decode(rows[0]) == changed)
+    }
+}
+
+@MainActor
+@Test func cancellingEditorDiscardsUnsavedChanges() async throws {
+    try await withRuleEditor { view, draft in
+        var original = draft
+        original.pattern = "example.com"
+        original.id = try #require(await view.controller.add(original))
+        var unsaved = original
+        unsaved.pattern = "unsaved.example.com"
+        var dismissed = false
+        let editor = view.editor(for: unsaved, isNew: false) { dismissed = true }
+        let persistence = editor.cancel()
+        #expect(dismissed)
+        #expect(persistence == nil)
+        await persistence?.value
+        let rows = try await view.controller.store.routingRules()
+        try #require(rows.count == 1)
+        #expect(RouteRule.decode(rows[0]) == original)
+    }
+}
+
 @MainActor
 @Test func inAppRoutingIsOptIn() async throws {
     let store = try BrowserStore.inMemory()

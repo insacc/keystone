@@ -130,19 +130,20 @@ struct FolderList {
     var outline: SidebarOutline { container.outline }
     var tabs: TabManager { shell.tabManager }
 
-    init() async throws {
+    init(childTitles: [String] = ["A", "B", "C"], activateFirst: Bool = true) async throws {
         let store = try BrowserStore.inMemory()
         shell = Shell(store: store, engine: FakeEngine(), engineStorageRoot: URL(fileURLWithPath: "/tmp/ks-sidebar-folder"))
         await shell.tabManager.start()
         let space = try #require(shell.tabManager.activeSpaceID)
         container = SidebarContainerView(shell: shell)
         folder = try #require(await container.outline.actions.newFolder(in: space))
-        for title in ["A", "B", "C"] {
+        for title in childTitles {
             _ = try await store.createTab(in: space, url: "https://\(title).test/", title: title, section: .pinned,
                                           parent: folder, placement: .bottom)
         }
-        try await settle { $0.outline.rows.entry(for: $0.folder)?.children.count == 3 }
-        await tabs.activate(try id("A"))
+        try await settle { $0.outline.rows.entry(for: $0.folder)?.children.count == childTitles.count }
+        guard activateFirst, let first = childTitles.first else { return }
+        await tabs.activate(try id(first))
         try await settle { $0.entry.containsOpenItem }
     }
 
@@ -268,6 +269,59 @@ final class ItemDrag: NSObject, NSDraggingInfo {
     let stored = try #require(try await list.shell.store.item(list.folder))
     #expect(!FolderPayload.decode(stored).collapsed)
     try await list.settle { $0.shownTitles == ["A", "B", "C"] && !$0.entry.isCollapsed }
+}
+
+private enum DropFolderState: CaseIterable, Sendable {
+    case expanded, collapsed, empty
+}
+
+@MainActor
+@Test(arguments: DropFolderState.allCases)
+private func folderDropKeepsColumnFullWidthAfterResize(state: DropFolderState) async throws {
+    let titles = state == .empty ? [] : ["Reader1", "Reader2"]
+    // An open child keeps a collapsed folder partially expanded, bypassing native expansion.
+    let list = try await FolderList(childTitles: titles, activateFirst: false)
+    defer { list.stop() }
+    let outline = list.outline
+    let view = outline.outlineView
+    let space = try #require(list.tabs.activeSpaceID)
+    await outline.actions.rename(list.folder, to: "Reading")
+    let papa = try await list.tabs.store.createTab(in: space, url: "https://papa.test/", title: "Papa",
+                                                   section: .pinned, placement: .bottom)
+    try await list.settle { $0.entry.item?.displayTitle == "Reading" && $0.outline.rows.entry(for: papa.id) != nil }
+    let frame = NSRect(x: 0, y: 0, width: 240, height: 600)
+    let window = NSWindow(contentRect: frame, styleMask: .borderless, backing: .buffered, defer: false)
+    window.contentView = list.container
+    func checkWidth(_ expected: CGFloat) {
+        list.container.layoutSubtreeIfNeeded()
+        #expect(view.bounds.width == expected)
+        #expect(view.outlineTableColumn?.width == view.bounds.width)
+    }
+    if state == .collapsed {
+        outline.toggleFolder(list.entry)
+        try await list.settle { $0.entry.isCollapsed && !view.isItemExpanded($0.entry) }
+    } else if state == .expanded {
+        #expect(view.isItemExpanded(list.entry))
+    }
+    checkWidth(220)
+    outline.isDragSourceActive = true
+    let accepted = outline.outlineView(view, acceptDrop: ItemDrag(papa.id), item: list.entry, childIndex: -1)
+    try #require(accepted)
+    checkWidth(220)
+    try await list.settle { list in
+        list.outline.pendingContents?.pinned.first { $0.id == list.folder }?.children.last?.id == papa.id
+    }
+    outline.isDragSourceActive = false
+    outline.dragDidEnd()
+    try await list.settle {
+        $0.outline.pendingDropExpansions.isEmpty && $0.outline.pendingContents == nil && !$0.entry.isCollapsed
+            && $0.shownTitles == titles + ["Papa"]
+    }
+    checkWidth(220)
+    window.setContentSize(NSSize(width: 210, height: 600))
+    checkWidth(190)
+    window.setContentSize(NSSize(width: 320, height: 600))
+    checkWidth(300)
 }
 
 @MainActor
