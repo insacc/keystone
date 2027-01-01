@@ -20,7 +20,7 @@ struct FallbackBrowser: Identifiable, Equatable {
 final class ProtectedMediaModel {
     /// Streaming sites that need DRM on every page, subdomains included.
     nonisolated static let knownDomains = [
-        "netflix.com", "disneyplus.com", "primevideo.com", "hulu.com", "max.com",
+        "netflix.com", "disneyplus.com", "primevideo.com", "hulu.com", "max.com", "hbomax.com",
         "peacocktv.com", "paramountplus.com", "crunchyroll.com", "tv.apple.com",
         "music.apple.com", "open.spotify.com", "listen.tidal.com",
     ]
