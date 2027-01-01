@@ -52,6 +52,8 @@ private func watchCount(_ tab: FakeTab) -> Int {
         "https://www.netflix.com/browse", "https://netflix.com/", "HTTPS://WWW.NETFLIX.COM/", "https://www.disneyplus.com",
         "https://open.spotify.com", "https://www.primevideo.com", "https://www.amazon.com/gp/video/storefront",
         "https://www.amazon.co.uk/gp/video", "https://tv.apple.com/show",
+        "https://max.com", "https://hbomax.com", "https://hbomax.com/region-unavailable",
+        "https://hbomax.com/shows/example/episodes/1", "https://www.hbomax.com/", "https://play.hbomax.com/browse",
         "https://listen.tidal.com/", "https://listen.tidal.com/album/123", "https://tidal.com", "https://tidal.com/",
         "https://tidal.com?source=player", "https://tidal.com/#player", "HTTPS://TIDAL.COM/?source=listen#player",
     ]
@@ -59,6 +61,7 @@ private func watchCount(_ tab: FakeTab) -> Int {
     let others = [
         "https://www.spotify.com", "https://spotify.com/", "https://www.amazon.com/", "https://www.amazon.com/dp/gp/video",
         "https://www.youtube.com", "https://en.wikipedia.org", "https://notnetflix.com/", "https://netflix.com.example.org/",
+        "https://nothbomax.com/", "https://hbomax.com.example.org/", "http://hbomax.com/",
         "https://www.apple.com/", "https://climax.com/", "http://www.netflix.com/", "file:///netflix.com/", "about:blank",
         "https://tidal.com/pricing", "https://tidal.com/about/", "https://www.tidal.com/", "https://support.tidal.com/",
         "http://tidal.com/", "https://nottidal.com/", "https://tidal.com.example.org/",
