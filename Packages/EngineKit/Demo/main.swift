@@ -28,6 +28,7 @@ if integration && arguments.contains(QuitDeadline.probeArgument) {
 
 CEFEngine.bootstrapApplication()
 let engine = CEFEngine.shared
+if integration { engine.passkeyAuthorizer = StubPasskeyAuthorizer() }
 if probe { NSApp.setActivationPolicy(.prohibited) }
 let storage = integration || probe
     ? FileManager.default.temporaryDirectory.appendingPathComponent("EngineKitDemo-\(ProcessInfo.processInfo.processIdentifier)")

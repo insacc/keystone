@@ -52,7 +52,8 @@ sign --preserve-metadata=entitlements "$SPARKLE/Versions/B/XPCServices/Downloade
 sign "$SPARKLE/Versions/B/Autoupdate"
 sign "$SPARKLE/Versions/B/Updater.app"
 sign "$SPARKLE"
-sign --entitlements App/Release/Keystone.entitlements "$APP"
+scripts/passkeys.sh "$APP" "$IDENTITY" "$STAGE/Keystone.entitlements"
+sign --entitlements "$STAGE/Keystone.entitlements" "$APP"
 codesign --verify --deep --strict "$APP"
 
 # Submits a file, waits, and stops with Apple's log unless it was accepted.

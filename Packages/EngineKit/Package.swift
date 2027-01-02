@@ -37,10 +37,11 @@ let package = Package(
                 .unsafeFlags(["\(cefRoot)/build/libcef_dll_wrapper/libcef_dll_wrapper.a"]),
             ]
         ),
-        .target(name: "EngineKitCEF", dependencies: ["EngineKit", "CEFBridge"]),
+        .target(name: "Passkeys"),
+        .target(name: "EngineKitCEF", dependencies: ["EngineKit", "CEFBridge", "Passkeys"]),
         // Compiled into the CEF helper apps (project.yml); a target here so it can be tested.
         .target(name: "AACTranscoder", linkerSettings: [.linkedFramework("AudioToolbox")]),
-        .testTarget(name: "EngineKitTests", dependencies: ["EngineKit", "AACTranscoder"]),
+        .testTarget(name: "EngineKitTests", dependencies: ["EngineKit", "AACTranscoder", "Passkeys"]),
     ],
     cxxLanguageStandard: .cxx20
 )
