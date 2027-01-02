@@ -1,4 +1,4 @@
-// The page side of turning WebAuthn off. Keystone's browsers are Alloy style,
+// Fallback for builds without the browser passkey entitlement. Keystone's browsers are Alloy style,
 // so Chromium never shows its authenticator dialog, and the ad-hoc-signed app
 // has no Touch ID authenticator: a passkey or security-key request would stay
 // pending until the site's own timeout, leaving 2FA screens on their spinner.

@@ -242,8 +242,13 @@ class ChromiumWindowClient : public CefClient, public CefLifeSpanHandler {
 class KSApp : public CefApp, public CefBrowserProcessHandler {
  public:
     /// `extension_paths`: comma-separated folders, empty for none.
-    KSApp(bool mock_keychain, std::string extension_paths)
-        : mock_keychain_(mock_keychain), extension_paths_(std::move(extension_paths)) {}
+    KSApp(bool passkeys, bool mock_keychain, std::string extension_paths)
+        : passkeys_(passkeys), mock_keychain_(mock_keychain), extension_paths_(std::move(extension_paths)) {}
+
+    void OnBeforeChildProcessLaunch(CefRefPtr<CefCommandLine> command) override {
+        if (command->GetSwitchValue("type") != "renderer") return;
+        if (passkeys_) command->AppendSwitch("ks-passkeys");
+    }
 
     CefRefPtr<CefBrowserProcessHandler> GetBrowserProcessHandler() override { return this; }
 
@@ -263,13 +268,8 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
         // Alloy style, so it dereferences null and crashes the browser process
         // (content/browser/webid). Sites fall back to popup/redirect sign-in.
         DisableChromiumFeature(command_line, "FedCm");
-        // WebAuthn (passkeys, security keys) needs Chrome's authenticator dialog, which
-        // Alloy-style browsers never show, and Touch ID needs a keychain-access-group
-        // entitlement Keystone lacks: navigator.credentials.get() stays pending until the
-        // site's timeout, so GitHub, Apple ID and Discord 2FA hang on their spinner.
-        // Without the API, sites detect no support and offer codes or passwords. Blink
-        // still runs `{publicKey}` requests with the flag off, so the renderer helper's
-        // WebAuthnShim.h rejects them at once for sites that call without checking.
+        // Alloy cannot present Chrome's WebAuthn UI. The helper installs either
+        // the system passkey bridge or the fast rejection fallback, never Blink.
         DisableBlinkFeature(command_line, "WebAuth");
         if (mock_keychain_) command_line->AppendSwitch("use-mock-keychain");
         if (!extension_paths_.empty()) {
@@ -278,6 +278,7 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
     }
 
  private:
+    bool passkeys_;
     bool mock_keychain_;
     std::string extension_paths_;
     CefRefPtr<CefClient> default_client_ = new ChromiumWindowClient();
@@ -303,7 +304,14 @@ class KSApp : public CefApp, public CefBrowserProcessHandler {
 
 static void (^g_will_quit_handler)(void) = nil;
 
+static CefRefPtr<CefRequestContext> domainContext;
+static void CheckDomain(NSString *domain, NSString *host, void (^completion)(BOOL));
+
 @implementation KSEngine
+
++ (void)checkDomain:(NSString *)domain isAllowedForHost:(NSString *)host completion:(void (^)(BOOL))completion {
+    CheckDomain(domain, host, completion);
+}
 
 + (BOOL)bootstrapApplication {
     [KSApplication sharedApplication];
@@ -333,7 +341,7 @@ static void (^g_will_quit_handler)(void) = nil;
     cef.log_severity = LOGSEVERITY_WARNING;
     cef.persist_session_cookies = true;
 
-    CefRefPtr<KSApp> app(new KSApp(settings.useMockKeychain,
+    CefRefPtr<KSApp> app(new KSApp(settings.passkeysEnabled, settings.useMockKeychain,
                                    ks::Std([settings.extensionPaths componentsJoinedByString:@","])));
     if (!CefInitialize(main_args, cef, app.get(), nullptr)) {
         int code = CefGetExitCode();
@@ -390,6 +398,7 @@ static void (^g_will_quit_handler)(void) = nil;
         g_shutdown_finished.store(true);
         return;
     }
+    domainContext = nullptr;
     CefShutdown();
     g_shutdown_finished.store(true);
     g_running = false;
@@ -549,6 +558,24 @@ class ProfileContextHandler : public CefRequestContextHandler {
 };
 
 }  // namespace
+
+// Let Chromium enforce the public suffix list in a separate, memory-only jar.
+static void CheckDomain(NSString *domain, NSString *host, void (^completion)(BOOL)) {
+    if (!domainContext) {
+        CefRequestContextSettings settings;
+        domainContext = CefRequestContext::CreateContext(settings, nullptr);
+    }
+    if (!domainContext || !domainContext->GetCookieManager(new CompletionDone(^{
+        auto manager = domainContext ? domainContext->GetCookieManager(nullptr) : nullptr;
+        CefCookie cookie;
+        CefString(&cookie.name) = "ks_domain_check";
+        CefString(&cookie.value) = "1";
+        CefString(&cookie.path) = "/";
+        CefString(&cookie.domain) = ks::Std(domain);
+        auto url = ks::Std([NSString stringWithFormat:@"https://%@/", host]);
+        if (!manager || !manager->SetCookie(url, cookie, new SetCookieDone(completion))) completion(NO);
+    }))) completion(NO);
+}
 
 #pragma mark - KSProfile
 

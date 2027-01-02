@@ -43,21 +43,25 @@ final class Changelog: NSObject {
         }
     }
 
-    private func show() {
+    func show(present: (NSWindow) -> Void = { $0.makeKeyAndOrderFront(nil) }) {
         guard let shell else { return }
         if window == nil {
             let view = ChangelogView(version: version, support: { [weak self, weak shell] in
                 self?.window?.close()
                 shell?.registry.commands.perform("help.support")
             }, dismiss: { [weak self] in self?.window?.close() })
-            let panel = NSWindow(contentViewController: NSHostingController(rootView: view))
-            panel.styleMask = [.titled, .closable, .fullSizeContentView]
+            let hostingView = NSHostingView(rootView: view)
+            hostingView.sizingOptions = []
+            hostingView.safeAreaRegions = []
+            let panel = NSWindow(contentRect: NSRect(origin: .zero, size: ChangelogView.size),
+                                 styleMask: [.titled, .closable, .fullSizeContentView],
+                                 backing: .buffered, defer: false)
             panel.title = "What’s New in Keystone"
             panel.titleVisibility = .hidden
             panel.titlebarAppearsTransparent = true
             panel.isReleasedWhenClosed = false
             panel.isMovableByWindowBackground = true
-            panel.setContentSize(ChangelogView.size)
+            panel.contentView = hostingView
             window = panel
         }
         guard let window else { return }
@@ -68,7 +72,7 @@ final class Changelog: NSObject {
                 window.center()
             }
         }
-        window.makeKeyAndOrderFront(nil)
+        present(window)
         if window.isVisible { markPresented() }
     }
 }

@@ -1,11 +1,14 @@
 #include "AACSupport.h"
+#include "H264Probe.h"
 
 #include <cstdint>
 
 #include "AACShim.h"
 #include "AACTranscoder.h"
 #include "DevToolsHostBinding.h"
+#include "PasskeyBinding.h"
 #include "WebAuthnShim.h"
+#include "include/cef_command_line.h"
 #include "include/cef_render_process_handler.h"
 #include "include/cef_v8.h"
 
@@ -97,17 +100,27 @@ public:
 
     bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId,
                                   CefRefPtr<CefProcessMessage> message) override {
-        return HandleDevToolsProcessMessage(frame, message);
+        return HandleDevToolsProcessMessage(frame, message) || HandlePasskeyReply(frame, message);
+    }
+
+    void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
+        ReleasePasskeys(context);
     }
 
     void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           CefRefPtr<CefV8Context> context) override {
+#if KEYSTONE_H264_PROBE
+        StartH264Probe(frame, context);
+#endif
         // Docked DevTools: only Keystone's own frontend browsers, only on devtools://devtools/.
         if (ShouldInstallDevToolsHost(browser, frame)) InstallDevToolsHost(browser, frame, context);
         CefRefPtr<CefV8Value> install;
         CefRefPtr<CefV8Exception> exception;
-        // Self-contained: makes WebAuthn requests fail at once instead of hanging.
-        context->Eval(kWebAuthnShim, "keystone:webauthn", 1, install, exception);
+        if (CefCommandLine::GetGlobalCommandLine()->HasSwitch("ks-passkeys")) {
+            InstallPasskeys(context);
+        } else {
+            context->Eval(kWebAuthnShim, "keystone:webauthn", 1, install, exception);
+        }
         install = nullptr;
         exception = nullptr;
         if (!context->Eval(kAACShim, "keystone:aac", 1, install, exception) || !install || !install->IsFunction()) return;
@@ -118,6 +131,12 @@ public:
             CefV8Value::CreateFunction("reset", functions),
         });
     }
+
+#if KEYSTONE_H264_PROBE
+    void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
+        CancelH264Probe(context);
+    }
+#endif
 
 private:
     IMPLEMENT_REFCOUNTING(HelperApp);

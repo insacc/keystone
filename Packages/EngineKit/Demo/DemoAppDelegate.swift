@@ -2,6 +2,9 @@ import AppKit
 import EngineKitCEF
 
 func log(_ message: String) {
+#if KEYSTONE_H264_PROBE
+    if CommandLine.arguments.contains("--h264-probe") { return }
+#endif
     let line = "[demo] \(message)\n"
     FileHandle.standardOutput.write(Data(line.utf8))
 }
@@ -28,6 +31,26 @@ final class DemoAppDelegate: NSObject, NSApplicationDelegate {
     func applicationDidFinishLaunching(_ notification: Notification) {
         log("engine \(engine.versionDescription)")
         let profile = engine.cefProfile(id: "default", storageURL: storage.appendingPathComponent("Default"))
+#if KEYSTONE_H264_PROBE
+        if H264Probe.enabled {
+            guard let fixture = H264Probe.fixture else { H264Probe.finish(2, ["reason": "missing fixture"]) }
+            exitCode = 2
+            events.navigationDecider = { $0.url == fixture ? .allow : .cancel }
+            events.onConsole = { [weak self] message in
+                guard let self, let status = H264Probe.receive(message.message, source: message.source,
+                                                               version: self.engine.versionDescription) else { return }
+                self.exitCode = status
+                NSApp.terminate(nil)
+            }
+            tab = profile.makeCEFTab(url: fixture)
+            tab.delegate = events
+            window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 1280, height: 720),
+                              styleMask: .borderless, backing: .buffered, defer: true)
+            window.isReleasedWhenClosed = false
+            window.contentView = tab.view
+            return
+        }
+#endif
         let start: URL
         if integration {
             guard let fixture = Bundle.main.url(forResource: "fixture", withExtension: "html") else {

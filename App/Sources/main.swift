@@ -36,6 +36,11 @@ let app = NSApplication.shared
 let delegate = AppDelegate(engine: engine, dataDirectory: dataDirectory)
 app.delegate = delegate
 // Hidden UI tour: no Dock icon, no menu bar. Set before the message loop finishes launching.
-app.setActivationPolicy(HiddenTour.isEnabled ? .accessory : .regular)
+applyStartupPolicy(to: app)
 engine.runMessageLoop()
 engine.finishShutdown()
+
+@MainActor
+func applyStartupPolicy(to application: NSApplication) {
+    application.setActivationPolicy(HiddenTour.isEnabled ? .accessory : .regular)
+}

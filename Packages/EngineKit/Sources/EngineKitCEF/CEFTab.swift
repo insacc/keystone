@@ -27,7 +27,7 @@ public final class CEFTab: NSObject, EngineTab {
     private let mediaToken = "__ks_media_\(UUID().uuidString.prefix(8))__"
     /// Latest media report per frame (keyed by the monitor's frame id); the tab is audible if any frame is.
     var mediaFrames: [String: (audible: Bool, video: Bool)] = [:]
-    private var hidden: Bool
+    private(set) var hidden: Bool
 
     // Find in page.
     private var findContinuation: CheckedContinuation<FindResult, Never>?
