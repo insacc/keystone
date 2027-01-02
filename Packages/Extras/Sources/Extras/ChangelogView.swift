@@ -4,8 +4,9 @@ import SwiftUI
 struct ChangelogView: View {
     static let size = CGSize(width: 530, height: 570)
     @Environment(\.colorScheme) private var scheme
+    private let solidViolet = Color(red: 0.38, green: 0.25, blue: 0.81)
     private var violet: Color {
-        scheme == .dark ? Color(red: 0.73, green: 0.64, blue: 1) : Color(red: 0.38, green: 0.25, blue: 0.81)
+        scheme == .dark ? Color(red: 0.73, green: 0.64, blue: 1) : solidViolet
     }
 
     let version: String
@@ -33,25 +34,37 @@ struct ChangelogView: View {
             }
             Divider()
             HStack(spacing: 12) {
-                Button(action: support) {
+                footerButton(action: support, background: violet.opacity(0.05)) {
                     Label("Buy Me a Coffee", systemImage: "cup.and.saucer.fill")
+                        .foregroundStyle(violet)
                 }
-                .tint(violet)
                 .help("Choose a one-time amount on Stripe in a new tab")
                 Spacer()
-                Button("Done", action: dismiss)
-                    .keyboardShortcut(.defaultAction)
-                    .buttonStyle(.borderedProminent)
-                    .tint(Color(red: 0.38, green: 0.25, blue: 0.81))
+                footerButton(action: dismiss, background: solidViolet) {
+                    Text("Done").foregroundStyle(.white)
+                }
+                .keyboardShortcut(.defaultAction)
             }
-            .controlSize(.large)
             .padding(.horizontal, 24)
             .padding(.vertical, 16)
         }
-        .frame(width: Self.size.width, height: Self.size.height)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: .windowBackgroundColor))
-        .ignoresSafeArea()
         .onExitCommand(perform: dismiss)
+    }
+
+    private func footerButton<Content: View>(action: @escaping () -> Void, background: Color,
+                                             @ViewBuilder label: () -> Content) -> some View {
+        let height: CGFloat = 28
+        let radius = CornerRadius.capsule(height: height)
+        return Button(action: action) {
+            label()
+                .font(.system(size: 13, weight: .medium))
+                .padding(.horizontal, 14)
+                .frame(height: height)
+        }
+        .buttonStyle(ChromeButtonStyle(cornerRadius: radius))
+        .background(background, in: RoundedRectangle.continuous(radius))
     }
 
     private var header: some View {
