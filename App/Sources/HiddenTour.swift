@@ -83,16 +83,35 @@ enum HiddenTour {
               let probe = Probe(rawValue: value) else { return nil }
         let selector = NSSelectorFromString("setActivationPolicy:")
         let method = requiredMethod(NSApplication.self, selector)
-        let original = unsafeBitCast(method_getImplementation(method), to: ActivationPolicyIMP.self)
+        let implementation = method_getImplementation(method)
+        let original = unsafeBitCast(implementation, to: ActivationPolicyIMP.self)
+        if probe == .find {
+            // Install beneath the production guard. Fail synchronously if even one unsafe
+            // request reaches AppKit, including a change immediately undone in the same turn.
+            guard isEnabled else { exit(1) }
+            let monitor: @convention(block) (NSApplication, Int) -> Bool = { application, policy in
+                guard policy == NSApplication.ActivationPolicy.accessory.rawValue else { exit(1) }
+                return original(application, selector, policy)
+            }
+            method_setImplementation(method, imp_implementationWithBlock(monitor))
+        }
         return {
-            // A non-accessory request that cannot show a Dock icon or activate the app.
             if probe == .unprotected {
+                guard !isEnabled, method_getImplementation(method) == implementation else { exit(1) }
                 let application = NSApplication.shared
                 guard application.setActivationPolicy(.prohibited), application.activationPolicy() == .prohibited else {
                     exit(1)
                 }
-                print("policy probe: prohibited")
-                exit(0) // Before CEF or any windows, even for the visible-tour configuration.
+                // Exercise main.swift's real startup decision, stopping at the AppKit
+                // boundary so a correct .regular request never creates a Dock icon.
+                let verify: @convention(block) (NSApplication, Int) -> Bool = { _, policy in
+                    guard policy == NSApplication.ActivationPolicy.regular.rawValue else { exit(1) }
+                    print("policy probe: prohibited; startup requested regular")
+                    exit(0)
+                }
+                method_setImplementation(method, imp_implementationWithBlock(verify))
+                applyStartupPolicy(to: application)
+                exit(1) // No setter call.
             }
             guard isEnabled, let folder = UITour.folder else { exit(1) }
             Task { @MainActor in
@@ -107,12 +126,35 @@ enum HiddenTour {
                 } else {
                     // Check the settled Find state, then exercise a late change even if AppKit
                     // didn't happen to request one on this OS version.
-                    guard NSApp.activationPolicy() == .accessory, NSApp.setActivationPolicy(.prohibited),
-                          NSApp.activationPolicy() == .accessory else { exit(1) }
+                    checkPolicyRejection()
                     print("policy probe: 06-find accessory")
+                    await testSettingsAccessoryPolicy(in: folder)
                 }
             }
         }
+    }
+
+    private static func checkPolicyRejection() {
+        guard NSApp.activationPolicy() == .accessory, !NSApp.setActivationPolicy(.prohibited),
+              NSApp.activationPolicy() == .accessory else { exit(1) }
+    }
+
+    /// Markers only synchronize the challenges. The setter monitor runs continuously.
+    private static func testSettingsAccessoryPolicy(in folder: URL) async {
+        func exists(_ marker: String) -> Bool {
+            FileManager.default.fileExists(atPath: folder.appendingPathComponent(marker).path)
+        }
+        while !exists("19-settings.ready") {
+            guard !exists("20-import.ready") else { exit(1) }
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard !exists("20-import.ready") else { exit(1) }
+        checkPolicyRejection()
+        guard !NSApp.setActivationPolicy(.regular), NSApp.activationPolicy() == .accessory else { exit(1) }
+        while !exists("20-import.ready") {
+            try? await Task.sleep(for: .milliseconds(50))
+        }
+        guard exists("19-settings.done"), NSApp.activationPolicy() == .accessory else { exit(1) }
     }
     #endif
 
@@ -195,8 +237,9 @@ enum HiddenTour {
     /// Focus requests can change the activation policy even after startup.
     private nonisolated static func setActivationPolicyHook(_ original: IMP, _ selector: Selector) -> Any {
         let call = unsafeBitCast(original, to: ActivationPolicyIMP.self)
-        let block: @convention(block) (NSApplication, Int) -> Bool = { application, _ in
-            call(application, selector, NSApplication.ActivationPolicy.accessory.rawValue)
+        let block: @convention(block) (NSApplication, Int) -> Bool = { application, policy in
+            guard policy == NSApplication.ActivationPolicy.accessory.rawValue else { return false }
+            return call(application, selector, policy)
         }
         return block
     }
