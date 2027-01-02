@@ -34,12 +34,17 @@ private struct FloatingVideo {
         harness.tabs.stop()
     }
 
-    func titleButton(in container: any NSAccessibilityProtocol) -> (any NSAccessibilityProtocol)? {
-        for case let child as any NSAccessibilityProtocol in container.accessibilityChildren() ?? [] {
-            if child.accessibilityRole() == .button { return child }
-            if let button = titleButton(in: child) { return button }
+    /// A real click in the middle of the title. SwiftUI builds its accessibility tree only once
+    /// something asks for it, so a test process can't rely on finding the button there.
+    func clickTitle() throws {
+        let panel = try #require(title.panelStorage)
+        let content = try #require(panel.contentView)
+        let middle = NSPoint(x: content.bounds.midX, y: content.bounds.midY)
+        for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+            panel.sendEvent(try #require(NSEvent.mouseEvent(
+                with: type, location: middle, modifierFlags: [], timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: panel.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)))
         }
-        return nil
     }
 
     func waitForActivation(_ target: SidebarItemID) async throws {
@@ -136,11 +141,10 @@ struct PictureInPictureTitleTests {
         let host = try #require(video.title.panelStorage?.contentView)
         host.layoutSubtreeIfNeeded()
         host.displayIfNeeded()
-        let button = try #require(video.titleButton(in: host))
 
         // Press the already rendered button without invalidating its title or favicon.
         video.title.setTarget(second)
-        #expect(button.accessibilityPerformPress())
+        try video.clickTitle()
         try await video.waitForActivation(second)
         #expect(opened == [second])
     }
