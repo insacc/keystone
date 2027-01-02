@@ -102,6 +102,62 @@ helper converts one into the other:
   sandbox blocks loading macOS's decoder but not using it, so the helper's
   `main` loads it before entering the sandbox (about 4 ms and 2 MB per renderer).
 
+## H.264 renderer experiment — Inconclusive
+
+Host: macOS 27.2.1, arm64 (chip model query denied). Target: official
+CEF `158.0.7+g8900448+chromium-158.0.8127.108`, unchanged. This checkout
+lacked the CEF wrapper and CMake for the fetch step. Project generation also
+lacked Rust. Neither renderer configuration ran. No Chromium sandbox result
+can be inferred from the host's restrictions.
+
+| Configuration | Initialization | Submitted / validated / dropped / failed | First frame / elapsed / fps / hardware |
+| --- | --- | --- | --- |
+| Standalone native control, standard | 6.132625 ms; repeat 4.644375 ms | 0 / 0 / 0 / 0 | none / not started / not measured / unknown |
+| Sandboxed standard | not run | — | — |
+| Sandboxed preloaded | not run | — | — |
+
+Compiled the native portion of `H264Probe.mm` with Apple Clang and invoked
+`ValidateH264Fixture` directly, outside CEF. Both attempts accepted the format
+description but `VTDecompressionSessionCreate` returned OSStatus `-12906`.
+The empty-input control exited 2 before decoding, and a corrupted SPS returned
+`-12712` at `CMVideoFormatDescriptionCreateFromH264ParameterSets`. The valid-input
+candidate has **not** passed independent frame validation. Do not attribute the
+failure to the renderer sandbox or report zero fps as a benchmark.
+
+### Reproduction
+
+With the normal prerequisites, run `scripts/fetch-cef.sh` and `make project`.
+For the hidden, silent probe (no integration suite), run from the checkout:
+
+```sh
+xcodebuild -project Keystone.xcodeproj -scheme EngineKitDemo -configuration Debug \
+  -derivedDataPath build/H264 -xcconfig Packages/EngineKit/H264Probe.xcconfig H264_PRELOAD=0 build
+build/H264/Build/Products/Debug/EngineKitDemo.app/Contents/MacOS/EngineKitDemo --h264-probe --test-type
+```
+
+Save the JSON. On a standard native failure (exit 1), repeat **both** commands
+with `H264_PRELOAD=1` on the build, keeping the two reports separate. Exit 2
+means inconclusive: resolve the control or environment failure first. Each
+launch validates the clip in a separate helper before CEF starts. Only the
+preload configuration creates a session with built-in parameters before
+sandbox entry. Neither submits video until the sandbox check succeeds in the
+renderer. A missing Darwin sandbox query, `--no-sandbox`, missing fixture,
+or 30-second watchdog expiry cannot produce a feasible result.
+
+Exit 0 requires all 90 unique 1280×720 frames with correct timestamps, changing
+tile luma and stable background, through drain in at most 3 seconds (≥30 fps).
+First-frame time starts at submission, separate from initialization. Hardware
+use is optional. The synthetic sequence is mostly skipped blocks: even a pass
+would not establish performance on arbitrary streams.
+
+**Playback remains unsupported.** AAC can be converted to compressed FLAC
+for Chromium. VideoToolbox returns decoded pixel buffers, not compressed
+segments that `MediaSource` accepts. First repeat the native experiment on a
+provisioned Mac. Only after a passing result investigate synchronized video
+presentation or conversion to a supported compressed format and measure its
+additional cost. No X media was fetched or embedded, and the reported post is
+not fixed.
+
 **Apps and tooling**
 
 - `Packages/EngineKit/Helper`: helper `main` with the macOS sandbox on.

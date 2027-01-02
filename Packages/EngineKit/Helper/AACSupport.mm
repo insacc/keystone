@@ -1,4 +1,5 @@
 #include "AACSupport.h"
+#include "H264Probe.h"
 
 #include <cstdint>
 
@@ -108,6 +109,9 @@ public:
 
     void OnContextCreated(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame,
                           CefRefPtr<CefV8Context> context) override {
+#if KEYSTONE_H264_PROBE
+        StartH264Probe(frame, context);
+#endif
         // Docked DevTools: only Keystone's own frontend browsers, only on devtools://devtools/.
         if (ShouldInstallDevToolsHost(browser, frame)) InstallDevToolsHost(browser, frame, context);
         CefRefPtr<CefV8Value> install;
@@ -127,6 +131,12 @@ public:
             CefV8Value::CreateFunction("reset", functions),
         });
     }
+
+#if KEYSTONE_H264_PROBE
+    void OnContextReleased(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame>, CefRefPtr<CefV8Context> context) override {
+        CancelH264Probe(context);
+    }
+#endif
 
 private:
     IMPLEMENT_REFCOUNTING(HelperApp);
