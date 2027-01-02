@@ -25,6 +25,7 @@ struct IntegrationTest {
         await navigation()
         await externalLinks()
         await popupsAndDialogs()
+        await incognito()
         await passkeys()
         await lifecycle()
         log("integration: \(results.passes) passed, \(results.failures.count) failed")

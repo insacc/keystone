@@ -195,6 +195,7 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
             guard let space = outline.windowSession.activeSpaceID else { return }
             Task { await outline.actions.newFolder(in: space) }
         })
+        guard !outline.tabs.isIncognito else { return }
         menu.addItem(ClosureMenuItem(title: LiveFolderText.newLiveFolder) { [weak outline] in
             outline?.liveFolders?.showNewFolderSheet()
         })
@@ -236,7 +237,9 @@ final class SidebarMenuBuilder: NSObject, NSMenuDelegate {
         menu.addItem(ClosureMenuItem(title: item.section == .pinned ? "Unpin" : "Pin") {
             Task { await actions.togglePinned(item) }
         })
-        menu.addItem(ClosureMenuItem(title: "Add to Favorites") { Task { await actions.moveToFavorites(item) } })
+        if !outline.tabs.isIncognito {
+            menu.addItem(ClosureMenuItem(title: "Add to Favorites") { Task { await actions.moveToFavorites(item) } })
+        }
         menu.addItem(ClosureMenuItem(title: "Rename") { outline.beginRename(entry) })
         menu.addItem(ClosureMenuItem(title: "Duplicate") { Task { await actions.duplicate(item) } })
         menu.addItem(ClosureMenuItem(title: "Copy URL", enabled: url != nil) {

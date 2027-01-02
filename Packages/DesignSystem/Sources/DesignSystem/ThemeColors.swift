@@ -132,6 +132,14 @@ public struct ThemePalette: Equatable, Sendable {
         icon: RGBAColor(red: 0.3, green: 0.3, blue: 0.32), accent: RGBAColor(hex: "#3B82F6") ?? .black,
         isDark: false, grain: 0)
 
+    /// Incognito windows: near black, whatever the space's theme or the system appearance.
+    public static let incognito = ThemePalette(
+        gradient: [RGBAColor(hex: "#2E2E36") ?? .black, RGBAColor(hex: "#1C1C22") ?? .black], sidebarOpacity: 0.95,
+        hover: RGBAColor.white.withAlpha(0.08), selected: RGBAColor.white.withAlpha(0.16),
+        text: .white, secondaryText: RGBAColor(red: 0.72, green: 0.72, blue: 0.76),
+        icon: RGBAColor(red: 0.8, green: 0.8, blue: 0.84), accent: RGBAColor(hex: "#A9A9C2") ?? .white,
+        isDark: true, grain: 0)
+
     /// The colour of the background at the middle of the gradient.
     public var base: RGBAColor { gradient.isEmpty ? .white : gradient[gradient.count / 2] }
 

@@ -48,6 +48,8 @@ missing features and changes to saved data between versions. [ROADMAP.md](ROADMA
 - **Split View** with 2–4 panes (⇧⌘D).
 - **Quick Window** (⌥⌘N): links from other apps open in a small window you
   can move into a space or close.
+- **Incognito windows** (⇧⌘N): history, cookies, site data and permissions stay
+  in memory and are gone when the last one closes. Ad blocking stays on.
 - **Peek**: links from pinned tabs and Favorites to other sites open in a
   preview card over the page.
 - **Air Traffic Control**: rules that send links from other apps to a chosen

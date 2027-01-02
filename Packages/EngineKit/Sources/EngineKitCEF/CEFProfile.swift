@@ -2,11 +2,11 @@ import AppKit
 import CEFBridge
 import EngineKit
 
-/// A CEF request context with its own storage directory.
+/// A CEF request context with its own storage directory, or with none (in memory only).
 @MainActor
 public final class CEFProfile: EngineProfile {
     public let id: String
-    public let storageURL: URL
+    public let storageURL: URL?
     public let permissions = PermissionStore()
     let ksProfile: KSProfile
     private let cookieStore: CEFCookieStore
@@ -14,12 +14,12 @@ public final class CEFProfile: EngineProfile {
     /// Open tabs, kept alive until they close.
     public private(set) var tabs: [CEFTab] = []
 
-    init(id: String, storageURL: URL, engine: CEFEngine) {
+    init(id: String, storageURL: URL?, engine: CEFEngine) {
         self.id = id
         self.storageURL = storageURL
         self.engine = engine
-        let path = (try? CEFEngine.canonicalDirectory(storageURL)) ?? storageURL
-        ksProfile = KSProfile(cachePath: path.path)
+        let directory = storageURL.map { (try? CEFEngine.canonicalDirectory($0)) ?? $0 }
+        ksProfile = KSProfile(cachePath: directory?.path)
         cookieStore = CEFCookieStore(profile: ksProfile)
     }
 

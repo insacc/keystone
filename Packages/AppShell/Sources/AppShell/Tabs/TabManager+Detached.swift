@@ -11,7 +11,7 @@ extension TabManager {
     /// context menu, downloads and permissions go through the usual hooks.
     /// The caller hosts its view and closes it (or adopts it).
     public func makeDetachedTab(url: URL?, in space: SpaceID? = nil) -> (any EngineTab)? {
-        guard let space = space ?? activeSpaceID else { return nil }
+        guard !hasEnded, let space = space ?? activeSpaceID else { return nil }
         let tab = engineProfile(for: space).makeTab(url: url, options: TabOptions(startsHidden: false))
         tab.delegate = tabDelegate
         return tab
@@ -27,6 +27,10 @@ extension TabManager {
         guard let item = try? await store.createTab(in: space, url: url?.absoluteString ?? "about:blank",
                                                     placement: .top) else { return nil }
         itemsByID[item.id] = item
+        guard !hasEnded else {  // the incognito session ended while the store was writing
+            tab.close()
+            return nil
+        }
         // The page may have finished loading already, so no later change would save these.
         savePageDetails(tab.state, for: item.id)
         if tab.profile === engineProfile(for: space) {

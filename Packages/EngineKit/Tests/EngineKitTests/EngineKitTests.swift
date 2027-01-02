@@ -50,8 +50,51 @@ private final class RecordingDelegate: EngineTabDelegate {
     #expect(throws: EngineError.alreadyStarted) {
         try engine.start(EngineConfig(rootStorageURL: URL(fileURLWithPath: "/tmp")))
     }
-    let again = engine.makeProfile(id: "p1", storageURL: profile.storageURL)
+    let again = engine.makeProfile(id: "p1", storageURL: try #require(profile.storageURL))
     #expect(again === profile)
+    #expect(!profile.isIncognito)
+}
+
+/// One id, two kinds of profile, made in either order: a private page must never get the saved one.
+@MainActor
+@Test(arguments: [true, false]) func incognitoAndSavedProfilesWithOneIDStayApart(savedFirst: Bool) throws {
+    let engine = FakeEngine()
+    let folder = URL(fileURLWithPath: "/tmp/p")
+    let early = savedFirst ? engine.makeProfile(id: "p", storageURL: folder) : engine.makeIncognitoProfile(id: "p")
+    let late = savedFirst ? engine.makeIncognitoProfile(id: "p") : engine.makeProfile(id: "p", storageURL: folder)
+    let (saved, incognito) = savedFirst ? (early, late) : (late, early)
+    #expect(saved !== incognito)
+    #expect(saved.storageURL == folder)
+    #expect(incognito.isIncognito)
+    _ = saved.makeTab(url: nil, options: TabOptions())
+    _ = incognito.makeTab(url: nil, options: TabOptions())
+    #expect(engine.allTabs.count == 2)
+
+    engine.discardProfile(id: "p")
+    #expect(engine.makeProfile(id: "p", storageURL: folder) === saved, "only the incognito one is forgotten")
+    #expect(engine.makeIncognitoProfile(id: "p") !== incognito)
+}
+
+@MainActor
+@Test func incognitoProfilesHaveNoStorageAndAreForgottenWhenDiscarded() async throws {
+    let (engine, normal) = try makeEngine()
+    let profile = engine.makeIncognitoProfile(id: "private")
+    #expect(profile.storageURL == nil)
+    #expect(profile.isIncognito)
+    #expect(engine.makeIncognitoProfile(id: "private") === profile)
+
+    let site = URL(string: "https://a.example/")!
+    await profile.cookies.setCookie(EngineCookie(name: "k", value: "v", domain: "a.example"), for: site)
+    #expect(await normal.cookies.cookies(for: nil).isEmpty)
+    profile.permissions.set(.allow, for: "https://a.example", kind: .camera)
+
+    engine.discardProfile(id: "private")
+    #expect(engine.incognitoProfiles.isEmpty)
+    #expect(engine.profiles.keys.sorted() == ["p1"])
+    let next = engine.makeIncognitoProfile(id: "private")
+    #expect(next !== profile)
+    #expect(await next.cookies.cookies(for: nil).isEmpty)
+    #expect(next.permissions.decisions.isEmpty)
 }
 
 @MainActor

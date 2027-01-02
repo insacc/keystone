@@ -166,6 +166,50 @@ Manual (needs a person at the keyboard):
 5. ⌘T in B, then click A: the command bar closes. Open the Library in A, then click B: it closes.
 6. Close B (⇧⌘W): A is unchanged. Close A: Keystone quits. Relaunch: A's frame, space and tab.
 
+## Incognito windows
+
+**What was built**
+- File › New Incognito Window (⇧⌘N, `window.newIncognito`). All incognito windows share one
+  session, which ends when the last one closes.
+- `IncognitoController` owns the session: a second `Shell` (`isIncognito`) with an in-memory
+  `BrowserStore`, an in-memory engine profile, its own favicon cache and its own `FeatureRegistry`.
+  Nothing it writes can reach `Keystone.sqlite`. Settings are copied in when a session starts.
+- `App/Sources/Features.swift` lists what incognito installs: Sidebar, CommandBar, Essentials,
+  SplitView and Protection. The commands in `AppFeatures.sharedCommandIDs` (Settings, Quit, New
+  Window and others) are forwarded to the normal session.
+- One shell owns the menu bar at a time (`ownsMenuBar`): the one whose window is in use.
+- Closing the last normal window while an incognito one is open hides it. New Window, or a link
+  from another app, shows it again. Closing the last incognito window then quits Keystone, saving
+  first.
+- `FeatureRegistry.onTearDown(_:)` is for features that hold something outside the registry
+  (event monitors, app-wide state). It runs when a session ends. A feature that an incognito
+  session installs must use it, or the session leaks.
+- History is never recorded. ⇧⌘T reopens tabs closed in the same session.
+- `App/Sources/FeatureCheck.swift` checks the commands with every feature installed: no shortcut conflicts,
+  and no Open History, New Space or New Live Folder in incognito. The full hidden UI tour runs it, so
+  `check.sh` fails on a problem (listed in `hidden-violations.txt`, lines starting with `features:`).
+
+**Known limits**
+- Ad blocking is one filter for the whole app. Turning it off for a site in incognito also turns
+  it off in normal windows until the session ends. A site on the saved list cannot be turned
+  back on from incognito.
+- Settings other than ad blocking, changed while a session is open, apply to the next session.
+- Downloads still running when the session ends stop. Finished files stay; macOS is not told
+  where they came from.
+- Chrome extensions do not run in incognito (see `02-enginekit.md`).
+
+**Manual test**
+1. In light mode press ⇧⌘N: a dark window opens slightly below and right, titled Incognito in the
+   sidebar, with the command bar open. The normal window keeps its colours.
+2. Press Esc: the notice shows. Shrink the window fully: the text still fits.
+3. Open a site: the page replaces the notice, and the URL bar shows the lock and the shield.
+4. Open the "+" menu and a tab's context menu: no New Space, New Live Folder or Add to Favorites.
+5. Click between a normal and the incognito window, pressing ⌘T each time: the tab opens in the
+   window you clicked.
+6. Sign in to a site, close all incognito windows, open a new one: the site asks to sign in again.
+7. Close the normal window with an incognito one open, then press ⌘N: the normal window returns
+   with its tabs. Repeat with the normal window in full screen.
+
 ## Left for later
 
 - Popups belong to no sidebar item, so closing their opener leaves them open.

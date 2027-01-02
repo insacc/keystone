@@ -5,7 +5,8 @@ import Foundation
 @MainActor
 public protocol EngineProfile: AnyObject {
     var id: String { get }
-    var storageURL: URL { get }
+    /// Where its data is kept; nil when it lives only in memory.
+    var storageURL: URL? { get }
 
     /// Creates a tab. Its `view` can be put on screen immediately; the page starts
     /// loading right away (also while hidden, like a background tab).
@@ -18,6 +19,11 @@ public protocol EngineProfile: AnyObject {
 
     /// Remembered permission decisions, consulted before asking the tab delegate.
     var permissions: PermissionStore { get }
+}
+
+public extension EngineProfile {
+    /// Nothing this profile stores reaches the disk.
+    var isIncognito: Bool { storageURL == nil }
 }
 
 public struct BrowsingDataTypes: OptionSet, Sendable, Hashable {

@@ -31,6 +31,8 @@ public final class CEFEngine: Engine {
     var activePasskey: ActivePasskey?
 
     private var profiles: [String: CEFProfile] = [:]
+    /// Kept apart from `profiles`: an id used by both must never give a private page a saved profile.
+    private var incognitoProfiles: [String: CEFProfile] = [:]
     private var started = false
     /// A crash or force quit loses cookies not yet on disk, which signs people out.
     private static let cookieFlushInterval: TimeInterval = 5
@@ -95,6 +97,7 @@ public final class CEFEngine: Engine {
         cookieFlushTimer?.invalidate()
         cookieFlushTimer = nil
         profiles.removeAll()
+        incognitoProfiles.removeAll()
         KSEngine.shutdown()
     }
 
@@ -128,6 +131,21 @@ public final class CEFEngine: Engine {
         return profile
     }
 
+    public func makeIncognitoProfile(id: String) -> any EngineProfile {
+        cefIncognitoProfile(id: id)
+    }
+
+    /// Typed variant of `makeIncognitoProfile`.
+    public func cefIncognitoProfile(id: String) -> CEFProfile {
+        if let existing = incognitoProfiles[id] { return existing }
+        let profile = CEFProfile(id: id, storageURL: nil, engine: self)
+        incognitoProfiles[id] = profile
+        return profile
+    }
+
+    /// Tabs still closing keep the profile, and Chromium's context, alive until they are done.
+    public func discardProfile(id: String) { incognitoProfiles[id] = nil }
+
     public var requestFilter: (any RequestFilter)? {
         didSet { installRequestFilter() }
     }
@@ -147,7 +165,7 @@ public final class CEFEngine: Engine {
     }
 
     /// Every open tab across profiles.
-    public var allTabs: [CEFTab] { profiles.values.flatMap(\.tabs) }
+    public var allTabs: [CEFTab] { (Array(profiles.values) + incognitoProfiles.values).flatMap(\.tabs) }
 }
 
 /// browser ID → TabID, readable from CEF's IO thread.

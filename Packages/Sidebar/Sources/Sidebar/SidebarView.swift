@@ -49,6 +49,7 @@ public final class SidebarContainerView: NSView {
 
         let header = makeHeader(shell)
         let grid = makeFavoritesGrid(shell: shell, actions: actions)
+        grid.isHidden = shell.isIncognito  // the stack leaves hidden sections out
         let bottom = NSHostingView(rootView: SidebarBottomBar(registry: shell.registry, tabs: shell.tabManager,
                                                               actions: actions, onNewTab: newTab, session: session))
         let top = NSHostingView(rootView: SectionsView(registry: shell.registry.sidebarSections, placement: .top,

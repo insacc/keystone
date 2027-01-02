@@ -586,11 +586,14 @@ static void CheckDomain(NSString *domain, NSString *host, void (^completion)(BOO
 - (instancetype)initWithCachePath:(NSString *)cachePath {
     if ((self = [super init])) {
         _cachePath = [cachePath copy];
-        [[NSFileManager defaultManager] createDirectoryAtPath:cachePath withIntermediateDirectories:YES
-                                                   attributes:nil error:nil];
+        // An empty cache_path is CEF's "incognito mode": storage and cache in memory only.
         CefRequestContextSettings settings;
-        CefString(&settings.cache_path) = ks::Std(cachePath);
-        settings.persist_session_cookies = true;
+        if (cachePath) {
+            [[NSFileManager defaultManager] createDirectoryAtPath:cachePath withIntermediateDirectories:YES
+                                                       attributes:nil error:nil];
+            CefString(&settings.cache_path) = ks::Std(cachePath);
+            settings.persist_session_cookies = true;
+        }
         _context = CefRequestContext::CreateContext(settings, new ProfileContextHandler());
     }
     return self;

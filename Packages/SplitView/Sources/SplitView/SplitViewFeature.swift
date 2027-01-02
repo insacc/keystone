@@ -66,6 +66,15 @@ final class SplitViewComponents {
         registry.sidebarItemMenu.register("split-view") { [weak self] item in self?.menuItems(for: item) ?? [] }
         watchDrags()
         watchClicks()
+        registry.onTearDown { [weak self] in self?.stopWatching() }
+    }
+
+    /// The app outlives an incognito session; what listens app-wide must not pile up.
+    private func stopWatching() {
+        observers.forEach(NotificationCenter.default.removeObserver)
+        observers = []
+        if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
+        clickMonitor = nil
     }
 
     /// Replaces AppShell's ⌘W: in a split it closes the focused pane and keeps the rest.

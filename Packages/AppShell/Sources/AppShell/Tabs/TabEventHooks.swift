@@ -37,4 +37,20 @@ public final class TabEventHooks {
     public var tabClosed: ((any EngineTab) -> Void)?
 
     public init() {}
+
+    /// Lets go of every feature that took over an event.
+    func removeAll() {
+        contextMenu = nil
+        permission = nil
+        downloadDestination = nil
+        downloadUpdated = nil
+        fullscreenChanged = nil
+        mediaSessionChanged = nil
+        activationRequested = nil
+        consoleMessage = nil
+        newTab = nil
+        peek = nil
+        shouldNavigate = nil
+        tabClosed = nil
+    }
 }

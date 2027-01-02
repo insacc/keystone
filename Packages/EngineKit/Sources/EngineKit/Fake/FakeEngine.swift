@@ -7,7 +7,9 @@ import AppKit
 public final class FakeEngine: Engine {
     public private(set) var isRunning = false
     public private(set) var config: EngineConfig?
+    /// Saved profiles by id; in-memory ones are in `incognitoProfiles`.
     public private(set) var profiles: [String: FakeProfile] = [:]
+    public private(set) var incognitoProfiles: [String: FakeProfile] = [:]
     public var requestFilter: (any RequestFilter)?
 
     public init() {}
@@ -21,9 +23,7 @@ public final class FakeEngine: Engine {
     }
 
     public func shutdown() async {
-        for profile in profiles.values {
-            for tab in profile.tabs { tab.close() }
-        }
+        for tab in allTabs { tab.close() }
         isRunning = false
     }
 
@@ -34,8 +34,17 @@ public final class FakeEngine: Engine {
         return profile
     }
 
+    public func makeIncognitoProfile(id: String) -> any EngineProfile {
+        if let existing = incognitoProfiles[id] { return existing }
+        let profile = FakeProfile(id: id, storageURL: nil, engine: self)
+        incognitoProfiles[id] = profile
+        return profile
+    }
+
+    public func discardProfile(id: String) { incognitoProfiles[id] = nil }
+
     /// Every open tab across profiles.
-    public var allTabs: [FakeTab] { profiles.values.flatMap(\.tabs) }
+    public var allTabs: [FakeTab] { (Array(profiles.values) + incognitoProfiles.values).flatMap(\.tabs) }
 
     /// Runs the request filter the way the real engine would for a tab's request.
     public func filter(_ request: FilterRequest) -> FilterDecision {
@@ -46,7 +55,7 @@ public final class FakeEngine: Engine {
 @MainActor
 public final class FakeProfile: EngineProfile {
     public let id: String
-    public let storageURL: URL
+    public let storageURL: URL?
     public let permissions = PermissionStore()
     public let fakeCookies = FakeCookieStore()
     public var cookies: any CookieStore { fakeCookies }
@@ -55,7 +64,7 @@ public final class FakeProfile: EngineProfile {
     public private(set) var clearedData: [BrowsingDataTypes] = []
     weak var engine: FakeEngine?
 
-    init(id: String, storageURL: URL, engine: FakeEngine) {
+    init(id: String, storageURL: URL?, engine: FakeEngine) {
         self.id = id
         self.storageURL = storageURL
         self.engine = engine

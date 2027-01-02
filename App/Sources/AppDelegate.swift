@@ -44,8 +44,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         let shell = Shell(store: store, engine: engine,
                           engineStorageRoot: dataDirectory.appendingPathComponent("Engine"))
         self.shell = shell
-        installFeatures(into: shell.registry, dataDirectory: dataDirectory)
+        let features = AppFeatures(dataDirectory: dataDirectory)
+        features.install(into: shell.registry)
         updates = Updates.start(in: shell.registry, saveState: { await shell.tabManager.saveNow() })
+        let incognito = IncognitoController(main: shell, sharedCommandIDs: AppFeatures.sharedCommandIDs,
+                                            installFeatures: features.installIncognito)
         shell.rebuildMenu()
         installTerminationHandler()
         shell.openExternal(pendingLinks)  // held by the shell until its window is up
@@ -59,7 +62,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 // Visual review: made-up data, never take focus from the person at the Mac.
                 try? await UITour.seed(store)
                 await shell.showWindow()
-                await UITour(folder: tourFolder, shell: shell).run()
+                await UITour(folder: tourFolder, shell: shell, incognito: incognito).run()
                 return
             }
             await shell.showWindow()

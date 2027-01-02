@@ -79,7 +79,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
         menuBuilder.outline = self
         outlineView.setAccessibilityIdentifier("sidebar-outline")
         Self.openLists.add(self)
-        FaviconCache.shared.onLoad = {
+        tabs.favicons.onLoad = {
             for list in Self.openLists.allObjects { list.refreshVisibleRows() }
         }
         outlineView.showsOpenTabsOnly = { ($0 as? SidebarEntry)?.showsOpenTabsOnly ?? false }
@@ -97,7 +97,7 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
 
     let menuBuilder = SidebarMenuBuilder()
 
-    /// Every window's list: the favicon cache reports to one closure, and all of them show icons.
+    /// Every window's list: each favicon cache reports to one closure, and all of them show icons.
     private static let openLists = NSHashTable<SidebarOutline>.weakObjects()
 
     /// The only row showing hover. Held by view, not index: rows move and reload.
@@ -201,8 +201,8 @@ final class SidebarOutline: NSObject, NSOutlineViewDataSource, NSOutlineViewDele
 
     private func favicon(_ item: SidebarItem) -> NSImage? {
         let state = tabs.tabStates[item.id]
-        return state?.favicon ?? FaviconCache.shared.image(for: state?.faviconURL?.absoluteString ?? item.faviconURL,
-                                                           page: state?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL)
+        return state?.favicon ?? tabs.favicons.image(for: state?.faviconURL?.absoluteString ?? item.faviconURL,
+                                                     page: state?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL)
     }
 
     private func configure(_ cell: ItemCellView, _ entry: SidebarEntry) {

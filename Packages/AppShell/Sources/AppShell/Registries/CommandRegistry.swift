@@ -139,6 +139,13 @@ public final class CommandRegistry {
         onChange?()
     }
 
+    /// Forgets every command, without telling anyone (the registry is going away).
+    func removeAll() {
+        onChange = nil
+        commands.removeAll()
+        defaultShortcuts.removeAll()
+    }
+
     public func command(_ id: String) -> Command? {
         commands.first { $0.id == id }
     }

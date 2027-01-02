@@ -144,7 +144,9 @@ struct SiteControlsView: View {
         if let site {
             let blocking = protection.isBlocking(site: site)
             Toggle(isOn: Binding(get: { blocking },
-                                 set: { wanted in Task { await protection.setBlocking(wanted, for: site) } })) {
+                                 set: { wanted in
+                Task { await protection.setBlocking(wanted, for: site, incognito: tabs.isIncognito) }
+            })) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text("Block ads and trackers")
                     Text(blocking ? "\(protection.blockedCount(for: tab)) blocked on this page"
@@ -154,7 +156,7 @@ struct SiteControlsView: View {
                 }
             }
             .toggleStyle(.switch)
-            .disabled(!protection.isEnabled)
+            .disabled(!protection.canSetBlocking(for: site, incognito: tabs.isIncognito))
         }
     }
 

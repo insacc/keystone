@@ -33,6 +33,16 @@ final class PageContainerView: NSView {
     private let crashView = CrashedPageView()
     let elsewhereView = ShownElsewhereView()
     private weak var pageView: NSView?
+    /// Fills the card while no page or notice does.
+    var emptyView: NSView? {
+        didSet {
+            oldValue?.removeFromSuperview()
+            guard let emptyView else { return }
+            emptyView.frame = clip.bounds
+            clip.addSubview(emptyView, positioned: .below, relativeTo: crashView)
+            updateEmptyView()
+        }
+    }
 
     /// Called when the pointer reaches the left edge while `watchesLeftEdge` is on.
     var onLeftEdgeHover: (() -> Void)?
@@ -115,6 +125,7 @@ final class PageContainerView: NSView {
         pageView?.frame = clip.bounds
         crashView.frame = clip.bounds
         elsewhereView.frame = clip.bounds
+        emptyView?.frame = clip.bounds
         topBar.frame = NSRect(x: 0, y: isFlipped ? 0 : bounds.height - Self.inset,
                               width: bounds.width, height: Self.inset)
         edgeStrip.frame = NSRect(x: 0, y: 0, width: EdgeHoverView.width, height: bounds.height)
@@ -170,6 +181,11 @@ final class PageContainerView: NSView {
         shadowView.isHidden = drawsOwnCards
         clip.layer?.borderWidth = drawsOwnCards ? 0 : 1
         clip.layer?.applyCornerRadius(drawsOwnCards ? CornerRadius.none : Self.cornerRadius)
+        updateEmptyView()
+    }
+
+    private func updateEmptyView() {
+        emptyView?.isHidden = pageView != nil || isShowingCrash || isShowingElsewhere
     }
 
     /// Says that the active tab's page is in another window; `onShowHere` brings it back.
@@ -177,6 +193,7 @@ final class PageContainerView: NSView {
         show(nil, crashed: false)
         elsewhereView.onShowHere = onShowHere
         elsewhereView.isHidden = false
+        updateEmptyView()
     }
 
     /// Whether the card (shadow and rounded page) is on screen.

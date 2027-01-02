@@ -36,6 +36,15 @@ extension TabManager {
         }
     }
 
+    /// Closes every page for good (the end of an incognito session). No window is open from
+    /// here on, so work still under way cannot load a page again.
+    func closeAllPages() {
+        hasEnded = true
+        stop()
+        for id in Array(liveTabs.keys) { discardTab(id) }
+        sessions.removeAll()
+    }
+
     /// The session whose window has `id`'s page on screen.
     func session(showing id: SidebarItemID) -> WindowSession? {
         sessions.first { $0.visibleItemIDs.contains(id) }
