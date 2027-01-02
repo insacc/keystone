@@ -137,6 +137,7 @@ private final class IconServer: @unchecked Sendable {
     private let listener: NWListener
     // Touched on `queue` only.
     private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var requestedPaths: [String] = []
     private var listenerCancelled = false
     private var stopped: CheckedContinuation<Void, Never>?
     private var startResult: Result<Void, any Error>?
@@ -173,7 +174,10 @@ private final class IconServer: @unchecked Sendable {
                 }
             }
             connection.start(queue: queue)
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { _, _, _, _ in
+            connection.receive(minimumIncompleteLength: 1, maximumLength: 65536) { [self] request, _, _, _ in
+                // "GET /icon.png HTTP/1.1"
+                let line = String(bytes: request ?? Data(), encoding: .utf8)?.split(separator: " ") ?? []
+                if line.count > 1 { requestedPaths.append(String(line[1])) }
                 connection.send(content: Data(head.utf8) + body, completion: .contentProcessed { _ in connection.cancel() })
             }
         }
@@ -192,6 +196,9 @@ private final class IconServer: @unchecked Sendable {
         }
         listener.start(queue: queue)
     }
+
+    /// The path of every request so far.
+    func paths() -> [String] { queue.sync { requestedPaths } }
 
     private func waitUntilListening() async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, any Error>) in
@@ -261,4 +268,45 @@ private final class IconServer: @unchecked Sendable {
         return cache.image(for: url) != nil
     })
     await server.stop()
+}
+
+/// A session can end while its site is out of reach: the retries still due must not be made.
+@MainActor
+@Test func aStoppedCacheMakesNoMoreRequests() async throws {
+    let icon = try #require(Data(base64Encoded: iconBase64))
+    let port = try closedPort()
+    let site = "http://localhost:\(port)"
+    let stopped = FaviconCache(retryDelays: [1, 1, 1])
+    let running = FaviconCache(retryDelays: [1, 1, 1])
+    #expect(stopped.image(for: "\(site)/stopped.png") == nil)
+    #expect(running.image(for: "\(site)/running.png") == nil)
+    try await Task.sleep(for: .milliseconds(300))  // both were refused and wait to try again
+    stopped.stop()
+    let server = try await IconServer.start(serving: icon, on: port)
+    #expect(await eventually(seconds: networkSeconds) { running.image(for: "\(site)/running.png") != nil })
+    #expect(stopped.image(for: "\(site)/new.png") == nil)
+    stopped.networkChanged()
+    try await Task.sleep(for: .milliseconds(1500))  // past the next retry too
+    #expect(Set(server.paths()) == ["/running.png"])
+    await server.stop()
+}
+
+/// The incognito cache holds icons like any other, but has no folder to put them in.
+@MainActor
+@Test func theInMemoryCacheWritesNoFiles() async throws {
+    let folder = temporaryFolder()
+    defer { try? FileManager.default.removeItem(at: folder) }
+    let icon = try #require(Data(base64Encoded: iconBase64))
+    let saved = FaviconCache()
+    saved.keepIcons(in: folder)
+    let memory = FaviconCache.inMemory()
+    #expect(memory.store(icon, for: iconURL))
+    #expect(memory.image(for: iconURL) != nil)
+    #expect(saved.image(for: iconURL) == nil, "caches share nothing")
+    #expect((memory.session.configuration.urlCache?.diskCapacity ?? 0) == 0, "downloads are not cached on disk")
+
+    // The saved cache's file is there, so a file from the other one would have been too.
+    saved.store(icon, for: "https://b.example/icon.png")
+    #expect(await eventually { !icons(in: folder).isEmpty })
+    #expect(icons(in: folder).count == 1)
 }

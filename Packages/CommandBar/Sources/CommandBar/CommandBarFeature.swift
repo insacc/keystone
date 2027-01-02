@@ -22,14 +22,18 @@ public struct CommandBarFeature: KeystoneFeature {
                     shortcut: KeyboardShortcut("t", modifiers: [.command, .shift]), menu: .file, menuGroup: 1) {
                 Task { await presenter.reopenClosedTab() }
             },
-            Command(id: "history.show", title: "Open History", keywords: ["visited", "past"],
-                    shortcut: KeyboardShortcut("y"), menu: .history, menuGroup: 1) { presenter.showHistory() },
             // The sidebar URL bar's click: the bar drops down from it (no menu item, no shortcut).
             Command(id: "commandbar.location.sidebar", title: "Open Location from Sidebar") { [weak registry] in
                 presenter.show(.currentTab, from: registry?.shell?.addressBar.locationAnchor?())
             },
         ]
         commands.forEach(registry.commands.register)
+        // An incognito session records no history to open.
+        guard registry.shell?.isIncognito != true else { return }
+        registry.commands.register(Command(id: "history.show", title: "Open History", keywords: ["visited", "past"],
+                                           shortcut: KeyboardShortcut("y"), menu: .history, menuGroup: 1) {
+            presenter.showHistory()
+        })
     }
 }
 

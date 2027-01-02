@@ -104,6 +104,17 @@ helper converts one into the other:
 - `check.sh`: runs the integration test; fails if any module other than
   EngineKit imports `EngineKitCEF`/`CEFBridge`.
 
+**In-memory profiles** (incognito windows)
+- `Engine.makeIncognitoProfile(id:)` returns a profile whose cookies, storage and cache live only
+  in memory. Its `storageURL` is nil and `isIncognito` is true. It is a `CefRequestContext` with
+  an empty `cache_path`.
+- `Engine.discardProfile(id:)` forgets an in-memory profile. Chromium frees the data once its tabs have
+  closed. Saved and in-memory profiles are kept apart, so an id used by both names two profiles.
+- DevTools preferences for such a profile stay in memory too.
+- Chrome extensions do not run in them. Checked in Keystone on 1 January 2027 with an unpacked
+  extension (`--load-extension`) whose content script changes the page title: it ran in normal
+  tabs and not in incognito tabs, on the same page.
+
 ## How to test
 
 ```sh
@@ -121,6 +132,8 @@ open-in-new-tab, `window.open` → new tab, popup with `window.opener` closing
 via `window.close()`, confirm/prompt through the delegate, a download to a
 chosen folder, cookies set/read/delete, AAC playback through Media Source
 Extensions, video detection + picture-in-picture,
+in-memory profiles (cookies apart from the saved profile both ways, no profile
+folder on disk, empty again after a discard; `Demo/IntegrationTestIncognito.swift`),
 unload/restore with view identity, close finishing the state stream. Verified
 by hand: Keystone.app and EngineKitDemo launch and quit cleanly (exit 0), and
 renderer helpers run with `--seatbelt-client` (sandboxed).

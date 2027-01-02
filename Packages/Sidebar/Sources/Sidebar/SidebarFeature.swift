@@ -10,16 +10,20 @@ public struct SidebarFeature: KeystoneFeature {
     public init() {}
 
     public func register(in registry: FeatureRegistry) {
-        let liveFolders = registry.shell.map(makeLiveFolders)
+        // Live folders fetch and save on their own schedule: not in an incognito session.
+        let isIncognito = registry.shell?.isIncognito == true
+        let liveFolders = isIncognito ? nil : registry.shell.map(makeLiveFolders)
         if let liveFolders { registry.keepAlive(liveFolders) }
         registry.sidebarContent.setContent { [weak liveFolders] shell, session in
             SidebarContainerView(shell: shell, session: session, liveFolders: liveFolders)
         }
-        registry.commands.register(Command(id: Self.newLiveFolderCommandID, title: LiveFolderText.newLiveFolder,
-                                           keywords: ["rss", "atom", "feed", "github", "pull requests"],
-                                           menu: .file) { [weak liveFolders] in
-            liveFolders?.showNewFolderSheet()
-        })
+        if !isIncognito {
+            registry.commands.register(Command(id: Self.newLiveFolderCommandID, title: LiveFolderText.newLiveFolder,
+                                               keywords: ["rss", "atom", "feed", "github", "pull requests"],
+                                               menu: .file) { [weak liveFolders] in
+                liveFolders?.showNewFolderSheet()
+            })
+        }
         registry.commands.register(Command(id: "sidebar.newFolder", title: "New Folder", keywords: ["group"],
                                            // ⌥⌘N is New Quick Window (Phase 11).
                                            shortcut: KeyboardShortcut("n", modifiers: [.command, .option, .shift]),

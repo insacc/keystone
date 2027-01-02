@@ -11,6 +11,10 @@ final class ThemedBackgroundView: NSView {
 
     private let gradient = CAGradientLayer()
     private let grain = CALayer()
+    /// Drawn instead of the active palette, whatever that changes to (incognito windows).
+    var fixedPalette: ThemePalette? {
+        didSet { apply(animated: false) }
+    }
     /// Set once in init, read in deinit (NotificationCenter is thread-safe).
     nonisolated(unsafe) private var observer: NSObjectProtocol?
 
@@ -56,8 +60,8 @@ final class ThemedBackgroundView: NSView {
     }
 
     func apply(animated: Bool) {
-        let palette = Palette.current
-        let themed = Palette.isThemed
+        let palette = fixedPalette ?? Palette.current
+        let themed = fixedPalette != nil || Palette.isThemed
         CATransaction.begin()
         CATransaction.setAnimationDuration(animated ? Self.fadeDuration : 0)
         CATransaction.setDisableActions(!animated)

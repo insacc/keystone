@@ -29,7 +29,7 @@ final class Essentials {
     let toaster: Toaster
     let find: FindModel
     let zoom: ZoomController
-    let downloads = DownloadsModel()
+    let downloads: DownloadsModel
     let permissions: PermissionsController
     let switcher: TabSwitcher
     let shortcutsEditor: ShortcutsEditor
@@ -42,6 +42,7 @@ final class Essentials {
         tabs = shell.tabManager
         registry = shell.registry
         toaster = Toaster(overlays: shell.overlays)
+        downloads = DownloadsModel(savesSources: !shell.isIncognito)
         find = FindModel { [weak tabs = shell.tabManager] in tabs?.activeTab }
         zoom = ZoomController(tabs: shell.tabManager, toaster: toaster)
         permissions = PermissionsController(store: shell.store, overlays: shell.overlays)
@@ -52,6 +53,7 @@ final class Essentials {
 
     func install() {
         registry.keepAlive(self)
+        registry.onTearDown { [fetches = contextMenu.fetches] in fetches.end() }
         installHooks()
         registerCommands()
         registerViews()

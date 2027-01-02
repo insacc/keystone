@@ -35,8 +35,40 @@ public final class FaviconCache {
     @ObservationIgnored private var networkChanges = 0
     @ObservationIgnored private var pathMonitor: NWPathMonitor?
 
-    init(retryDelays: [Double] = [5, 30]) {
+    @ObservationIgnored let session: URLSession
+    /// Running fetches and discoveries, for `stop()`.
+    @ObservationIgnored private var running: [UUID: Task<Void, Never>] = [:]
+    @ObservationIgnored public private(set) var isStopped = false
+
+    init(retryDelays: [Double] = [5, 30], session: URLSession? = nil) {
         self.retryDelays = retryDelays
+        self.session = session ?? Self.defaultSession
+    }
+
+    /// A cache that never touches the disk (incognito windows). Skipping `keepIcons(in:)`
+    /// alone would not do: the default session keeps responses in a cache file.
+    public static func inMemory() -> FaviconCache {
+        FaviconCache(session: makeSession(.ephemeral))
+    }
+
+    /// Ends every request and retry and starts no more: the incognito session that owned this
+    /// cache is over, and its sites must not hear from it again. Icons already here stay.
+    public func stop() {
+        isStopped = true
+        onLoad = nil
+        pathMonitor?.cancel()
+        pathMonitor = nil
+        for task in running.values { task.cancel() }
+    }
+
+    /// Runs `work` until it ends or `stop()` cancels it.
+    private func run(_ work: @escaping @MainActor () async -> Void) {
+        guard !isStopped else { return }
+        let id = UUID()
+        running[id] = Task {
+            await work()
+            running[id] = nil
+        }
     }
 
     /// The icon for a page: its stored favicon URL, else the site's /favicon.ico,
@@ -77,7 +109,7 @@ public final class FaviconCache {
 
     private func discoverIcon(of origin: String) {
         guard let rootURL = URL(string: "\(origin)/"), discovering.insert(origin).inserted else { return }
-        Task {
+        run { [self] in
             defer { discovering.remove(origin) }
             let result = await fetch(rootURL)
             if case .loaded(let data, let response) = result, let html = Self.decodeHTML(data),
@@ -98,47 +130,6 @@ public final class FaviconCache {
         return String(data: prefix, encoding: .utf8) ?? String(data: prefix, encoding: .isoLatin1)
     }
 
-    /// The best icon declared by `<link rel="…icon…" href="…">` in `html`, resolved against `base`.
-    public nonisolated static func iconURL(inHTML html: String, base: URL) -> URL? {
-        guard let linkPattern = try? NSRegularExpression(pattern: "<link\\b[^>]*>", options: [.caseInsensitive])
-        else { return nil }
-        var icons: [URL] = []
-        var svgIcons: [URL] = []
-        var touchIcons: [URL] = []
-        let range = NSRange(html.startIndex..., in: html)
-        for match in linkPattern.matches(in: html, range: range) {
-            guard let tagRange = Range(match.range, in: html) else { continue }
-            let tag = String(html[tagRange])
-            guard let rel = attribute("rel", in: tag), let href = attribute("href", in: tag) else { continue }
-            let tokens = Set(rel.lowercased().split(whereSeparator: \.isWhitespace).map(String.init))
-            let isIcon = tokens.contains("icon")
-            let isTouchIcon = tokens.contains("apple-touch-icon") || tokens.contains("apple-touch-icon-precomposed")
-            guard isIcon || isTouchIcon else { continue }
-            let decoded = href.replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespaces)
-            guard !decoded.isEmpty, !decoded.lowercased().hasPrefix("data:"),
-                  let url = URL(string: decoded, relativeTo: base)?.absoluteURL,
-                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
-            if isIcon {
-                if url.path.lowercased().hasSuffix(".svg") { svgIcons.append(url) } else { icons.append(url) }
-            } else {
-                touchIcons.append(url)
-            }
-        }
-        return icons.first ?? touchIcons.first ?? svgIcons.first
-    }
-
-    /// The value of `name` in an HTML tag: double-quoted, single-quoted or bare.
-    /// Must follow whitespace, so `data-rel` doesn't count as `rel`.
-    private nonisolated static func attribute(_ name: String, in tag: String) -> String? {
-        let pattern = "(?i)(?<=[\\s<])\(name)\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))"
-        guard let regex = try? NSRegularExpression(pattern: pattern),
-              let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)) else { return nil }
-        for group in 2...4 {
-            if let range = Range(match.range(at: group), in: tag) { return String(tag[range]) }
-        }
-        return nil
-    }
-
     /// The image for `url` if in memory or on disk; otherwise starts a fetch and calls `onLoad` later.
     public func image(for url: String?) -> NSImage? {
         guard let url else { return nil }
@@ -153,7 +144,7 @@ public final class FaviconCache {
 
     private func load(_ url: String, from remote: URL) {
         guard pending.insert(url).inserted else { return }
-        Task {
+        run { [self] in
             let result = await fetch(remote)
             pending.remove(url)
             if case .loaded(let data, _) = result, store(data, for: url) { return }
@@ -181,15 +172,16 @@ public final class FaviconCache {
 
     // MARK: Downloads
 
-    private nonisolated static let session: URLSession = {
-        let configuration = URLSessionConfiguration.default
+    private nonisolated static let defaultSession = makeSession(.default)
+
+    private nonisolated static func makeSession(_ configuration: URLSessionConfiguration) -> URLSession {
         // Waiting would also cover refused connections and failed lookups, which then
         // never throw: `fetch` could not retry them, and they would hang until the timeout.
         configuration.waitsForConnectivity = false
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 60
         return URLSession(configuration: configuration)
-    }()
+    }
 
     private nonisolated static let transientErrors: Set<URLError.Code> = [
         .timedOut, .networkConnectionLost, .notConnectedToInternet,
@@ -210,11 +202,12 @@ public final class FaviconCache {
         var seenChanges = networkChanges
         while true {
             do {
-                let (data, response) = try await Self.session.data(from: url)
+                let (data, response) = try await session.data(from: url)
                 return .loaded(data, response)
             } catch {
                 guard let code = (error as? URLError)?.code, Self.transientErrors.contains(code)
                 else { return .failed }
+                guard !isStopped else { return .failed }
                 watchNetwork()
                 if seenChanges != networkChanges {
                     seenChanges = networkChanges
@@ -222,6 +215,7 @@ public final class FaviconCache {
                 }
                 guard let delay = delays.popFirst() else { return .unreachable }
                 try? await Task.sleep(for: .seconds(delay))
+                guard !isStopped else { return .failed }  // the sleep ends early when cancelled
             }
         }
     }
@@ -258,6 +252,7 @@ public final class FaviconCache {
     private nonisolated static let maxSavedAge: TimeInterval = 180 * 86400
 
     /// Keeps icons in `directory` from now on and drops files not written for 180 days.
+    /// Not for an `inMemory()` cache.
     public func keepIcons(in directory: URL) {
         self.directory = directory
         let cutoff = Date().addingTimeInterval(-Self.maxSavedAge)
@@ -306,5 +301,50 @@ public final class FaviconCache {
                                                      withIntermediateDirectories: true)
             try? data.write(to: file, options: .atomic)
         }
+    }
+}
+
+// MARK: - Icons declared in HTML
+
+extension FaviconCache {
+    /// The best icon declared by `<link rel="…icon…" href="…">` in `html`, resolved against `base`.
+    public nonisolated static func iconURL(inHTML html: String, base: URL) -> URL? {
+        guard let linkPattern = try? NSRegularExpression(pattern: "<link\\b[^>]*>", options: [.caseInsensitive])
+        else { return nil }
+        var icons: [URL] = []
+        var svgIcons: [URL] = []
+        var touchIcons: [URL] = []
+        let range = NSRange(html.startIndex..., in: html)
+        for match in linkPattern.matches(in: html, range: range) {
+            guard let tagRange = Range(match.range, in: html) else { continue }
+            let tag = String(html[tagRange])
+            guard let rel = attribute("rel", in: tag), let href = attribute("href", in: tag) else { continue }
+            let tokens = Set(rel.lowercased().split(whereSeparator: \.isWhitespace).map(String.init))
+            let isIcon = tokens.contains("icon")
+            let isTouchIcon = tokens.contains("apple-touch-icon") || tokens.contains("apple-touch-icon-precomposed")
+            guard isIcon || isTouchIcon else { continue }
+            let decoded = href.replacingOccurrences(of: "&amp;", with: "&").trimmingCharacters(in: .whitespaces)
+            guard !decoded.isEmpty, !decoded.lowercased().hasPrefix("data:"),
+                  let url = URL(string: decoded, relativeTo: base)?.absoluteURL,
+                  ["http", "https"].contains(url.scheme?.lowercased() ?? "") else { continue }
+            if isIcon {
+                if url.path.lowercased().hasSuffix(".svg") { svgIcons.append(url) } else { icons.append(url) }
+            } else {
+                touchIcons.append(url)
+            }
+        }
+        return icons.first ?? touchIcons.first ?? svgIcons.first
+    }
+
+    /// The value of `name` in an HTML tag: double-quoted, single-quoted or bare.
+    /// Must follow whitespace, so `data-rel` doesn't count as `rel`.
+    private nonisolated static func attribute(_ name: String, in tag: String) -> String? {
+        let pattern = "(?i)(?<=[\\s<])\(name)\\s*=\\s*(\"([^\"]*)\"|'([^']*)'|([^\\s>]+))"
+        guard let regex = try? NSRegularExpression(pattern: pattern),
+              let match = regex.firstMatch(in: tag, range: NSRange(tag.startIndex..., in: tag)) else { return nil }
+        for group in 2...4 {
+            if let range = Range(match.range(at: group), in: tag) { return String(tag[range]) }
+        }
+        return nil
     }
 }

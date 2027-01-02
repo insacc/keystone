@@ -74,7 +74,7 @@ final class CommandBarModel {
                 guard let url = state?.url?.absoluteString ?? item.currentURL ?? item.pinnedURL else { continue }
                 let favicon = state?.faviconURL?.absoluteString ?? item.faviconURL
                 // A live tab's icon is already in memory: share it, so its row needs no fetch.
-                if let image = state?.favicon, let favicon { FaviconCache.shared.store(image, for: favicon) }
+                if let image = state?.favicon, let favicon { tabs.favicons.store(image, for: favicon) }
                 pool.tabs.append(.init(id: item.id, title: title, url: url, spaceName: space.name,
                                        isPinned: item.section == .pinned, isOpen: live, lastActive: item.lastActiveAt,
                                        inCurrentSpace: space.id == tabs.activeSpaceID, faviconURL: favicon))

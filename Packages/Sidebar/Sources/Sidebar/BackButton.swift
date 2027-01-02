@@ -64,17 +64,18 @@ struct BackButton: NSViewRepresentable {
             button.isActive = true
             defer { button.isActive = false }
             let menuTop = button.isFlipped ? button.bounds.maxY + Self.menuGap : -Self.menuGap
-            Self.menu(for: entries, in: tab).popUp(positioning: nil, at: NSPoint(x: 0, y: menuTop), in: button)
+            Self.menu(for: entries, in: tab, favicons: tabs.favicons).popUp(positioning: nil, at: NSPoint(x: 0, y: menuTop), in: button)
         }
 
         /// The nearest entries, each going straight to its page.
-        static func menu(for entries: [NavigationEntry], in tab: any EngineTab) -> NSMenu {
+        static func menu(for entries: [NavigationEntry], in tab: any EngineTab,
+                         favicons: FaviconCache = .shared) -> NSMenu {
             let menu = NSMenu()
             menu.autoenablesItems = false
             for entry in entries.prefix(maximumEntries) {
                 let item = ClosureMenuItem(title: title(for: entry)) { tab.goBack(to: entry) }
                 item.toolTip = entry.url.absoluteString
-                item.image = icon(for: entry)
+                item.image = icon(for: entry, favicons: favicons)
                 menu.addItem(item)
             }
             return menu
@@ -85,8 +86,8 @@ struct BackButton: NSViewRepresentable {
             return title.count > maximumTitleLength ? title.prefix(maximumTitleLength) + "\u{2026}" : title
         }
 
-        private static func icon(for entry: NavigationEntry) -> NSImage? {
-            let cached = FaviconCache.shared.image(for: nil, page: entry.url.absoluteString)
+        private static func icon(for entry: NavigationEntry, favicons: FaviconCache) -> NSImage? {
+            let cached = favicons.image(for: nil, page: entry.url.absoluteString)
             let image = cached ?? NSImage(systemSymbolName: "globe", accessibilityDescription: nil)
             // A copy: the cached image is shared with the sidebar and command bar.
             let icon = image?.copy() as? NSImage

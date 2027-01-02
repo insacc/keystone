@@ -23,6 +23,13 @@ public struct ProtectionFeature: KeystoneFeature {
     private let fetch: (@Sendable (URL) async throws -> Data)?
     private let dataDirectory: URL?
 
+    /// The request filter covers the whole engine, so there is one controller for every shell
+    /// this feature is installed in.
+    private final class Shared {
+        var controller: ProtectionController?
+    }
+    private let shared = Shared()
+
     /// `dataDirectory` is where extensions are kept; without it there is no
     /// Extensions command or settings card.
     public init(dataDirectory: URL? = nil) {
@@ -40,8 +47,13 @@ public struct ProtectionFeature: KeystoneFeature {
 
     public func register(in registry: FeatureRegistry) {
         guard let shell = registry.shell else { return }
+        if shell.isIncognito {
+            if let controller = shared.controller { Self.installIncognito(controller, shell: shell) }
+            return
+        }
         let lists = FilterLists(directory: listsDirectory ?? FilterLists.defaultDirectory, fetch: fetch)
         let controller = ProtectionController(tabs: shell.tabManager, lists: lists)
+        shared.controller = controller
         Self.install(controller, shell: shell)
         if let dataDirectory {
             let library = ExtensionLibrary(dataDirectory: dataDirectory)
@@ -108,14 +120,7 @@ public struct ProtectionFeature: KeystoneFeature {
     @discardableResult
     static func install(_ controller: ProtectionController, shell: Shell) -> Task<Void, Never> {
         let registry = shell.registry
-        let tabs = shell.tabManager
-        let commands = registry.commands
-        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.siteControls", placement: .leading) {
-            SiteControlsButton(protection: controller, tabs: tabs, commands: commands)
-        })
-        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.shield", placement: .trailing) {
-            ShieldBadge(protection: controller, tabs: tabs, commands: commands)
-        })
+        installSiteControls(controller, shell: shell)
         registry.settingsPanes.register(SettingsSection(id: "protection", tab: .general, title: "Content Blocking",
                                                         icon: "shield.lefthalf.filled", order: 10) {
             ProtectionSettingsView(protection: controller)
@@ -125,15 +130,38 @@ public struct ProtectionFeature: KeystoneFeature {
                                                         order: 11) {
             AllowlistSettingsView(protection: controller)
         })
+        return Task { await controller.start(engine: shell.engine) }
+    }
+
+    /// An incognito session shares the normal one's running controller until it ends.
+    static func installIncognito(_ controller: ProtectionController, shell: Shell) {
+        controller.incognitoTabs = shell.tabManager
+        installSiteControls(controller, shell: shell)
+        shell.registry.onTearDown { [weak controller] in controller?.endIncognito() }
+    }
+
+    /// The URL bar's controls, the toggle command and the cosmetic filters of one shell's tabs.
+    private static func installSiteControls(_ controller: ProtectionController, shell: Shell) {
+        let registry = shell.registry
+        let tabs = shell.tabManager
+        let commands = registry.commands
+        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.siteControls", placement: .leading) {
+            SiteControlsButton(protection: controller, tabs: tabs, commands: commands)
+        })
+        registry.urlBarAccessories.register(URLBarAccessory(id: "protection.shield", placement: .trailing) {
+            ShieldBadge(protection: controller, tabs: tabs, commands: commands)
+        })
+        let isIncognito = tabs.isIncognito
         registry.commands.register(Command(id: "protection.toggleSite", title: "Toggle Ad Blocking for This Site",
                                            keywords: ["adblock", "shield", "trackers"], menu: .view, menuGroup: 7,
-                                           isEnabled: { tabs.activeTab?.state.url?.host() != nil },
-                                           action: {
+                                           isEnabled: {
+            guard let site = ContentBlocker.site(of: tabs.activeTab?.state.url) else { return false }
+            return controller.canSetBlocking(for: site, incognito: isIncognito)
+        }, action: {
             guard let site = ContentBlocker.site(of: tabs.activeTab?.state.url) else { return }
-            Task { await controller.setBlocking(!controller.isBlocking(site: site), for: site) }
+            Task { await controller.setBlocking(!controller.isBlocking(site: site), for: site, incognito: isIncognito) }
         }))
         observe(controller, tabs: tabs)
-        return Task { await controller.start(engine: shell.engine) }
     }
 
     private static func observe(_ controller: ProtectionController, tabs: TabManager) {

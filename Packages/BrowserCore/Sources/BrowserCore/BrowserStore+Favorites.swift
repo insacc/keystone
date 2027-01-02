@@ -111,6 +111,21 @@ public extension BrowserStore {
         try await write { db in try db.execute(sql: "DELETE FROM settings WHERE key = ?", arguments: [key]) }
     }
 
+    /// Copies every setting of another store into this one.
+    func copySettings(from other: BrowserStore) async throws {
+        let settings = try await other.read { db in
+            try Row.fetchAll(db, sql: "SELECT key, value FROM settings").map { row -> (key: String, value: JSONText) in
+                (row["key"], row["value"])
+            }
+        }
+        try await write { db in
+            for setting in settings {
+                try db.execute(sql: "INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)",
+                               arguments: [setting.key, setting.value])
+            }
+        }
+    }
+
     func observeSetting(_ key: String) -> AsyncThrowingStream<JSONText?, any Error> {
         observe { db in try JSONText.fetchOne(db, sql: "SELECT value FROM settings WHERE key = ?", arguments: [key]) }
     }

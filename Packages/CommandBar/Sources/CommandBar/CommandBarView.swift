@@ -114,7 +114,7 @@ struct CommandBarView: View {
                                 .padding(.top, 12)
                                 .padding(.bottom, 4)
                         }
-                        ResultRow(result: result, isSelected: index == model.selection)
+                        ResultRow(result: result, isSelected: index == model.selection, favicons: model.tabs.favicons)
                             .id(result.id)
                             .contentShape(Rectangle())
                             .onTapGesture { Task { await model.activate(result) } }
@@ -139,6 +139,7 @@ struct CommandBarView: View {
 private struct ResultRow: View {
     let result: CommandBarResult
     let isSelected: Bool
+    let favicons: FaviconCache
 
     var body: some View {
         HStack(spacing: 10) {
@@ -168,7 +169,7 @@ private struct ResultRow: View {
 
     /// Pages show their site's favicon (like the sidebar); everything else its symbol.
     @ViewBuilder private var icon: some View {
-        if let page = result.pageURL, let image = FaviconCache.shared.image(for: result.faviconURL, page: page) {
+        if let page = result.pageURL, let image = favicons.image(for: result.faviconURL, page: page) {
             Image(nsImage: image)
                 .resizable()
                 .interpolation(.high)

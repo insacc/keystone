@@ -68,8 +68,9 @@ NS_SWIFT_UI_ACTOR
 
 NS_SWIFT_UI_ACTOR
 @interface KSProfile : NSObject
-- (instancetype)initWithCachePath:(NSString *)cachePath;
-@property (nonatomic, readonly) NSString *cachePath;
+/// Without a path the profile lives only in memory.
+- (instancetype)initWithCachePath:(nullable NSString *)cachePath;
+@property (nonatomic, readonly, nullable) NSString *cachePath;
 - (void)visitCookiesForURL:(nullable NSString *)url completion:(void (^)(NSArray<KSCookie *> *cookies))completion;
 - (void)setCookie:(KSCookie *)cookie forURL:(NSString *)url completion:(void (^)(BOOL success))completion;
 - (void)deleteCookiesForURL:(nullable NSString *)url name:(nullable NSString *)name

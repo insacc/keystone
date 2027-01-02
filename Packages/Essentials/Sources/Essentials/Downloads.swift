@@ -47,8 +47,14 @@ final class DownloadsModel {
     /// which Chromium turns into a download without leaving the page.
     @ObservationIgnored var restart: ((URL) -> Void)?
     @ObservationIgnored let fileManager = FileManager.default
+    /// Whether the quarantine mark names the file's URL and page. macOS keeps both on disk,
+    /// so an incognito session leaves them out.
+    @ObservationIgnored let savesSources: Bool
+    /// Puts quarantine properties on a file. Tests watch it: macOS never gives the URLs back.
+    @ObservationIgnored var applyQuarantine: (URL, [String: Any]) -> Void = DownloadsModel.setQuarantine
 
-    init(folder: URL? = nil) {
+    init(folder: URL? = nil, savesSources: Bool = true) {
+        self.savesSources = savesSources
         self.folder = folder ?? FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
             ?? URL(fileURLWithPath: NSHomeDirectory()).appendingPathComponent("Downloads")
     }
@@ -87,7 +93,8 @@ final class DownloadsModel {
             record.fileName = destination.lastPathComponent
         }
         if record.status == .complete, !wasComplete, let file = record.destination {
-            Self.quarantine(file, source: record.sourceURL, page: record.pageURL)
+            applyQuarantine(file, Self.quarantineProperties(source: savesSources ? record.sourceURL : nil,
+                                                            page: savesSources ? record.pageURL : nil))
         }
         if !record.isActive { byEngineObject[ObjectIdentifier(download)] = nil }
     }
@@ -157,14 +164,18 @@ final class DownloadsModel {
         return cleaned.isEmpty ? "download" : cleaned
     }
 
-    /// Marks the file as downloaded from the web, like Safari, so Gatekeeper checks it on open.
-    nonisolated static func quarantine(_ file: URL, source: URL?, page: URL?) {
+    /// The mark of a file downloaded from the web, like Safari's, so Gatekeeper checks it on open.
+    nonisolated static func quarantineProperties(source: URL?, page: URL?) -> [String: Any] {
         var properties: [String: Any] = [
             "LSQuarantineAgentName": "Keystone",
             "LSQuarantineType": "LSQuarantineTypeWebDownload",
         ]
         if let source, source.scheme != "data" { properties["LSQuarantineDataURL"] = source }
         if let page { properties["LSQuarantineOriginURL"] = page }
+        return properties
+    }
+
+    nonisolated static func setQuarantine(_ file: URL, _ properties: [String: Any]) {
         var values = URLResourceValues()
         values.quarantineProperties = properties
         var url = file

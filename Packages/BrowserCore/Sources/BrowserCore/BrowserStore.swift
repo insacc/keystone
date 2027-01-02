@@ -13,12 +13,16 @@ import GRDB
 @MainActor
 public final class BrowserStore {
     let database: any DatabaseWriter
+    /// Nothing in this store reaches the disk.
+    public let isInMemory: Bool
     /// Delay before batched updates are written.
     public var flushInterval: Duration = .milliseconds(500)
 
     private var pendingTabUpdates: [SidebarItemID: TabUpdate] = [:]
     private var flushTask: Task<Void, Never>?
     private let now: @Sendable () -> Date
+    /// `discard()` ran: the data is gone and updates are dropped.
+    private var isDiscarded = false
 
     /// Opens (creating if needed) the database at `url`, migrates it and seeds a first run.
     public static func open(at url: URL) throws -> BrowserStore {
@@ -29,15 +33,17 @@ public final class BrowserStore {
         return try BrowserStore(database: pool)
     }
 
-    /// An empty in-memory store (tests, previews).
+    /// An empty in-memory store (incognito windows, tests, previews).
     public static func inMemory(now: @escaping @Sendable () -> Date = Date.init) throws -> BrowserStore {
         var config = Configuration()
         config.foreignKeysEnabled = true
-        return try BrowserStore(database: DatabaseQueue(configuration: config), now: now)
+        return try BrowserStore(database: DatabaseQueue(configuration: config), isInMemory: true, now: now)
     }
 
-    init(database: any DatabaseWriter, now: @escaping @Sendable () -> Date = Date.init) throws {
+    init(database: any DatabaseWriter, isInMemory: Bool = false,
+         now: @escaping @Sendable () -> Date = Date.init) throws {
         self.database = database
+        self.isInMemory = isInMemory
         self.now = now
         try Schema.migrator.migrate(database)
         try database.write { db in try Self.seedIfEmpty(db) }
@@ -120,12 +126,13 @@ public final class BrowserStore {
     public var pendingUpdateCount: Int { pendingTabUpdates.count }
 
     private func enqueue(_ id: SidebarItemID, _ update: TabUpdate) {
+        guard !isDiscarded else { return }
         pendingTabUpdates[id, default: TabUpdate()].merge(update)
         scheduleFlush()
     }
 
     private func scheduleFlush() {
-        guard flushTask == nil else { return }
+        guard flushTask == nil, !isDiscarded else { return }
         let interval = flushInterval
         flushTask = Task { [weak self] in
             guard (try? await Task.sleep(for: interval)) != nil, let self else { return }
@@ -155,12 +162,27 @@ public final class BrowserStore {
                 }
             }
         } catch {
+            guard !isDiscarded else { return }
             // Keep the updates for the next attempt rather than dropping them.
             for (id, update) in updates where pendingTabUpdates[id] == nil {
                 pendingTabUpdates[id] = update
             }
             scheduleFlush()
         }
+    }
+
+    // MARK: Discarding
+
+    /// Erases an in-memory store for good; later writes fail or do nothing.
+    public func discard() {
+        precondition(isInMemory, "discard() would erase a saved database")
+        guard !isDiscarded else { return }
+        flushTask?.cancel()
+        flushTask = nil
+        pendingTabUpdates.removeAll()
+        isDiscarded = true
+        try? database.erase()
+        try? database.close()
     }
 }
 

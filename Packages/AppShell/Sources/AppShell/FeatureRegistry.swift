@@ -85,4 +85,27 @@ public final class FeatureRegistry {
     public func keepAlive(_ object: AnyObject) {
         owned.append(object)
     }
+
+    private var tearDownActions: [() -> Void] = []
+
+    /// Runs `action` when the registry's shell goes away while the app runs on (the end of an
+    /// incognito session). Features undo there what reaches beyond the registry.
+    public func onTearDown(_ action: @escaping () -> Void) {
+        tearDownActions.append(action)
+    }
+
+    /// Lets go of every feature. Their closures hold them, and some hold this registry.
+    func tearDown() {
+        let actions = tearDownActions
+        tearDownActions = []
+        for action in actions { action() }
+        commands.removeAll()
+        pageContent = nil
+        owned.removeAll()
+        guard let tabs = shell?.tabManager else { return }
+        tabs.eventHooks.removeAll()
+        tabs.pageGroup = nil
+        tabs.popupPresenter = nil
+        tabs.onTabClosed = nil
+    }
 }

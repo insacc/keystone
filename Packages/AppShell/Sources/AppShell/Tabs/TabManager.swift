@@ -1,5 +1,6 @@
 import AppKit
 import BrowserCore
+import DesignSystem
 import EngineKit
 import Observation
 
@@ -18,9 +19,13 @@ public final class TabManager {
     public let store: BrowserStore
     @ObservationIgnored let engine: any Engine
     @ObservationIgnored let engineStorageRoot: URL
+    /// Pages run in a profile that lives in memory, and no history is kept.
+    public let isIncognito: Bool
+    /// The icons of this manager's pages; an incognito one's never reach the disk.
+    public let favicons: FaviconCache
 
     public private(set) var spaces: [Space] = []
-    /// One per browser window, oldest first; never empty.
+    /// One per browser window, oldest first; empty only after `closeAllPages()`.
     public internal(set) var sessions: [WindowSession]
     /// The browser window that was key last: commands act on it.
     public internal(set) var currentSession: WindowSession
@@ -66,13 +71,20 @@ public final class TabManager {
     @ObservationIgnored var knownFavorites: Set<FavoriteID> = []
     @ObservationIgnored var windowState = WindowState()
     @ObservationIgnored var tasks: [String: Task<Void, Never>] = [:]
+    /// `closeAllPages()` ran: nothing may load from here on.
+    @ObservationIgnored var hasEnded = false
     @ObservationIgnored let tabDelegate = TabEventHandler()
     @ObservationIgnored let now: () -> Date
 
-    public init(store: BrowserStore, engine: any Engine, engineStorageRoot: URL, now: @escaping () -> Date = Date.init) {
+    public init(store: BrowserStore, engine: any Engine, engineStorageRoot: URL, isIncognito: Bool = false,
+                now: @escaping () -> Date = Date.init) {
         self.store = store
         self.engine = engine
         self.engineStorageRoot = engineStorageRoot
+        self.isIncognito = isIncognito
+        favicons = isIncognito ? .inMemory() : .shared
+        // Incognito tabs last as long as their session.
+        archivesStaleTabsAutomatically = !isIncognito
         self.now = now
         let session = WindowSession()
         sessions = [session]
@@ -230,9 +242,14 @@ public final class TabManager {
     func engineProfile(for space: SpaceID) -> any EngineProfile {
         let profileID = spaces.first { $0.id == space }?.profileID ?? profiles.keys.first ?? ProfileID("default")
         if let existing = engineProfiles[profileID] { return existing }
-        let directory = profiles[profileID]?.storageDir ?? "Default"
-        let profile = engine.makeProfile(id: profileID.rawValue,
+        let profile: any EngineProfile
+        if isIncognito {
+            profile = engine.makeIncognitoProfile(id: profileID.rawValue)
+        } else {
+            let directory = profiles[profileID]?.storageDir ?? "Default"
+            profile = engine.makeProfile(id: profileID.rawValue,
                                          storageURL: engineStorageRoot.appendingPathComponent(directory))
+        }
         engineProfiles[profileID] = profile
         return profile
     }
@@ -253,6 +270,7 @@ public final class TabManager {
             return nil
         }
         itemsByID[item.id] = item
+        guard !hasEnded else { return nil }  // the incognito session ended while the store was writing
         if activate {
             await self.activate(item.id, in: session)
         } else {

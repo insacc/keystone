@@ -13,6 +13,8 @@ public final class ProtectionController {
 
     public private(set) var isEnabled = true
     public private(set) var allowlist: Set<String> = []
+    /// Sites an incognito session turned blocking off for. Never saved; gone with the session.
+    public private(set) var incognitoAllowlist: Set<String> = []
     public private(set) var status = FilterLists.Status()
     public private(set) var isUpdating = false
     /// Bumped whenever blocked counts may have changed (observed by the shield).
@@ -21,6 +23,9 @@ public final class ProtectionController {
     @ObservationIgnored public let blocker: ContentBlocker
     @ObservationIgnored let lists: FilterLists
     @ObservationIgnored let tabs: TabManager
+    /// The open incognito session's tabs: the same filter serves them.
+    @ObservationIgnored weak var incognitoTabs: TabManager?
+    private var tabManagers: [TabManager] { [tabs, incognitoTabs].compactMap { $0 } }
     @ObservationIgnored private var cosmetics: [SidebarItemID: CosmeticState] = [:]
     @ObservationIgnored private var refreshTask: Task<Void, Never>?
 
@@ -45,7 +50,7 @@ public final class ProtectionController {
         isEnabled = (try? await tabs.store.setting(Self.enabledKey, as: Bool.self)) ?? true
         allowlist = Set((try? await tabs.store.setting(Self.allowlistKey, as: [String].self)) ?? [])
         blocker.isEnabled = isEnabled
-        blocker.allowlist = allowlist
+        applyAllowlists()
         engine.requestFilter = blocker
         if let loaded = await lists.load() { blocker.engine = loaded }
         status = await lists.status
@@ -83,17 +88,40 @@ public final class ProtectionController {
     }
 
     public func isBlocking(site: String?) -> Bool {
-        isEnabled && !(site.map(allowlist.contains) ?? false)
+        isEnabled && !(site.map { allowlist.contains($0) || incognitoAllowlist.contains($0) } ?? false)
     }
 
-    /// Turns blocking off (or back on) for one site and reloads the page.
-    public func setBlocking(_ blocking: Bool, for site: String) async {
-        if blocking { allowlist.remove(site) } else { allowlist.insert(site) }
-        blocker.allowlist = allowlist
-        try? await tabs.store.setSetting(Self.allowlistKey, to: allowlist.sorted())
-        for (id, state) in tabs.tabStates where ContentBlocker.site(of: state.url) == site {
-            tabs.liveTab(for: id)?.reload()
+    /// An incognito session cannot turn blocking back on for a site on the saved list:
+    /// that would change what is saved.
+    func canSetBlocking(for site: String, incognito: Bool) -> Bool {
+        isEnabled && !(incognito && allowlist.contains(site))
+    }
+
+    /// Turns blocking off (or back on) for one site and reloads its pages. From an incognito
+    /// session the choice is not saved and ends with the session.
+    public func setBlocking(_ blocking: Bool, for site: String, incognito: Bool = false) async {
+        if blocking { incognitoAllowlist.remove(site) } else if incognito { incognitoAllowlist.insert(site) }
+        if !incognito {
+            if blocking { allowlist.remove(site) } else { allowlist.insert(site) }
         }
+        applyAllowlists()
+        if !incognito { try? await tabs.store.setSetting(Self.allowlistKey, to: allowlist.sorted()) }
+        for manager in tabManagers {
+            for (id, state) in manager.tabStates where ContentBlocker.site(of: state.url) == site {
+                manager.liveTab(for: id)?.reload()
+            }
+        }
+    }
+
+    /// The incognito session ended: its choices go with it.
+    func endIncognito() {
+        incognitoTabs = nil
+        incognitoAllowlist = []
+        applyAllowlists()
+    }
+
+    private func applyAllowlists() {
+        blocker.allowlist = allowlist.union(incognitoAllowlist)
     }
 
     public func blockedCount(for tab: (any EngineTab)?) -> Int {
@@ -107,8 +135,14 @@ public final class ProtectionController {
     /// Hides ad containers: site-specific selectors as soon as a page's URL is
     /// known, generic class/id selectors once it has loaded.
     func tabStatesChanged() async {
-        for (id, state) in tabs.tabStates {
-            guard let tab = tabs.liveTab(for: id), let url = state.url,
+        for manager in tabManagers { await applyCosmetics(to: manager) }
+        let live = Set(tabManagers.flatMap(\.tabStates.keys))
+        cosmetics = cosmetics.filter { live.contains($0.key) }
+    }
+
+    private func applyCosmetics(to manager: TabManager) async {
+        for (id, state) in manager.tabStates {
+            guard let tab = manager.liveTab(for: id), let url = state.url,
                   ["http", "https"].contains(url.scheme ?? "") else { continue }
             var current = cosmetics[id]
             if current?.url != url {
@@ -123,8 +157,6 @@ public final class ProtectionController {
                 await applyGeneric(to: tab, id: id, url: url)
             }
         }
-        let live = Set(tabs.tabStates.keys)
-        cosmetics = cosmetics.filter { live.contains($0.key) }
     }
 
     private func applySpecific(to tab: any EngineTab, id: SidebarItemID, url: URL) async {

@@ -24,11 +24,32 @@ public final class Shell {
     public private(set) var isReady = false
     private var pendingExternalLinks: [ExternalLink] = []
 
-    public init(store: BrowserStore, engine: any Engine, engineStorageRoot: URL, registry: FeatureRegistry = FeatureRegistry()) {
+    /// This shell is an incognito session: everything it keeps lives in memory.
+    public let isIncognito: Bool
+    /// Opens and ends incognito sessions; set on the normal shell and on the session's.
+    var incognito: IncognitoController?
+    /// The menu bar runs this shell's commands.
+    var ownsMenuBar: Bool
+    /// The last window was closed while an incognito window was open: it waits off screen.
+    private(set) var isWindowHidden = false
+    /// `tearDown()` ran.
+    private var isTornDown = false
+    /// Puts a window on screen, and ends the app. Replaced in tests, which must do neither.
+    var present: (NSWindowController) -> Void = { controller in
+        controller.showWindow(nil)
+        controller.window?.makeKeyAndOrderFront(nil)
+    }
+    var terminate: () -> Void = { NSApp.terminate(nil) }
+
+    public init(store: BrowserStore, engine: any Engine, engineStorageRoot: URL,
+                registry: FeatureRegistry = FeatureRegistry(), isIncognito: Bool = false) {
         self.store = store
         self.engine = engine
         self.registry = registry
-        tabManager = TabManager(store: store, engine: engine, engineStorageRoot: engineStorageRoot)
+        self.isIncognito = isIncognito
+        ownsMenuBar = !isIncognito
+        tabManager = TabManager(store: store, engine: engine, engineStorageRoot: engineStorageRoot,
+                                isIncognito: isIncognito)
         registry.shell = self
         tabManager.popupPresenter = { [weak self] popup, request in self?.presentPopup(popup, request: request) }
         tabManager.onTabClosed = { [weak self] tab in self?.popupClosed(tab) }
@@ -37,12 +58,17 @@ public final class Shell {
         registry.commands.onChange = { [weak self] in self?.rebuildMenu() }
     }
 
-    /// Loads state, opens the window and starts background housekeeping.
-    public func showWindow() async {
+    /// Loads state, opens the window and starts background housekeeping. The window goes
+    /// beside `opener` when given, else where it was last.
+    public func showWindow(cascadingFrom opener: NSWindow? = nil) async {
         await tabManager.start()
         let controller = addWindow(tabManager.primarySession)
-        controller.showWindow(nil)
-        controller.window?.makeKeyAndOrderFront(nil)
+        if let opener {
+            let screen = opener.screen ?? NSScreen.main
+            controller.window?.setFrame(MainWindowController.cascadedFrame(from: opener.frame, within: screen?.visibleFrame),
+                                        display: false)
+        }
+        present(controller)
         tabManager.startHousekeeping()
         isReady = true
         let pending = pendingExternalLinks
@@ -55,10 +81,13 @@ public final class Shell {
     // MARK: Windows
 
     /// Opens another browser window on the focused window's space, ready for a new tab.
+    /// A hidden window comes back instead.
     public func newWindow() async {
-        let controller = addWindow(await tabManager.makeSession(showing: tabManager.activeSpaceID))
-        controller.showWindow(nil)
-        controller.window?.makeKeyAndOrderFront(nil)
+        guard !showHiddenWindow() else { return }
+        let session = await tabManager.makeSession(showing: tabManager.activeSpaceID)
+        guard !isTornDown else { return }  // the incognito session ended meanwhile
+        let controller = addWindow(session)
+        present(controller)
         windowBecameKey(controller)  // in the background no window becomes key by itself
         registry.commands.perform("tab.new")
     }
@@ -67,6 +96,7 @@ public final class Shell {
     func addWindow(_ session: WindowSession) -> MainWindowController {
         let controller = MainWindowController(shell: self, session: session)
         windowControllers.append(controller)
+        if isIncognito { controller.applyIncognitoStyle() }
         return controller
     }
 
@@ -76,6 +106,8 @@ public final class Shell {
 
     /// Commands, the Library and overlays follow the browser window in use.
     func windowBecameKey(_ controller: MainWindowController) {
+        isWindowHidden = false
+        incognito?.takeMenuBar(self)
         guard let session = controller.session, let window = controller.window,
               session !== tabManager.currentSession || overlays.window !== window else { return }
         registry.library.close()
@@ -83,14 +115,25 @@ public final class Shell {
         attachOverlays(to: controller)
     }
 
-    /// Whether the window may close. Closing the last one quits (after saving) instead.
+    /// Whether the window may close. Closing the last one quits (after saving) instead, or
+    /// only hides it while an incognito window is open.
     func windowShouldClose(_ controller: MainWindowController) -> Bool {
         guard windowControllers.count <= 1 else { return true }
+        if isIncognito { return incognito?.lastWindowShouldClose() ?? true }
+        if incognito?.isOpen == true {
+            hideLastWindow(controller)
+            return false
+        }
         quit()
         return false
     }
 
     func windowWillClose(_ controller: MainWindowController) {
+        if isIncognito, windowControllers.count == 1, windowControllers[0] === controller {
+            windowControllers = []
+            incognito?.sessionEnded()
+            return
+        }
         guard windowControllers.count > 1, let session = controller.session,
               windowControllers.contains(where: { $0 === controller }) else { return }
         if session === tabManager.currentSession { registry.library.close() }
@@ -115,7 +158,7 @@ public final class Shell {
     /// The main menu built from the command registry.
     public func rebuildMenu() {
         // No NSApplication yet (tests, early launch): nothing to rebuild.
-        guard let app = NSApp as NSApplication? else { return }
+        guard ownsMenuBar, let app = NSApp as NSApplication? else { return }
         app.mainMenu = registry.shortcuts.makeMainMenu()
     }
 
@@ -126,7 +169,7 @@ public final class Shell {
         }
         Task {
             await tabManager.saveNow()
-            NSApp.terminate(nil)
+            terminate()
         }
     }
 
@@ -142,6 +185,9 @@ public final class Shell {
         for link in links {
             switch registry.externalLinks.destination(for: link) {
             case .quickWindow:
+                // First, so the Quick Window ends up in front. With the browser window still
+                // hidden, closing the last incognito window would quit under the Quick Window.
+                showHiddenWindow()
                 registry.externalLinks.presentQuickWindow?(link)
             case .currentSpace:
                 Task { await tabManager.openTab(link.url) }
@@ -157,7 +203,8 @@ public final class Shell {
     }
 
     private func bringWindowForward() {
-        windowController?.window?.makeKeyAndOrderFront(nil)
+        isWindowHidden = false
+        if let windowController { present(windowController) }
         (NSApp as NSApplication?)?.activate()
     }
 
@@ -176,7 +223,7 @@ public final class Shell {
         let controller = PopupWindowController(tab: popup, request: request, parent: windowController?.window)
         popups[ObjectIdentifier(popup)] = controller
         controller.onClose = { [weak self] in self?.popups[ObjectIdentifier(popup)] = nil }
-        controller.showWindow(nil)
+        present(controller)
     }
 
     private func popupClosed(_ tab: any EngineTab) {
@@ -257,5 +304,51 @@ public final class Shell {
                                           order: 10, footer: InactiveTabsSettingsView.footer) {
             InactiveTabsSettingsView(tabs: tabs)
         })
+    }
+}
+
+// MARK: - Incognito sessions
+
+extension Shell {
+    /// Takes the last window off screen, its state saved, while an incognito window stays open.
+    /// Its pages stay open too, like those of a closed second window.
+    private func hideLastWindow(_ controller: MainWindowController) {
+        overlays.hideAll()
+        registry.library.close()
+        controller.window?.orderOut(nil)
+        isWindowHidden = true
+        incognito?.giveMenuBarToSession()
+        Task { await tabManager.saveNow() }
+    }
+
+    /// Brings the hidden window back. False when none is hidden.
+    @discardableResult
+    private func showHiddenWindow() -> Bool {
+        guard isWindowHidden, let hidden = windowController else { return false }
+        present(hidden)
+        windowBecameKey(hidden)  // in the background no window becomes key by itself
+        return true
+    }
+
+    /// Selects a tab, in the window showing it if there is one, and brings that window forward.
+    func reveal(_ id: SidebarItemID) async {
+        let session = tabManager.session(showing: id) ?? tabManager.currentSession
+        await tabManager.activate(id, in: session)
+        guard let controller = controller(of: session) else { return }
+        present(controller)
+        (NSApp as NSApplication?)?.activate()
+    }
+
+    /// Ends an incognito session: closes its pages and erases what it kept.
+    func tearDown() {
+        guard isIncognito, !isTornDown else { return }
+        isTornDown = true
+        overlays.hideAll()
+        for popup in Array(popups.values) { popup.close() }
+        tabManager.closeAllPages()
+        for profile in tabManager.engineProfiles.values { engine.discardProfile(id: profile.id) }
+        tabManager.favicons.stop()
+        registry.tearDown()
+        store.discard()
     }
 }

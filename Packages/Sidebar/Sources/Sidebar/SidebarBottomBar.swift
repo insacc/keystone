@@ -11,12 +11,18 @@ struct SidebarBottomBar: View {
     /// The window it sits in; nil follows the focused one.
     var session: WindowSession?
 
+    /// The Library, "New Live Folder" and "New Space". An incognito window has no space switcher,
+    /// so there would be no way back from a new space.
+    var showsNormalOnlyItems: Bool { !tabs.isIncognito }
+
     var body: some View {
         HStack(spacing: 4) {
-            ChromeIconButton("books.vertical", label: "Library") {
-                registry.commands.perform("library.show")
+            if showsNormalOnlyItems {
+                ChromeIconButton("books.vertical", label: "Library") {
+                    registry.commands.perform("library.show")
+                }
+                .disabled(registry.commands.command("library.show") == nil)
             }
-            .disabled(registry.commands.command("library.show") == nil)
 
             Spacer(minLength: 0)
             ForEach(registry.sidebarSections.sections(in: .bottomBar)) { $0.makeView() }
@@ -29,11 +35,15 @@ struct SidebarBottomBar: View {
                     guard let space = tabs.activeSpaceID else { return }
                     Task { await actions.newFolder(in: space) }
                 }
-                Button(LiveFolderText.newLiveFolder) { _ = registry.commands.perform(SidebarFeature.newLiveFolderCommandID) }
+                if showsNormalOnlyItems {
+                    Button(LiveFolderText.newLiveFolder) { _ = registry.commands.perform(SidebarFeature.newLiveFolderCommandID) }
+                }
                 if registry.commands.command("note.new") != nil {
                     Button("New Note") { _ = registry.commands.perform("note.new") }
                 }
-                Button("New Space") { newSpace() }
+                if showsNormalOnlyItems {
+                    Button("New Space") { newSpace() }
+                }
             } label: {
                 Image(systemName: "plus")
             }

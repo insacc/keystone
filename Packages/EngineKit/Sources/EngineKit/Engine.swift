@@ -24,6 +24,15 @@ public protocol Engine: AnyObject {
     /// Calling it twice with the same `id` returns the same profile.
     func makeProfile(id: String, storageURL: URL) -> any EngineProfile
 
+    /// A profile whose cookies, storage and cache live only in memory.
+    /// Calling it twice with the same `id` returns the same profile. Never a saved
+    /// one: a `makeProfile` profile with this `id` is a different profile.
+    func makeIncognitoProfile(id: String) -> any EngineProfile
+
+    /// Forgets the in-memory profile with this `id`: the next one is new. Its data is
+    /// freed once its tabs have closed. A saved profile with the same `id` stays.
+    func discardProfile(id: String)
+
     /// Optional filter consulted for every network request (see `RequestFilter`).
     /// Replaceable at any time; `nil` allows everything.
     var requestFilter: (any RequestFilter)? { get set }

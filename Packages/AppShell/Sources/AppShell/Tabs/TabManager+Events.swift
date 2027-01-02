@@ -1,5 +1,4 @@
 import BrowserCore
-import DesignSystem
 import EngineKit
 import Foundation
 
@@ -113,11 +112,11 @@ extension TabManager {
     func rememberFavicon(_ state: TabState, previous: TabState?) {
         guard let data = state.faviconData, data != previous?.faviconData,
               let url = state.faviconURL?.absoluteString else { return }
-        FaviconCache.shared.store(data, for: url)
+        favicons.store(data, for: url)
     }
 
     private func recordHistory(_ id: SidebarItemID, _ state: TabState) {
-        guard !state.isLoading, let url = state.url, ["http", "https"].contains(url.scheme ?? ""),
+        guard !isIncognito, !state.isLoading, let url = state.url, ["http", "https"].contains(url.scheme ?? ""),
               let space = itemsByID[id]?.spaceID ?? activeSpaceID,
               let profile = spaces.first(where: { $0.id == space })?.profileID else { return }
         let last = recordedVisit[id]

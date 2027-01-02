@@ -20,18 +20,46 @@ import Theming
 /// app target installs them instead. Adding a feature is one import plus one line
 /// here. Features plug into AppShell's registries from their own `register(in:)`.
 @MainActor
-func installFeatures(into registry: FeatureRegistry, dataDirectory: URL) {
-    registry.install(SidebarFeature())
-    registry.install(CommandBarFeature())
-    registry.install(SpacesFeature())
-    registry.install(ArchiveFeature())
-    registry.install(EssentialsFeature())
-    registry.install(SplitViewFeature())
-    registry.install(QuickWindowFeature())
-    registry.install(ThemingFeature())
-    registry.install(ProtectionFeature(dataDirectory: dataDirectory))
-    registry.install(ImportersFeature())
-    registry.install(RoutingFeature())
-    registry.install(MediaFeature())
-    registry.install(ExtrasFeature())
+struct AppFeatures {
+    /// Kept: an incognito session shares the normal one's request filter.
+    private let protection: ProtectionFeature
+
+    init(dataDirectory: URL) {
+        protection = ProtectionFeature(dataDirectory: dataDirectory)
+    }
+
+    func install(into registry: FeatureRegistry) {
+        registry.install(SidebarFeature())
+        registry.install(CommandBarFeature())
+        registry.install(SpacesFeature())
+        registry.install(ArchiveFeature())
+        registry.install(EssentialsFeature())
+        registry.install(SplitViewFeature())
+        registry.install(QuickWindowFeature())
+        registry.install(ThemingFeature())
+        registry.install(protection)
+        registry.install(ImportersFeature())
+        registry.install(RoutingFeature())
+        registry.install(MediaFeature())
+        registry.install(ExtrasFeature())
+    }
+
+    /// The features of an incognito session, which must keep everything in its own store.
+    func installIncognito(into registry: FeatureRegistry) {
+        registry.install(SidebarFeature())
+        registry.install(CommandBarFeature())
+        registry.install(EssentialsFeature())
+        registry.install(SplitViewFeature())
+        registry.install(protection)
+    }
+
+    /// Commands that act on the normal session when run from an incognito window.
+    static let sharedCommandIDs = [
+        "app.settings",
+        "app.quit",
+        "app.checkForUpdates",
+        "window.new",
+        "window.newIncognito",
+        "quickWindow.new",
+    ]
 }

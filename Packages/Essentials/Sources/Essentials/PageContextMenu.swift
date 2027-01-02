@@ -4,6 +4,28 @@ import BrowserCore
 import EngineKit
 import UniformTypeIdentifiers
 
+/// The menu's running image fetches. A class, so every copy of the menu shares them.
+@MainActor
+final class ImageFetches {
+    private var running: [UUID: Task<Void, Never>] = [:]
+    private var hasEnded = false
+
+    func start(_ work: @escaping @MainActor () async -> Void) {
+        guard !hasEnded else { return }
+        let id = UUID()
+        running[id] = Task {
+            await work()
+            running[id] = nil
+        }
+    }
+
+    /// Cancels them all and starts no more (the end of an incognito session).
+    func end() {
+        hasEnded = true
+        for task in running.values { task.cancel() }
+    }
+}
+
 /// Builds the page's right-click menu as a native NSMenu from the engine's params.
 @MainActor
 struct PageContextMenu {
@@ -13,6 +35,14 @@ struct PageContextMenu {
     var fetch: (URL) async throws -> Data = { url in
         try await URLSession(configuration: .ephemeral).data(from: url).0
     }
+    let fetches = ImageFetches()
+    /// Asks where to save an image, given a name; nil when cancelled. Replaced in tests.
+    var chooseDestination: @MainActor (String) -> URL? = Self.askForDestination
+    /// Replaced in tests.
+    var pasteboard = NSPasteboard.general
+    var log: (String) -> Void = { NSLog("%@", $0) }
+    /// See `DownloadsModel.applyQuarantine`.
+    var applyQuarantine: (URL, [String: Any]) -> Void = DownloadsModel.setQuarantine
 
     func menu(for tab: any EngineTab, params: ContextMenuParams) -> NSMenu {
         let menu = NSMenu()
@@ -59,8 +89,10 @@ struct PageContextMenu {
         menu.addItem(ClosureMenuItem(title: "Open Image in New Tab") {
             Task { await openInBackground(image, placement: placement) }
         })
-        menu.addItem(ClosureMenuItem(title: "Save Image As…") { Task { await saveImage(image, page: tab.state.url) } })
-        menu.addItem(ClosureMenuItem(title: "Copy Image") { Task { await copyImage(image) } })
+        menu.addItem(ClosureMenuItem(title: "Save Image As…") {
+            fetches.start { await saveImage(image, page: tab.state.url) }
+        })
+        menu.addItem(ClosureMenuItem(title: "Copy Image") { fetches.start { await copyImage(image) } })
         menu.addItem(ClosureMenuItem(title: "Copy Image Address") { copy(image.absoluteString, toast: "Copied") })
         menu.addItem(.separator())
     }
@@ -138,34 +170,44 @@ struct PageContextMenu {
     // MARK: Actions
 
     func copy(_ text: String, toast: String) {
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
         toaster?.show(toast, icon: "link")
     }
 
     func copyImage(_ url: URL) async {
-        guard let data = try? await fetch(url), let image = NSImage(data: data) else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.writeObjects([image])
+        guard let data = try? await fetch(url), !Task.isCancelled, let image = NSImage(data: data) else { return }
+        pasteboard.clearContents()
+        pasteboard.writeObjects([image])
         toaster?.show("Image copied", icon: "photo")
     }
 
     func saveImage(_ url: URL, page: URL?) async {
-        let panel = NSSavePanel()
         let name = url.lastPathComponent.isEmpty || url.scheme == "data" ? "image" : url.lastPathComponent
-        panel.nameFieldStringValue = DownloadsModel.sanitized(name)
-        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
-        guard panel.runModal() == .OK, let target = panel.url else { return }
+        guard let target = chooseDestination(DownloadsModel.sanitized(name)) else { return }
         await save(url, to: target, page: page)
+    }
+
+    private static func askForDestination(name: String) -> URL? {
+        let panel = NSSavePanel()
+        panel.nameFieldStringValue = name
+        panel.directoryURL = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask).first
+        return panel.runModal() == .OK ? panel.url : nil
     }
 
     func save(_ url: URL, to target: URL, page: URL?) async {
         do {
+            try Task.checkCancellation()  // the session can end while the save panel is up
             let data = try await fetch(url)
+            try Task.checkCancellation()
             try data.write(to: target, options: .atomic)
-            DownloadsModel.quarantine(target, source: url, page: page)
+            // macOS keeps these URLs on disk: an incognito session leaves them out.
+            applyQuarantine(target, DownloadsModel.quarantineProperties(source: tabs.isIncognito ? nil : url,
+                                                                        page: tabs.isIncognito ? nil : page))
         } catch {
-            NSLog("Essentials: cannot save \(url): \(error)")
+            guard !Task.isCancelled else { return }
+            // The system log is on disk, and the error can name the address too.
+            log(tabs.isIncognito ? "Essentials: cannot save an image" : "Essentials: cannot save \(url): \(error)")
         }
     }
 

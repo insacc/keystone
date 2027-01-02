@@ -17,6 +17,7 @@ import Importers
 struct UITour {
     let folder: URL
     let shell: Shell
+    let incognito: IncognitoController
 
     static var folder: URL? {
         ProcessInfo.processInfo.environment["KEYSTONE_UI_TOUR"].map { URL(fileURLWithPath: $0) }
@@ -128,10 +129,13 @@ struct UITour {
         ]
     }
 
+    private static var stepFilter: [String]? {
+        ProcessInfo.processInfo.environment["KEYSTONE_UI_TOUR_STEPS"]?.split(separator: ",").map(String.init)
+    }
+
     /// `KEYSTONE_UI_TOUR_STEPS=sidebar,note` runs only those steps.
     private var selectedSteps: [(Int, Step)] {
-        let only = ProcessInfo.processInfo.environment["KEYSTONE_UI_TOUR_STEPS"]?
-            .split(separator: ",").map(String.init)
+        let only = Self.stepFilter
         return steps.enumerated().filter { only?.contains($0.element.name) ?? true }.map { ($0.offset, $0.element) }
     }
 
@@ -145,6 +149,11 @@ struct UITour {
         // An empty start opens the command bar; the steps start from a clear window.
         try? await Task.sleep(for: .seconds(1))
         await Self.closePanels(shell)
+        if Self.stepFilter == nil {
+            let problems = await FeatureCheck.problems(main: shell, incognito: incognito)
+            print("feature check: \(problems.count) problems")
+            if !problems.isEmpty { appendViolations(problems.map { "features: \($0)" }) }
+        }
         for (index, step) in selectedSteps {
             let name = String(format: "%02d-%@", index + 1, step.name)
             await step.enter(shell)

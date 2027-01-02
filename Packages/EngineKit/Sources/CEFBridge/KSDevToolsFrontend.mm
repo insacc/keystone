@@ -13,7 +13,8 @@
 //   (Target.attachToTarget on the inspected page), so it never collides with
 //   EngineKit's own DevTools calls, and detaching resets whatever DevTools enabled.
 // - Preferences (dock side, split sizes, ...) live in DevToolsPreferences.json in
-//   the profile directory, shared by every frontend of that profile.
+//   the profile directory, shared by every frontend of that profile. A profile
+//   without a directory (incognito) keeps them in memory, per frontend.
 #import "KSDevToolsFrontend.h"
 
 #include <cctype>
@@ -173,7 +174,8 @@ bool PeekTopLevelSessionID(const char *bytes, size_t size, std::string *session_
 /// DevTools' preferences for one profile, shared by all of its frontends. Writes are
 /// debounced and atomic; a missing or corrupt file starts empty.
 @interface KSDevToolsPreferences : NSObject
-+ (instancetype)storeForDirectory:(NSString *)directory;
+/// Without a directory: a new store that is never written to disk.
++ (instancetype)storeForDirectory:(nullable NSString *)directory;
 + (void)flushAll;
 @property (nonatomic, readonly) NSDictionary<NSString *, NSString *> *all;
 - (nullable NSString *)valueForName:(NSString *)name;
@@ -196,6 +198,7 @@ bool PeekTopLevelSessionID(const char *bytes, size_t size, std::string *session_
 }
 
 + (instancetype)storeForDirectory:(NSString *)directory {
+    if (!directory) return [[KSDevToolsPreferences alloc] initWithPath:nil];
     static dispatch_once_t observeTermination;
     dispatch_once(&observeTermination, ^{
         [NSNotificationCenter.defaultCenter addObserverForName:NSApplicationWillTerminateNotification object:nil
@@ -218,7 +221,7 @@ bool PeekTopLevelSessionID(const char *bytes, size_t size, std::string *session_
     if ((self = [super init])) {
         _path = [path copy];
         _values = [NSMutableDictionary dictionary];
-        NSDictionary *stored = As<NSDictionary>(ParseJSON([NSData dataWithContentsOfFile:path]));
+        NSDictionary *stored = path ? As<NSDictionary>(ParseJSON([NSData dataWithContentsOfFile:path])) : nil;
         for (id key in stored) {
             NSString *value = As<NSString>(stored[key]);
             if (As<NSString>(key) && value) _values[key] = value;
@@ -264,7 +267,7 @@ bool PeekTopLevelSessionID(const char *bytes, size_t size, std::string *session_
 }
 
 - (void)flush {
-    if (!_dirty) return;
+    if (!_path || !_dirty) return;
     _dirty = NO;
     NSData *data = [NSJSONSerialization dataWithJSONObject:_values options:NSJSONWritingSortedKeys error:nil];
     if (![data writeToFile:_path atomically:YES]) NSLog(@"EngineKit: could not write %@", _path);
