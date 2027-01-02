@@ -7,7 +7,7 @@ One phase per agent, one branch per phase (`phase/<slug>`), notes in
 |---|---|---|---|
 | [x] | 0 Repo | `00-repo` | everything (scaffold) |
 | [x] | 1 Engine spike (GO: see docs/ENGINE_SPIKE.md) | `01-engine-spike` | Spikes/CEFSpike, project.yml |
-| [x] | 2 EngineKit (protocols + FakeEngine, CEF bridge, EngineKitDemo, integration test in check.sh) | `02-enginekit` | EngineKit |
+| [x] | 2 EngineKit (protocols + FakeEngine, CEF bridge, EngineKitDemo, integration test in check.sh); H.264 probe inconclusive (native control -12906; renderer untested) | `02-enginekit` | EngineKit |
 | [x] | 3 App shell and TabManager (window, TabManager, 5 registries, temp UI; Google sign-in left for manual check) | `03-app-shell` | AppShell, App |
 | [x] | 4 Data model and persistence (GRDB, BrowserStore, FTS5 history, ~96% coverage) | `04-data-model` | BrowserCore |
 | [x] | 5 Sidebar (outline with nested folders and drag and drop, favorites, Cmd-S hide and hover reveal; drag completion fixed, drag feel to confirm by hand; live folders (RSS/Atom, GitHub pull requests)) | `05-sidebar` | Sidebar |

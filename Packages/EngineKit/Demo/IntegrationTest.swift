@@ -69,6 +69,20 @@ struct IntegrationTest {
             try expect(try await tab.executeJavaScript("document.title") as? String == "EngineKit Fixture", "title")
             try expect(try await tab.executeJavaScript("undefined") == nil, "undefined is nil")
         }
+        await check("H.264 advertisement matches the CEF codec build") {
+            // The proprietary build enables AAC and AVC together. The AAC shim wraps
+            // MediaSource, not canPlayType, so native AAC identifies the build.
+            let matchesBuild = try await tab.executeJavaScript("""
+                (() => {
+                    const video = document.createElement('video');
+                    const proprietary = !!video.canPlayType('audio/mp4; codecs="mp4a.40.2"');
+                    const type = 'video/mp4; codecs="avc1.42C01F"';
+                    return MediaSource.isTypeSupported(type) === proprietary &&
+                        !!video.canPlayType(type) === proprietary;
+                })()
+                """)
+            try expect(matchesBuild as? Bool == true, "unexpected H.264 codec advertisement")
+        }
         await check("FedCM is off (its account chooser crashes CEF)") {
             try expect(try await tab.executeJavaScript("isSecureContext") as? Bool == true, "secure context")
             try expect(try await tab.executeJavaScript("'IdentityCredential' in window") as? Bool == false,
