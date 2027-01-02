@@ -1,5 +1,17 @@
 # Phase 2: EngineKit
 
+## Browser passkeys
+
+Cross-origin registration requires both delegated permission and transient user activation. The shim validates BufferSource inputs before dispatch.
+
+Scope exception: `CEFTab.swift` exposes `hidden` as `private(set)` so the separate `CEFTab+Passkeys.swift` extension can reject background tabs even when their shared window is visible. Only `CEFTab` can change the flag; no public API changed.
+
+Alloy cannot present Chromium’s authenticator dialog. Blink WebAuth stays disabled. With the signed browser entitlement, EngineKit enables a renderer shim backed by AuthenticationServices (including hybrid phone sign-in); otherwise the original fast rejection shim stays installed. No profile is needed for the demo’s integration-only stub.
+
+The renderer captures the origin and permissions policy, retains callbacks per V8 context and drops them on release. KSClient verifies frame origins, supplies ancestor metadata and cancels routes on navigation, process loss or close. EngineKitCEF admits one visible-tab request at a time. The independent Passkeys target validates relying parties and extracts ES256 keys from attestation data. Parent domains require Chromium’s cookie-domain check in a separate memory-only context. Removing an iframe drops its reply but need not dismiss a sheet. Page timeouts, conditional UI, related origins, PRF, large blob and appid are not implemented. Security keys require macOS 14.4.
+
+Run `swift test --package-path Packages/EngineKit --filter Passkey` for Swift and JavaScriptCore coverage. In an available GUI session `scripts/engine-test.sh` covers local HTTP, frame policy, public suffixes, contention and cancellation with the stub. Otherwise use `KEYSTONE_SKIP_ENGINE_TEST=1 scripts/check.sh`. In an ad-hoc build check an HTTPS page: `typeof PublicKeyCredential` is `undefined`, and `navigator.credentials.get({publicKey:{challenge:new Uint8Array(32)}})` rejects immediately with NotAllowedError without UI. Apple approval and the signed-device checks in [RELEASE.md](../../RELEASE.md) remain necessary. No shared API requests.
+
 ## What was built
 
 **Product `EngineKit`** (pure Swift, no CEF; what features and AppShell import):

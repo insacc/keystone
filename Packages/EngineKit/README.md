@@ -82,6 +82,8 @@ the file upload panel, fullscreen video, DevTools and printing.
 
 ## Known limits
 
+- Passkeys require Apple’s macOS browser entitlement in the running signature. Without it, `PublicKeyCredential` stays absent and public-key requests immediately reject with `NotAllowedError`. With it, the native sheet supports platform and phone passkeys on macOS 14+, and security keys on 14.4+. A cross-platform-only registration offers security keys, not phones. Only one visible tab can request a sheet at a time. The system controls dismissal; page timeouts are ignored. No conditional autofill, related origins, PRF, large blob or appid. See [release setup](../../RELEASE.md#passkeys).
+
 - Chromium keeps zoom per host, so tabs on the same site share it.
 - The media monitor and CSS injection cover the main frame, not cross-origin iframes.
 - Site storage can only be cleared for origins open in a tab of the profile.

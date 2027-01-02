@@ -22,6 +22,7 @@ if integration && arguments.contains(QuitDeadline.probeArgument) {
 
 CEFEngine.bootstrapApplication()
 let engine = CEFEngine.shared
+if integration { engine.passkeyAuthorizer = StubPasskeyAuthorizer() }
 let storage = integration
     ? FileManager.default.temporaryDirectory.appendingPathComponent("EngineKitDemo-\(ProcessInfo.processInfo.processIdentifier)")
     : FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]

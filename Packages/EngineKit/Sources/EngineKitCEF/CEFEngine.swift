@@ -2,6 +2,7 @@ import AppKit
 import CEFBridge
 @_exported import EngineKit
 import os
+@_exported import Passkeys
 
 /// The real engine: Chromium through CEF. One per process.
 ///
@@ -19,6 +20,15 @@ import os
 @MainActor
 public final class CEFEngine: Engine {
     public static let shared = CEFEngine()
+
+    /// Answers pages' passkey requests; nil turns passkeys off. Set before `start(_:)`.
+    public var passkeyAuthorizer: (any PasskeyAuthorizing)? = SystemPasskeyAuthorizer.ifEntitled()
+    struct ActivePasskey {
+        let tabID: TabID
+        let identifier: Int
+        let task: Task<Void, Never>
+    }
+    var activePasskey: ActivePasskey?
 
     private var profiles: [String: CEFProfile] = [:]
     private var started = false
@@ -46,6 +56,7 @@ public final class CEFEngine: Engine {
         guard !started else { throw EngineError.alreadyStarted }
         let root = try Self.canonicalDirectory(config.rootStorageURL)
         let settings = KSEngineSettings()
+        settings.passkeysEnabled = passkeyAuthorizer != nil
         settings.rootCachePath = root.path
         settings.logFilePath = (config.logFileURL ?? root.appendingPathComponent("engine.log")).path
         settings.userAgentProduct = config.userAgentProduct

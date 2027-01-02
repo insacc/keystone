@@ -1,5 +1,20 @@
 # Releasing Keystone
 
+## Passkeys
+
+Only an organization’s Account Holder can [request browser passkey access from Apple](https://developer.apple.com/contact/request/macos-browsers-passkeys/). If Membership details says Individual, contact Apple Developer Support about conversion first (registered company and D-U-N-S number required).
+
+After approval, in Certificates, Identifiers & Profiles enable the browser public-key credential capability on the explicit Mac App ID `com.insacc.keystone`. Generate a **Developer ID** distribution profile for that ID and select the Developer ID Application certificate used to sign Keystone. Download it to `App/Release/Keystone.provisionprofile` or set `KEYSTONE_PASSKEY_PROFILE` to its path. Keep the profile local. Never add the managed entitlement to the base entitlements or helpers.
+
+Packaging validates the App ID, entitlement, distribution type, expiration and signing certificate before embedding the profile. Without a profile the app retains its original entitlements and passkeys stay off. For a scratch app with a copy of the built Info.plist, run `scripts/passkeys.sh <app> <identity> <output>`: without a profile compare the output with `App/Release/Keystone.entitlements`; with another app’s profile expect a wrong App ID and no embedded profile.
+
+Before publishing the first enabled release:
+
+1. Run `NOTARIZE=0 scripts/package.sh` and launch the packaged app with `KEYSTONE_DATA_DIR` set to an empty directory. Confirm it launches.
+2. Sign in to Google with a local passkey, then again using the phone QR code.
+3. Create and use a passkey on a test site. Cancel once and confirm the site offers another sign-in method.
+4. Deny macOS permission on a fresh authorization prompt. Retry and check the alert points to Passkeys Access for Web Browsers in System Settings › Privacy & Security.
+
 For maintainers: publishing needs this project's signing identity, notarization
 key and Sparkle key. Contributors never need it; forks see "Shipping your own
 build" in [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -4,6 +4,7 @@
 #import "KSDevToolsFrontend.h"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -207,11 +208,38 @@ class HistoryURLVisitor : public CefNavigationEntryVisitor {
 
 }  // namespace
 
+@implementation KSPasskeyRequest
+@end
+
+static NSString *PasskeyOrigin(CefRefPtr<CefFrame> frame) {
+    CefURLParts parts;
+    if (!CefParseURL(frame->GetURL(), parts)) return @"null";
+    NSString *origin = ks::Str(CefString(&parts.origin));
+    if ([origin hasSuffix:@"/"]) origin = [origin substringToIndex:origin.length - 1];
+    return origin.length ? origin : @"null";
+}
+
+struct PasskeyRoute {
+    CefRefPtr<CefFrame> frame;
+    int rendererID;
+    KSPasskeyRequest *request = nil;
+
+    void Reply(NSString *json) const {
+        if (!frame->IsValid()) return;
+        auto message = CefProcessMessage::Create("ks.passkey.reply");
+        auto values = message->GetArgumentList();
+        values->SetInt(0, rendererID);
+        values->SetString(1, ks::Std(json));
+        frame->SendProcessMessage(PID_RENDERER, message);
+    }
+};
+
 #pragma mark - KSClient
 
 class KSClient : public CefClient,
                  public CefLifeSpanHandler,
                  public CefDisplayHandler,
+                 public CefFrameHandler,
                  public CefLoadHandler,
                  public CefRequestHandler,
                  public CefDownloadHandler,
@@ -224,10 +252,111 @@ class KSClient : public CefClient,
  public:
     explicit KSClient(KSBrowserView *owner) : owner_(owner) {}
 
+    bool OnProcessMessageReceived(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame, CefProcessId source,
+                                  CefRefPtr<CefProcessMessage> message) override {
+        if (source != PID_RENDERER || !frame) return false;
+        auto name = message->GetName();
+        if (name == "ks.passkey.live") {
+            auto values = message->GetArgumentList();
+            auto previous = passkeys_.find(probedPasskey_);
+            if (previous != passkeys_.end() && previous->second.frame->GetIdentifier() == frame->GetIdentifier() &&
+                values->GetString(0).ToString() == std::to_string(deferredPasskey_)) {
+                DispatchDeferredPasskey();  // Still live: normal concurrent-request rules apply.
+            }
+            return true;
+        }
+        if (name != "ks.passkey.request" && name != "ks.passkey.cancel") return false;
+        auto values = message->GetArgumentList();
+        int rendererID = values->GetInt(0);
+        if (name == "ks.passkey.cancel") {
+            CancelPasskeys(frame, rendererID);
+            return true;
+        }
+        KSBrowserView *view = owner_;
+        PasskeyRoute route{frame, rendererID};
+        NSString *origin = PasskeyOrigin(frame);
+        if (!view.delegate || [origin isEqualToString:@"null"] || ![origin isEqualToString:ks::Str(values->GetString(3))]) {
+            route.Reply(@"{\"error\":{\"name\":\"NotAllowedError\",\"message\":\"Origin unavailable\"}}");
+            return true;
+        }
+        KSPasskeyRequest *request = [KSPasskeyRequest new];
+        request.kind = ks::Str(values->GetString(1));
+        request.json = ks::Str(values->GetString(2));
+        request.origin = origin;
+        for (auto parent = frame->GetParent(); parent; parent = parent->GetParent()) {
+            NSString *ancestor = PasskeyOrigin(parent);
+            if (![origin isEqualToString:ancestor]) request.crossOrigin = YES;
+            if (request.crossOrigin) request.topOrigin = ancestor;
+        }
+        static NSInteger nextIdentifier = 0;
+        NSInteger identifier = ++nextIdentifier;
+        request.identifier = identifier;
+        route.request = request;
+        passkeys_.emplace(identifier, route);
+        // A new host may request a credential before the old host finishes pagehide.
+        // Never infer replacement from iframe names. Probe the exact pending context:
+        // a live sibling answers, while an unloading host detaches and cancels below.
+        if (!frame->IsMain() && !deferredPasskey_ && ![request.kind isEqualToString:@"availability"]) {
+            for (const auto &[otherID, other] : passkeys_) {
+                if (other.frame->GetIdentifier() == frame->GetIdentifier() ||
+                    !navigatingSubframes_.count(other.frame->GetIdentifier().ToString()) ||
+                    [other.request.kind isEqualToString:@"availability"]) continue;
+                probedPasskey_ = otherID;
+                deferredPasskey_ = identifier;
+                auto probe = CefProcessMessage::Create("ks.passkey.probe");
+                probe->GetArgumentList()->SetString(0, std::to_string(identifier));
+                probe->GetArgumentList()->SetInt(1, other.rendererID);
+                other.frame->SendProcessMessage(PID_RENDERER, probe);
+                // An unresponsive sibling must not stall a second promise indefinitely.
+                // Fall back to the normal busy check, never cancel on a timeout.
+                CefRefPtr<KSClient> client(this);
+                dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 5 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+                    if (client->deferredPasskey_ == identifier) client->DispatchDeferredPasskey();
+                });
+                return true;
+            }
+        }
+        DispatchPasskey(identifier);
+        return true;
+    }
+
+    void DispatchPasskey(NSInteger identifier) {
+        KSBrowserView *view = owner_;
+        CefRefPtr<KSClient> client(this);
+        [view.delegate browserView:view passkeyRequest:passkeys_.at(identifier).request completion:^(NSString *json) {
+            auto entry = client->passkeys_.extract(identifier);
+            if (!entry.empty()) entry.mapped().Reply(json);
+            if (client->probedPasskey_ == identifier) client->DispatchDeferredPasskey();
+        }];
+    }
+
+    void DispatchDeferredPasskey() {
+        NSInteger identifier = deferredPasskey_;
+        deferredPasskey_ = probedPasskey_ = 0;
+        if (passkeys_.count(identifier)) DispatchPasskey(identifier);
+    }
+
+    void CancelPasskeys(CefRefPtr<CefFrame> frame = nullptr, int rendererID = 0) {
+        std::vector<NSInteger> cancelled;
+        for (const auto &[identifier, route] : passkeys_) {
+            if (frame && frame->GetIdentifier() != route.frame->GetIdentifier()) continue;
+            if (rendererID && rendererID != route.rendererID) continue;
+            cancelled.push_back(identifier);
+        }
+        for (NSInteger identifier : cancelled) {
+            passkeys_.erase(identifier);
+            if (identifier != deferredPasskey_) [owner_.delegate browserView:owner_ cancelPasskeyRequest:identifier];
+        }
+        if (deferredPasskey_ && (!passkeys_.count(probedPasskey_) || !passkeys_.count(deferredPasskey_))) {
+            DispatchDeferredPasskey();
+        }
+    }
+
     void Detach() { owner_ = nil; }
 
     CefRefPtr<CefLifeSpanHandler> GetLifeSpanHandler() override { return this; }
     CefRefPtr<CefDisplayHandler> GetDisplayHandler() override { return this; }
+    CefRefPtr<CefFrameHandler> GetFrameHandler() override { return this; }
     CefRefPtr<CefLoadHandler> GetLoadHandler() override { return this; }
     CefRefPtr<CefRequestHandler> GetRequestHandler() override { return this; }
     CefRefPtr<CefDownloadHandler> GetDownloadHandler() override { return this; }
@@ -293,6 +422,7 @@ class KSClient : public CefClient,
     }
 
     void OnBeforeClose(CefRefPtr<CefBrowser> browser) override {
+        CancelPasskeys();
         CEF_REQUIRE_UI_THREAD();
         devtools_registration_ = nullptr;
         browser_ = nullptr;
@@ -346,7 +476,20 @@ class KSClient : public CefClient,
         [owner_.delegate browserView:owner_ loadingChanged:isLoading canGoBack:canGoBack canGoForward:canGoForward];
     }
 
+    // Detachment can occur on either side of the replacement's commit.
+    // Plain iframe removal without navigation still just drops the reply.
+    void OnFrameDetached(CefRefPtr<CefBrowser>, CefRefPtr<CefFrame> frame) override {
+        if (navigatingSubframes_.erase(frame->GetIdentifier().ToString())) CancelPasskeys(frame);
+    }
+
     void OnLoadStart(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, TransitionType type) override {
+        if (frame->IsMain()) {
+            navigatingSubframes_.clear();
+            CancelPasskeys();
+        } else {
+            navigatingSubframes_.erase(frame->GetIdentifier().ToString());
+            CancelPasskeys(frame);
+        }
         if (frame->IsMain()) [owner_.delegate browserView:owner_ loadStartedInMainFrame:ks::Str(frame->GetURL())];
     }
 
@@ -356,6 +499,7 @@ class KSClient : public CefClient,
 
     void OnLoadError(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, ErrorCode code,
                      const CefString &text, const CefString &url) override {
+        navigatingSubframes_.erase(frame->GetIdentifier().ToString());
         if (frame->IsMain()) {
             [owner_.delegate browserView:owner_ loadFailedWithCode:code text:ks::Str(text) url:ks::Str(url)];
         }
@@ -365,7 +509,12 @@ class KSClient : public CefClient,
 
     bool OnBeforeBrowse(CefRefPtr<CefBrowser> browser, CefRefPtr<CefFrame> frame, CefRefPtr<CefRequest> request,
                         bool user_gesture, bool is_redirect) override {
-        if (!frame->IsMain() || !owner_.delegate) return false;
+        if (!frame->IsMain()) {
+            // Do not drop the reply route until commit: e.g. HTTP 204 keeps the document alive.
+            navigatingSubframes_.insert(frame->GetIdentifier().ToString());
+            return false;
+        }
+        if (!owner_.delegate) return false;
         KSNavigationVerdict verdict = [owner_.delegate browserView:owner_ shouldNavigateTo:ks::Str(request->GetURL())
                                                       userGesture:user_gesture isRedirect:is_redirect];
         return verdict == KSNavigationCancel;
@@ -419,6 +568,7 @@ class KSClient : public CefClient,
 
     void OnRenderProcessTerminated(CefRefPtr<CefBrowser> browser, TerminationStatus status, int error_code,
                                    const CefString &error_string) override {
+        CancelPasskeys();
         NSInteger mapped;
         switch (status) {
             case TS_ABNORMAL_TERMINATION: mapped = 0; break;
@@ -595,6 +745,10 @@ class KSClient : public CefClient,
     __weak KSBrowserView *owner_;
     CefRefPtr<CefBrowser> browser_;
     CefRefPtr<CefRegistration> devtools_registration_;
+    NSInteger probedPasskey_ = 0;
+    NSInteger deferredPasskey_ = 0;
+    std::set<std::string> navigatingSubframes_;
+    std::map<NSInteger, PasskeyRoute> passkeys_;
     IMPLEMENT_REFCOUNTING(KSClient);
 };
 

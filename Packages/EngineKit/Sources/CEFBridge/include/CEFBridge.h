@@ -26,6 +26,7 @@ typedef BOOL (^KSRequestFilterBlock)(NSString *url, NSInteger resourceType, NSSt
 @property (nonatomic, copy, nullable) NSString *userAgentProduct;
 @property (nonatomic) NSInteger remoteDebuggingPort;
 @property (nonatomic) BOOL useMockKeychain;
+@property (nonatomic) BOOL passkeysEnabled;
 @property (nonatomic) BOOL sandboxed;
 /// Folders of unpacked extensions, loaded into every profile. No path may contain a comma.
 @property (nonatomic, copy) NSArray<NSString *> *extensionPaths;
@@ -33,6 +34,8 @@ typedef BOOL (^KSRequestFilterBlock)(NSString *url, NSInteger resourceType, NSSt
 
 NS_SWIFT_UI_ACTOR
 @interface KSEngine : NSObject
++ (void)checkDomain:(NSString *)domain isAllowedForHost:(NSString *)host completion:(void (^)(BOOL))completion
+    NS_SWIFT_NAME(checkDomain(_:isAllowedForHost:completion:));
 /// Creates the KSApplication instance. Returns NO if NSApp already exists with another class.
 + (BOOL)bootstrapApplication;
 /// Loads the framework and initialises CEF. Returns 0 on success, else CEF's exit code (or -1).
@@ -131,9 +134,21 @@ typedef NS_ENUM(NSInteger, KSNavigationVerdict) {
 
 @class KSBrowserView;
 
+@interface KSPasskeyRequest : NSObject
+@property (nonatomic) NSInteger identifier;
+@property (nonatomic, copy) NSString *kind;
+@property (nonatomic, copy) NSString *json;
+@property (nonatomic, copy) NSString *origin;
+@property (nonatomic, copy, nullable) NSString *topOrigin;
+@property (nonatomic) BOOL crossOrigin;
+@end
+
 /// Engine events for one browser. All on the main thread.
 NS_SWIFT_UI_ACTOR
 @protocol KSBrowserViewDelegate <NSObject>
+- (void)browserView:(KSBrowserView *)view passkeyRequest:(KSPasskeyRequest *)request
+         completion:(void (^)(NSString *replyJSON))completion;
+- (void)browserView:(KSBrowserView *)view cancelPasskeyRequest:(NSInteger)identifier;
 - (void)browserViewDidCreateBrowser:(KSBrowserView *)view;
 - (void)browserViewDidClose:(KSBrowserView *)view;
 /// Main-frame commits, including same-document ones (pushState, fragments).
